@@ -255,3 +255,6 @@ body {
 @media(max-width:360px){#musicStrip{grid-template-columns:minmax(0,1fr) max-content max-content}#musicStrip #beatDots{display:none}}
 
 #skipMutationBtn{margin:8px 0 0;width:100%;font-size:12px;padding:9px;border:1px solid #76dcb5;color:#b8ffe0}#skipMutationBtn[hidden]{display:none}.mutation-chip.super-chip,.mut-card.super-card{border-color:#ffd479;background:#453725;box-shadow:0 0 9px #ffd47955}.mutation-chip.super-chip b{color:#ffd479}.mut-card small{font-size:10px;color:#9ad8c9}.mut-card.super-card small{color:#ffd479}#winOverlay .panel{border-color:#ffd47988;box-shadow:0 0 50px #ffd47933}#winStats{color:#b7e9d5;font-size:13px}.ending-text{line-height:1.7;color:#e4f7eb}
+
+/* v0.8: gesture controls, no action buttons in the playfield. */
+#zapBtn,#dashBtn{pointer-events:none;position:absolute;bottom:calc(57px + env(safe-area-inset-bottom));width:auto;height:auto;min-width:0;border:0;border-radius:5px;background:rgba(5,14,25,.55);box-shadow:none;color:var(--dim);font-size:10px;font-weight:700;line-height:1.1;padding:4px 6px;opacity:.8;z-index:3}#zapBtn{right:10px}#dashBtn{left:10px}#zapBtn.ready,#dashBtn.ready{color:var(--accent);opacity:1}#gameCanvas{touch-action:none;-webkit-touch-callout:none}

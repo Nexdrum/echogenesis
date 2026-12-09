@@ -31,7 +31,7 @@ export class FluxMusic {
     this.timer = null;
     this.onBeat = null; // (step, bar) => UI dots
     this.onPluck = null; // (label) => note trail UI
-    this._lastChord = 0;
+    this._lastChord = 0;this.bossDrone=null;this.bossTell=0;this.touchMod={x:.5,y:.5,active:false};
   }
 
   ensure() {
@@ -52,6 +52,8 @@ export class FluxMusic {
     this.feedbackBus=c.createGain();this.feedbackBus.gain.value=.9;
     this.feedbackOut=c.createGain();this.feedbackOut.gain.value=.18;this.feedbackOut.connect(this.master);
     this.bossBus=c.createGain();this.bossBus.gain.value=0;this.bossBus.connect(this.musicBus);
+    this.bossFilter=c.createBiquadFilter();this.bossFilter.type='lowpass';this.bossFilter.frequency.value=420;this.bossFilter.Q.value=1;this.bossFilter.connect(this.bossBus);
+    this.touchFilter=c.createBiquadFilter();this.touchFilter.type='lowpass';this.touchFilter.frequency.value=900;this.touchFilter.Q.value=.4;this.touchFilter.connect(this.musicBus);
     // Separate weapon-only output. Attenuate AFTER distortion and limit overlapping attacks.
     this.weaponBus=c.createGain();this.weaponBus.gain.value=.9;
     this.weaponOut=c.createGain();this.weaponOut.gain.value=.025;
@@ -84,6 +86,7 @@ export class FluxMusic {
 
     const weaponDrive=c.createWaveShaper();weaponDrive.curve=this._driveCurve(28);this.weaponBus.connect(weaponDrive);weaponDrive.connect(this.weaponOut);
     // Weapons have no long delay/reverb tails; preserve the DNA melody and music mix.
+    this._tellZone=-1;this.setBossTell(0);this.setTouch(.5,.5,false);
     this.startScheduler();
     return this.ctx;
   }
@@ -108,11 +111,39 @@ export class FluxMusic {
     const z = ZONE_SCORES[this.zone];
     this.pressure=0;this.currentBpm=z.bpm;
     if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
-    this._lastChord = 0;
+    this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.setTouch(.5,.5,false);
     // Start the new depth on the first chord, so the shared harmonic clock is unambiguous.
     this.step=0;
   }
-  setBoss(active){this.bossActive=!!active;if(this.ctx&&this.bossBus){const now=this.ctx.currentTime;this.bossBus.gain.setTargetAtTime(active?1:0,now,active?.18:.55);}}
+  setTouch(x,y,active=true){
+    x=Math.max(0,Math.min(1,x));y=Math.max(0,Math.min(1,y));
+    this.touchMod={x,y,active};
+    if(!this.ctx||!this.touchFilter)return;
+    const t=this.ctx.currentTime,cutoff=active?450*Math.pow(5000/450,1-y):900,resonance=active?.45+3.15*x:.4;
+    this.touchFilter.frequency.setTargetAtTime(cutoff,t,.085);
+    this.touchFilter.Q.setTargetAtTime(resonance,t,.1);
+  }
+  setBoss(active){
+    this.bossActive=!!active;
+    if(this.ctx&&this.bossBus){const now=this.ctx.currentTime;this.bossBus.gain.setTargetAtTime(active?1:0,now,active?.18:.38);}
+    if(!active){this._stopBossDrone();this.setBossTell(0);}
+    else this.setBossTell(0);
+  }
+  setBossTell(amount){
+    amount=Math.round(Math.max(0,Math.min(1,amount))*20)/20;
+    if(amount===this.bossTell&&this._tellZone===this.zone)return;
+    this.bossTell=amount;this._tellZone=this.zone;
+    if(!this.ctx||!this.bossFilter)return;
+    const t=this.ctx.currentTime,base=[350,380,390,310,440,450,420,280][this.zone],top=[2100,2450,2200,1750,2800,3000,2600,2400][this.zone];
+    this.bossFilter.frequency.setTargetAtTime(base*Math.pow(top/base,amount),t,.045);
+    this.bossFilter.Q.setTargetAtTime(1+amount*2.1,t,.055);
+  }
+  _stopBossDrone(){
+    if(!this.bossDrone||!this.ctx)return;
+    const d=this.bossDrone,t=this.ctx.currentTime;this.bossDrone=null;
+    d.gain.gain.setTargetAtTime(.0001,t,.20);
+    for(const o of d.voices)try{o.stop(t+1.1);}catch{}
+  }
   setPressure(level) { this.pressure=Math.max(0,Math.min(6,level)); }
   targetBpm(){return ZONE_SCORES[this.zone].bpm*(1+this.pressure*.04);}
   setIntensity(v) { this.intensity = Math.max(0, Math.min(1, v)); }
@@ -182,42 +213,26 @@ export class FluxMusic {
   }
 
   _bossLayer(s,t,z){
-    // A foreground, low-register, detuned saw ostinato on the same sixteenth-note clock.
-    // Follow the exact same four-chord/eight-bar harmonic clock as the pads.
-    // The second bar of every chord changes its ending; the final bar resolves to the root.
-    const patterns=[
-      [[0,0,3],[4,0,2],[7,2,1],[8,0,3],[12,1,2],[15,0,1]],
-      [[0,0,3],[3,0,2],[6,1,2],[8,0,3],[12,2,2],[14,1,2]],
-      [[0,0,4],[5,2,2],[8,0,3],[12,1,2],[15,2,1]],
-      [[0,0,3],[4,1,2],[7,0,1],[8,0,3],[12,4,2],[14,1,2]],
-      [[0,0,3],[4,3,2],[7,0,1],[8,0,3],[12,2,2],[14,3,2]],
-      [[0,0,2],[2,1,2],[4,0,3],[8,0,2],[10,2,2],[12,1,2],[14,0,2]],
-      [[0,0,4],[5,3,2],[8,0,3],[12,2,2],[15,1,1]],
-      [[0,0,2],[3,1,2],[6,4,2],[8,0,3],[12,1,2],[14,4,2]]
-    ];
-    const barStep=s%16,bar=Math.floor(s/16),chord=z.pad[Math.floor(s/32)%z.pad.length];
-    const pattern=patterns[this.zone],note=pattern.find(n=>n[0]===barStep);if(!note)return;
-    const secondBar=bar%2===1,last=note===pattern[pattern.length-1];
-    // Reinterpret motif scale degrees as chord-tone roles. The root always follows the pad.
-    const tones=[chord[0],chord[1]??chord[0],chord[2]??chord[0],chord[0]+12,(chord[2]??chord[0])-12];
-    const role=secondBar&&last?(bar%8===7?0:2):note[1];
-    let midi=z.root-12+tones[role%tones.length];
-    while(midi<28)midi+=12;while(midi>52)midi-=12;
-    const c=this.ctx,o=c.createOscillator(),upper=c.createOscillator(),sub=c.createOscillator(),mix=c.createGain(),subMix=c.createGain(),upperMix=c.createGain(),g=c.createGain(),f=c.createBiquadFilter();
-    const freq=midiToFreq(midi);
-    const dur=60/z.bpm/4*note[2]*(secondBar&&last?.72:.94);
-    o.type="sawtooth";o.frequency.value=freq;
-    upper.type="sawtooth";upper.frequency.value=freq*2.008;upperMix.gain.value=.46;
-    sub.type="sine";sub.frequency.value=freq;subMix.gain.value=.28;
-    f.type="lowpass";f.Q.value=1.4;
-    f.frequency.setValueAtTime(1100+this.zone*100,t);
-    f.frequency.exponentialRampToValueAtTime(360+this.zone*65,t+Math.max(.045,dur*.8));
-    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.42,t+.015);
-    g.gain.setValueAtTime(.32,t+Math.max(.025,dur*.65));
-    g.gain.exponentialRampToValueAtTime(.001,t+dur+.035);
-    o.connect(mix);upper.connect(upperMix);upperMix.connect(mix);sub.connect(subMix);subMix.connect(mix);
-    mix.connect(f);f.connect(g);g.connect(this.bossBus);
-    for(const voice of [o,upper,sub]){voice.start(t);voice.stop(t+dur+.06);}
+    // Persistent voices: no repeated pluck envelope or rhythmic retrigger.
+    // Follow the same two-bar chord clock as the background pads, even if
+    // the boss arrives in the middle of a chord or pressure changes the tempo.
+    const chordIndex=Math.floor(s/32)%z.pad.length,chord=z.pad[chordIndex];
+    let midi=z.root-12+chord[0];while(midi<28)midi+=12;while(midi>43)midi-=12;
+    const root=midiToFreq(midi),upper=midiToFreq(midi+12),color=midiToFreq(midi+12+(chord[2]??chord[0])-chord[0]);
+    const freqs=[root,upper*1.003,color*.998,root];
+    let d=this.bossDrone;
+    if(!d){
+      const c=this.ctx,g=c.createGain(),voices=[];
+      g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.38,t+.24);g.connect(this.bossFilter||this.bossBus);
+      for(let i=0;i<freqs.length;i++){
+        const o=c.createOscillator(),mix=c.createGain();o.type=i===3?'sine':'sawtooth';o.frequency.value=freqs[i];mix.gain.value=[.72,.27,.12,.36][i];o.connect(mix);mix.connect(g);o.start(t);voices.push(o);
+      }
+      this.bossDrone={voices,gain:g,chord:chordIndex,zone:this.zone};return;
+    }
+    if(d.chord!==chordIndex||d.zone!==this.zone){
+      for(let i=0;i<d.voices.length;i++)d.voices[i].frequency.setTargetAtTime(freqs[i],t,.065);
+      d.chord=chordIndex;d.zone=this.zone;
+    }
   }
 
   // ---- instruments ----
@@ -259,10 +274,10 @@ export class FluxMusic {
   _pad(t, freqs, dur) {
     const c = this.ctx;
     const g = c.createGain(), f = c.createBiquadFilter();
-    f.type = "lowpass"; f.frequency.value = 900; f.Q.value = 0.4;
+    f.type = "lowpass"; f.frequency.value = 6500; f.Q.value = 0.4;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05 + this.intensity * 0.03, t + dur * 0.3);
     g.gain.linearRampToValueAtTime(0.0001, t + dur);
-    f.connect(g); g.connect(this.musicBus);
+    f.connect(g); g.connect(this.touchFilter||this.musicBus);
     freqs.forEach((fr) => {
       const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = fr; o.detune.value = (Math.random() * 10 - 5);
       o.connect(f); o.start(t); o.stop(t + dur + 0.05);

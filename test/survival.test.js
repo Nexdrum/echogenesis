@@ -62,3 +62,6 @@ test("each guardian has its own signature attack and warning",()=>{
  }
 });
 test("last guardian refuge prevents extinction pulse damage",()=>{const g=fixture();g.zone=7;g._buildWorld();for(let i=0;i<4;i++)g._recordDepthNode();const p=g.player,e=g.boss;p.hp=100;g._resolveBossSpecial(e,{kind:7,x:p.x,y:p.y});assert.equal(p.hp,100);g._resolveBossSpecial(e,{kind:7,x:p.x+200,y:p.y});assert.equal(p.hp,25);});
+
+test("held touch moves toward target; lifting stops even an active dash",()=>{const g=fixture(),p=g.player;p.trail=[];p.dashT=0;p.dashCd=0;g._screenToWorld=(x,y)=>({x,y});g.setSteering(700,500);g._movePlayer(.05);assert.ok(p.x>500);assert.equal(p.y,500);g.tryDash(0);assert.ok(p.dashT>0);g.releaseSteering();const x=p.x;g._movePlayer(.05);assert.equal(p.x,x);assert.equal(p.vx,0);assert.equal(p.dashT,0);});
+test("guardian signature warning controls the drone filter during its windup and execution",()=>{const g=fixture();const tells=[];g.music={...g.music,setBossTell:v=>tells.push(v),setBoss(){},alarm(){}};g._buildWorld();for(let i=0;i<4;i++)g._recordDepthNode();const e=g.boss,p=g.player;e.x=p.x+150;e.y=p.y;e.specialCd=0;g._bossAI(e,.02);assert.ok(tells.some(v=>v>0));g._bossAI(e,.4);g._bossAI(e,.7);assert.ok(tells.includes(1));});

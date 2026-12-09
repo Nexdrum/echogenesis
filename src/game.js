@@ -204,6 +204,7 @@ export class Game {
       dashing: 0,
       arsenal: {}, pulseCd: 0, railCd: 0, coolMul: 1, needler: 0, needleT: 1,
     };
+    this.releaseSteering();
     this._syncR(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
     this._buildWorld();
@@ -335,10 +336,13 @@ export class Game {
     e.r=massToR(e.mass);
   }
 
-  tryDash() {
+  setSteering(x,y){this.pointer.x=x;this.pointer.y=y;this.pointer.down=true;}
+  releaseSteering(){this.pointer.down=false;if(this.player){this.player.vx=0;this.player.vy=0;this.player.dashT=0;}}
+  tryDash(angle) {
     const p = this.player;
     if (!this.running || !p || this.paused || this.over || this.won || this.pendingEvolve) return;
     if (p.dashCd > 0) return;
+    if(Number.isFinite(angle))p.face=angle;
     p.ramHits=new Set();p.dashT = p.dashDuration||.22; p.dashCd = 2.6 * p.dashCdMul; p.dashing = 1;
     // Dash is mobility and offense, not invulnerability. Pair it with a shield.
     const s = 620*(p.dashBoost||1);
@@ -462,6 +466,9 @@ export class Game {
   _bossAI(e,dt) {
     const p=this.player,z=this.zone,dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;
     const phase=e.hp/e.maxHp<.45,kit=BOSS_KITS[z];
+    e.tellT=Math.max(0,(e.tellT||0)-dt);
+    const tell=e.special?.total ? .22+.78*(1-Math.max(0,e.special.t)/e.special.total) : e.recoverAfterCharge&&e.chargeT>0?1:e.tellT>0?1:e.shellT>0?.55:0;
+    this.music.setBossTell(tell);
     if(this._bossSpecial(e,dt))return;
     e.attackT-=dt;
     if(e.aimT>0){
@@ -495,10 +502,11 @@ export class Game {
     if(z===4)q.a=a+Math.PI/4;
     if(z===5)q.circles=Array.from({length:5},(_,i)=>({x:clamp(p.x+Math.cos(a+i*TAU/4)*160*(i!==0),60,this.world-60),y:clamp(p.y+Math.sin(a+i*TAU/4)*160*(i!==0),60,this.world-60),r:78}));
     if(z===7){q.x=clamp(p.x+Math.cos(a+Math.PI*.5)*210,90,this.world-90);q.y=clamp(p.y+Math.sin(a+Math.PI*.5)*210,90,this.world-90);}
-    e.special=q;e.flash=1;this.ui.toast("<b>"+BOSS_SPECIALS[z][0].toUpperCase()+"</b> · "+BOSS_SPECIALS[z][1]);return true;
+    q.total=q.t;e.special=q;e.flash=1;this.music.setBossTell(.22);this.ui.toast("<b>"+BOSS_SPECIALS[z][0].toUpperCase()+"</b> · "+BOSS_SPECIALS[z][1]);return true;
   }
   _resolveBossSpecial(e,q){
     const p=this.player,z=q.kind,dist=(x,y)=>Math.hypot(p.x-x,p.y-y);
+    e.tellT=.45;this.music.setBossTell(1);
     const ring=(x,y,r,color)=>this.rings.push({x,y,r,grow:40,life:.65,max:.65,color});
     const hit=(dmg,x,y)=>this._damagePlayer(dmg,x,y);
     if(z===0){e.chargeT=.85;e.lx=Math.cos(q.a);e.ly=Math.sin(q.a);e.recoverAfterCharge=true;}
@@ -709,6 +717,36 @@ export class Game {
     }
   }
 
+  _movePlayer(dt){
+    const p=this.player,w=this._screenToWorld(this.pointer.x,this.pointer.y);
+    let ax=w.x-p.x,ay=w.y-p.y,ad=Math.hypot(ax,ay);
+    let kx=0,ky=0;
+    if(this.keys.a||this.keys.arrowleft)kx--;if(this.keys.d||this.keys.arrowright)kx++;
+    if(this.keys.w||this.keys.arrowup)ky--;if(this.keys.s||this.keys.arrowdown)ky++;
+    const keyboard=!!(kx||ky),dashing=p.dashT>0;
+    const active=this.pointer.down||keyboard||dashing;
+    if(keyboard){ax=kx;ay=ky;ad=Math.hypot(ax,ay);}
+    else if(!this.pointer.down&&dashing){ax=Math.cos(p.face);ay=Math.sin(p.face);ad=220;}
+    if(!active||ad<3&&!keyboard&&!dashing){p.vx=p.vy=0;}
+    else{
+      if(ad<1){ax=Math.cos(p.face);ay=Math.sin(p.face);ad=1;}
+      ax/=ad;ay/=ad;
+      const speedBase=295*p.speedMul*clamp(26/p.r,.55,1.25);
+      const arrive=keyboard||dashing?1:clamp(ad/95,.12,1);
+      const spd=speedBase*arrive+(dashing?560*(p.dashBoost||1):0);
+      const lerp=Math.min(1,dt*(dashing?12:8));
+      p.vx+=(ax*spd-p.vx)*lerp;p.vy+=(ay*spd-p.vy)*lerp;
+      if(this.pointer.down&&!keyboard&&!dashing&&dt>0){
+        const travel=Math.hypot(p.vx,p.vy)*dt;
+        if(travel>ad||ad<12){const v=Math.min(spd,ad/dt);p.vx=ax*v;p.vy=ay*v;}
+      }
+      p.x=clamp(p.x+p.vx*dt,40,this.world-40);p.y=clamp(p.y+p.vy*dt,40,this.world-40);
+      if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
+    }
+    p.dashT=Math.max(0,p.dashT-dt);p.dashCd=Math.max(0,p.dashCd-dt);p.iframes=Math.max(0,p.iframes-dt);
+    p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();
+    return dashing&&active;
+  }
   _step(dt) {
     this.time += dt;
     const p = this.player;
@@ -754,33 +792,8 @@ export class Game {
     this._autoWeapons(dt);
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
-    // pointer -> world target
-    const w = this._screenToWorld(this.pointer.x, this.pointer.y);
-    let ax = (w.x - p.x), ay = (w.y - p.y);
-    const ad = Math.hypot(ax, ay) || 1;
-    ax /= ad; ay /= ad;
-    // WASD overrides/adds
-    let kx = 0, ky = 0;
-    if (this.keys["a"] || this.keys["arrowleft"]) kx -= 1;
-    if (this.keys["d"] || this.keys["arrowright"]) kx += 1;
-    if (this.keys["w"] || this.keys["arrowup"]) ky -= 1;
-    if (this.keys["s"] || this.keys["arrowdown"]) ky += 1;
-    if (kx || ky) { const kl = Math.hypot(kx, ky); ax = kx / kl; ay = ky / kl; }
-
-    const speedBase = 295 * p.speedMul * clamp(26 / p.r, 0.55, 1.25);
-    const arrive = clamp(ad / 220, 0.15, 1);
-    const dashing = p.dashT > 0;
-    const spd = speedBase * (0.45 + 0.55 * arrive) + (dashing ? 560*(p.dashBoost||1) : 0);
-    p.vx += (ax * spd - p.vx) * Math.min(1, dt * (dashing ? 10 : 4.2));
-    p.vy += (ay * spd - p.vy) * Math.min(1, dt * (dashing ? 10 : 4.2));
-    const prevX=p.x,prevY=p.y;
-    p.x = clamp(p.x+p.vx*dt,40,this.world-40);p.y=clamp(p.y+p.vy*dt,40,this.world-40);
-    if (Math.hypot(p.vx, p.vy) > 30) p.face = Math.atan2(p.vy, p.vx);
-    p.dashT = Math.max(0, p.dashT - dt);
-    p.dashCd = Math.max(0, p.dashCd - dt);
-    p.iframes = Math.max(0, p.iframes - dt);
-    p.trail.unshift({ x: p.x, y: p.y });
-    if (p.trail.length > 26) p.trail.pop();
+    // Touch target is active only while the primary finger is held.
+    const prevX=p.x,prevY=p.y,dashing=this._movePlayer(dt);
 
     // lure: gentle attract
     if (p.lure > 0) {

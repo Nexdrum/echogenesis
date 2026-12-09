@@ -1,6 +1,7 @@
 /* FLUX wiring — menus, HUD, input, music visualizer. */
 import { FluxMusic, ZONE_SCORES } from "./audio.js";
 import { Game } from "./game.js";
+import { TouchControls } from "./input.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
@@ -44,8 +45,8 @@ const ui = {
     const key=s.mutationIcons.map(x=>x.id+":"+x.level+":"+x.super).join("|");
     if(key!==lastInventory){lastInventory=key;const strip=$("mutationStrip");strip.replaceChildren();strip.hidden=!s.mutationIcons.length;for(const item of s.mutationIcons){const chip=document.createElement("span");chip.className="mutation-chip"+(item.super?" super-chip":"");chip.title=item.name+" Lv "+item.level+" — "+item.desc;chip.setAttribute("aria-label",item.name+" level "+item.level);const icon=document.createElement("span"),level=document.createElement("b");icon.textContent=item.glyph;level.textContent=item.super?'★':item.level;chip.append(icon,level);strip.append(chip);}}
     const shield=$("zapBtn"),dash=$("dashBtn");
-    shield.disabled=s.shieldCd>0;shield.textContent=s.shieldT>0?"BLOCK":s.shieldCd>0?s.shieldCd.toFixed(1):"SHIELD";
-    dash.disabled=s.dashCd>0;dash.textContent=s.dashCd>0?s.dashCd.toFixed(1):"DASH";
+    shield.classList.toggle("ready",s.shieldCd<=0||s.shieldT>0);shield.textContent=s.shieldT>0?"SHIELD ACTIVE":s.shieldCd>0?"SHIELD "+s.shieldCd.toFixed(1)+"s":"SHIELD READY";
+    dash.classList.toggle("ready",s.dashCd<=0);dash.textContent=s.dashCd>0?"DASH "+s.dashCd.toFixed(1)+"s":"DASH READY";
   },
   toast(html) {
     const t = $("toast");
@@ -60,6 +61,7 @@ const ui = {
     requestAnimationFrame(() => { f.style.transition = "opacity .5s"; f.style.opacity = "0"; });
   },
   evolve(picks, type="mutation") {
+    resetSteering();music.setBossTell(0);
     $("evoHeading").textContent=type==="form"?"Metamorphosis":"New adaptation";
     $("evoPrompt").textContent=type==="form"?"Guardian defeated! Choose your new body plan and unlock the dive.":"Choose one biological component.";
     const ov = $("evolveOverlay"), box = $("evolveCards");
@@ -75,11 +77,13 @@ const ui = {
     ov.hidden = false;
   },
   over(score, maxCombo, zone) {
+    resetSteering();
     $("finalScore").textContent = score.toLocaleString();
     $("finalStats").textContent = `Max melody x${maxCombo} · reached depth ${zone + 1} of ${ZONE_SCORES.length}`;
     $("overOverlay").hidden = false;
   },
   win(score,stats) {
+    resetSteering();
     $("winScore").textContent = "Score "+score.toLocaleString();
     $("winStats").textContent=stats.form+" · "+stats.nodes+" DNA levels · "+stats.mastered+" super forms · "+stats.synergies+" synergies · Max melody ×"+stats.combo;
     $("winOverlay").hidden = false;
@@ -106,16 +110,24 @@ music.onPluck = (label) => {
   while (trail.children.length > 7) trail.lastChild.remove();
 };
 
-// A single steering pointer is captured independently of the ability buttons.
-let steeringId=null;
-const steer=e=>{game.pointer.x=e.clientX;game.pointer.y=e.clientY;};
-canvas.addEventListener("pointermove",e=>{if(e.pointerType==="mouse"||e.pointerId===steeringId)steer(e);},{passive:true});
-canvas.addEventListener("pointerdown",e=>{
-  if(e.pointerType==="mouse"){steer(e);if(e.button===0)game.tryDash();return;}
-  if(steeringId===null){steeringId=e.pointerId;steer(e);canvas.setPointerCapture(e.pointerId);}
+// Gestures share the playfield, but never steal the primary steering pointer.
+const canPlay=()=>game.running&&!game.paused&&!game.pendingEvolve&&!game.over&&!game.won;
+const controls=new TouchControls({
+ steer(x,y){game.setSteering(x,y);music.setTouch(x/Math.max(1,innerWidth),y/Math.max(1,innerHeight),true);},
+ stop(){game.releaseSteering();music.setTouch(.5,.5,false);},
+ dash(x,y){const p=game.player,w=game._screenToWorld(x,y);game.tryDash(Math.hypot(w.x-p.x,w.y-p.y)>3?Math.atan2(w.y-p.y,w.x-p.x):p.face);},
+ shield(){game.tryShield();}
 });
-const releaseSteer=e=>{if(e.pointerId===steeringId)steeringId=null;};
-canvas.addEventListener("pointerup",releaseSteer);canvas.addEventListener("pointercancel",releaseSteer);canvas.addEventListener("lostpointercapture",releaseSteer);
+function resetSteering(){controls.reset();}
+canvas.addEventListener("pointerdown",e=>{
+ if(!canPlay()||e.pointerType==="mouse"&&e.button!==0)return;
+ e.preventDefault();controls.down(e.pointerId,e.clientX,e.clientY,performance.now());
+ try{canvas.setPointerCapture(e.pointerId);}catch{}
+});
+canvas.addEventListener("pointermove",e=>{if(canPlay())controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
+canvas.addEventListener("pointerup",e=>controls.up(e.pointerId,performance.now()));
+for(const event of ["pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId,performance.now(),true));
+addEventListener("blur",resetSteering);
 addEventListener("keydown", (e) => {
   game.keys[e.key.toLowerCase()] = true;
   if (e.code === "Space") { e.preventDefault(); game.tryDash(); }
@@ -127,13 +139,6 @@ addEventListener("keyup", (e) => { game.keys[e.key.toLowerCase()] = false; });
 addEventListener("contextmenu", (e) => {
   if (game.running && !game.paused && !game.over) { e.preventDefault(); game.tryShield(); }
 });
-// Trigger on contact, not finger release, allowing shield and dash together.
-for(const [id,action] of [["zapBtn",()=>game.tryShield()],["dashBtn",()=>game.tryDash()]]){
- const btn=$(id);
- btn.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();action();});
- btn.addEventListener("click",e=>{if(e.detail===0)action();});
-}
- 
 function toggleMute() {
   music.ensure();
   const m = music.toggleMute();
@@ -142,12 +147,13 @@ function toggleMute() {
 }
 function togglePause() {
   if (!game.running || game.over || game.won || game.pendingEvolve) return;
-  game.paused = !game.paused;
+  game.paused = !game.paused;resetSteering();music.setBossTell(0);
   $("pauseOverlay").hidden = !game.paused;
   $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";
 }
 
 function beginGame() {
+  resetSteering();
   lastInventory="";$("mutationStrip").replaceChildren();$("mutationStrip").hidden=true;
   music.ensure();
   if (music.ctx.state === "suspended") music.ctx.resume();
@@ -158,7 +164,7 @@ function beginGame() {
   game.paused = false;
   $("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
   game.start(0);
-  ui.toast("Eat to evolve. Ram enemies with dash; shield before impact. Evolve weapons for automatic attacks.");
+  ui.toast("Hold to swim · Double-tap and hold to dash · Tap with a second finger to shield");
 }
 
 $("skipMutationBtn").onclick=()=>{if(game.skipMutation())$("evolveOverlay").hidden=true;};
@@ -169,9 +175,10 @@ $("howBtn").onclick = () => { $("howPanel").hidden = !$("howPanel").hidden; };
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-$("quitBtn").onclick = () => { game.running = false; music.setBoss(false); $("pauseOverlay").hidden = true; $("menuOverlay").hidden = false; };
+$("quitBtn").onclick = () => { game.running = false; resetSteering();music.setBoss(false); $("pauseOverlay").hidden = true; $("menuOverlay").hidden = false; };
 
 document.addEventListener("visibilitychange", () => {
+  if(document.hidden)resetSteering();
   if (document.hidden && game.running && !game.over && !game.paused) togglePause();
 });
 
