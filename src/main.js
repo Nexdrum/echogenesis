@@ -115,12 +115,13 @@ const canPlay=()=>game.running&&!game.paused&&!game.pendingEvolve&&!game.over&&!
 const controls=new TouchControls({
  steer(x,y){game.setSteering(x,y);music.setTouch(x/Math.max(1,innerWidth),y/Math.max(1,innerHeight),true);},
  stop(){game.releaseSteering();music.setTouch(.5,.5,false);},
- dash(x,y){const p=game.player,w=game._screenToWorld(x,y);game.tryDash(Math.hypot(w.x-p.x,w.y-p.y)>3?Math.atan2(w.y-p.y,w.x-p.x):p.face);},
- shield(){game.tryShield();}
+ dash(x,y){if(!canPlay())return;const p=game.player,w=game._screenToWorld(x,y);game.tryDash(Math.hypot(w.x-p.x,w.y-p.y)>3?Math.atan2(w.y-p.y,w.x-p.x):p.face);},
+ shield(){if(canPlay())game.tryShield();}
 });
 function resetSteering(){controls.reset();}
 canvas.addEventListener("pointerdown",e=>{
- if(!canPlay()||e.pointerType==="mouse"&&e.button!==0)return;
+ if(!canPlay())return;
+ if(e.pointerType==="mouse"&&e.button!==0){if(e.button===2){e.preventDefault();game.tryShield();}return;}
  e.preventDefault();controls.down(e.pointerId,e.clientX,e.clientY,performance.now());
  try{canvas.setPointerCapture(e.pointerId);}catch{}
 });
@@ -137,7 +138,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => { game.keys[e.key.toLowerCase()] = false; });
 addEventListener("contextmenu", (e) => {
-  if (game.running && !game.paused && !game.over) { e.preventDefault(); game.tryShield(); }
+  if (canPlay()) e.preventDefault();
 });
 function toggleMute() {
   music.ensure();
@@ -164,7 +165,7 @@ function beginGame() {
   game.paused = false;
   $("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
   game.start(0);
-  ui.toast("Hold to swim · Double-tap and hold to dash · Tap with a second finger to shield");
+  ui.toast("Hold to swim · Second-finger tap: dash · Second-finger hold: shield");
 }
 
 $("skipMutationBtn").onclick=()=>{if(game.skipMutation())$("evolveOverlay").hidden=true;};
