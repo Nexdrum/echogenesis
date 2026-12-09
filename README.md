@@ -1,6 +1,6 @@
 # Echogenesis — Songs of the Deep
 
-Development build 0.5.0. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
+Development build 0.5.1. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
 
 Passive pulse, auto-aimed rail and seeking needles operate independently. Dash and temporary shield are active. Vitality is independent of mass; zero HP ends the run.
 
@@ -13,3 +13,6 @@ The player begins without an automatic weapon. Food grants unchanged DNA but onl
 
 ## v0.5 pacing, UI and sound
 Pressure levels begin at 110, 160, 210, 260, 310 and 360 seconds of active time at each depth. The late pressure curve is much steeper: max pressure uses up to 68 + 3 × depth-index ordinary hostiles, an approximately 0.38-second spawning interval before the depth adjustment, 2.25× aggression speed before depth adjustment, and +22 ordinary contact damage. Critical membrane stress begins at 6:15. Eat plucks have 0.65 amplitude (about -3.7 dB), including the pick transient, without changing backing arrangement or other sounds. Chorus Sonar starts with a 100-unit radius and maximum pull speed of 24 units/s, fading toward the edge; stacking and synergy bonuses are capped at 155 radius and 54 speed. Notices sit beneath the HUD, and DNA/form choices appear at the top. These are preliminary balance values.
+
+## v0.5.1 mobile onboarding
+Landing-page instructions explain touch steering, DASH, SHIELD, feeding, automatic weapons, mutation selection and diving. Keyboard controls remain available for desktop development testing only and are not advertised in the app.
