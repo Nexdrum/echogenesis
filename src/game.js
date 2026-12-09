@@ -63,8 +63,9 @@ const BOSS_KITS=[
 export function pressureProfile(level,zone){
  const i=clamp(level,0,6),z=Math.max(0,zone);
  return {
-  cap:[9,12,17,24,34,48,68][i]+z*3,
-  interval:Math.max(.32,[7.5,6,4.6,3.2,1.8,.85,.38][i]-z*.16),
+  cap:[18,24,32,46,65,95,132][i]+z*5,
+  interval:Math.max(.24,[3.4,2.9,2.3,1.7,1.1,.55,.28][i]-z*.08),
+  localTarget:[6,8,10,14,19,27,40][i]+Math.floor(z*.7),
   frenzy:[1,1.05,1.12,1.23,1.42,1.78,2.25][i]+z*.035,
   damage:[0,1,2,4,7,13,22][i],
   massScale:[1,1.03,1.07,1.14,1.25,1.48,1.8][i]
@@ -176,10 +177,10 @@ export class Game {
     }
     const comp = [
       ["grazer", z===7?0:Math.max(2,Math.round((10+z*2)*[1,.8,.65,.5,.35,.2,.1,0][z]))],
-      ["hunter", 7 + z * 2],
-      ["lancer", z >= 1 ? Math.min(12, z + 2) : 0],
-      ["urchin", z >= 2 ? Math.min(5, 1 + Math.floor(z / 2)) : 0],
-      ["mite", z >= 2 ? 6 + z : 0],
+      ["hunter", 12 + z * 3],
+      ["lancer", z >= 1 ? Math.min(18, z + 4) : 0],
+      ["urchin", z >= 2 ? Math.min(8, 2 + Math.floor(z / 2)) : 0],
+      ["mite", z >= 2 ? 9 + z : 0],
       ["leviathan", z >= 3 ? (z >= 5 ? 2 : 1) : 0],
       ...["skitter","burster","leech","bulwark","harrier","brood","mimic"].map((kind,i)=>[kind,z>=Math.min(5,i)?2+Math.floor(z/2):0]),
     ];
@@ -197,6 +198,10 @@ export class Game {
         for (let i = 0; i < n; i++) this.critters.push(this._mkCritter(kind));
       }
     }
+    // Populate the nearby ecosystem immediately instead of scattering all enemies across the world.
+    const initial=pressureProfile(0,z).localTarget;
+    const local=this.critters.filter(e=>e.kind!=="grazer");
+    for(let i=0;i<Math.min(initial,local.length);i++)this._placeThreatNearPlayer(local[i]);
     const LAST = ZONE_SCORES.length - 1;
     this.gates = [];
     if (z < LAST) {
@@ -373,7 +378,7 @@ export class Game {
     const p=this.player,z=this.zone,e=this._mkCritter("leviathan"),a=Math.random()*TAU;
     e.boss=true;e.thorned=z>=2;e.name=["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"][z];
     e.x=clamp(p.x+Math.cos(a)*500,130,this.world-130);e.y=clamp(p.y+Math.sin(a)*500,130,this.world-130);
-    e.mass=200+z*45;this._syncR(e);e.maxHp=Math.round((220+z*115+Math.max(0,p.stage-2)*55)*(1.65+z*.065));e.hp=e.maxHp;
+    e.mass=200+z*45;this._syncR(e);e.maxHp=Math.round((220+z*115+Math.max(0,p.stage-2)*55)*(1.65+z*.065)*3);e.hp=e.maxHp;
     e.attackT=2.2;e.chargeT=0;e.aimT=0;e.attackIndex=0;e.pattern=null;e.hue=[.06,.72,.84,.96,.45,.04,.56,.92][z];this.boss=e;this.critters.push(e);
     this.music.setBoss(true);this.music.alarm();this.ui.toast("GROWTH MILESTONE · <b>"+e.name+"</b> — dive sealed");
   }
@@ -484,6 +489,35 @@ export class Game {
     }
   }
 
+  _placeThreatNearPlayer(e){
+    const p=this.player;
+    // Ring around player, including near boundaries, without spawning on top of them.
+    let best=null,bestD=-1;
+    for(let i=0;i<12;i++){
+      const a=Math.random()*TAU,range=rand(290,510);
+      const x=clamp(p.x+Math.cos(a)*range,60,this.world-60),y=clamp(p.y+Math.sin(a)*range,60,this.world-60),d=dist2(x,y,p.x,p.y);
+      if(d>=270**2){best={x,y};break;}if(d>bestD){bestD=d;best={x,y};}
+    }
+    e.x=best.x;e.y=best.y;e.vx=0;e.vy=0;
+  }
+  _maintainEnemyDensity(dt,profile){
+    this.spawnClock+=dt;
+    if(this.spawnClock<profile.interval)return;
+    this.spawnClock=0;
+    const p=this.player,hostiles=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!e.boss);
+    const near=hostiles.filter(e=>dist2(e.x,e.y,p.x,p.y)<650**2).length;
+    if(near>=profile.localTarget)return;
+    const count=Math.min(profile.localTarget-near,this.pressure>=5?3:2);
+    let spawned=0;
+    for(let i=0;i<count;i++){
+      if(hostiles.length+spawned<profile.cap){this._spawnPressureBeast();spawned++;continue;}
+      // A global cap must not make a large map feel empty. Recycle only remote living enemies.
+      const remote=hostiles.find(e=>dist2(e.x,e.y,p.x,p.y)>1000**2);
+      if(!remote)break;
+      this._placeThreatNearPlayer(remote);remote.aggressive=true;
+      this._burst(remote.x,remote.y,"#ff4d6d",8,140);
+    }
+  }
   _spawnPressureBeast() {
     // hostile appropriate to this depth, spawned at the edges, away from the player
     const p = this.player, z = this.zone;
@@ -494,8 +528,7 @@ export class Game {
     pool.push(...['skitter','burster','leech','bulwark','harrier','brood','mimic'].filter((_,i)=>z>=Math.min(5,i)||this.pressure>=5));
     const kind = pool[Math.floor(Math.random() * pool.length)];
     const e = this._mkCritter(kind);
-    const a=Math.random()*TAU,range=rand(400,650);
-    e.x=clamp(p.x+Math.cos(a)*range,60,this.world-60);e.y=clamp(p.y+Math.sin(a)*range,60,this.world-60);e.aggressive=true;
+    this._placeThreatNearPlayer(e);e.aggressive=true;
     // pressure beasts arrive hungry: slightly above the curve
     e.mass *= pressureProfile(this.pressure,z).massScale;
     this._syncR(e);
@@ -611,10 +644,8 @@ export class Game {
     }
     if(this._applyOverpressure(dt))return;
     // Continuous pressure director: spawn near the player, not scripted waves.
-    this.spawnClock+=dt;
-    const hostiles=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!e.boss).length;
     const profile=pressureProfile(this.pressure,this.zone);
-    if(this.spawnClock>=profile.interval){this.spawnClock=0;if(hostiles<profile.cap)this._spawnPressureBeast();}
+    this._maintainEnemyDensity(dt,profile);
     this.frenzy=profile.frenzy;
     p.shieldT=Math.max(0,p.shieldT-dt);p.shieldCd=Math.max(0,p.shieldCd-dt);
     this._autoWeapons(dt);

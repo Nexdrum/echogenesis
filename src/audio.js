@@ -103,7 +103,7 @@ export class FluxMusic {
     if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
     this._lastChord = 0;
   }
-  setBoss(active){this.bossActive=!!active;if(this.ctx&&this.bossBus){const now=this.ctx.currentTime;this.bossBus.gain.setTargetAtTime(active?.75:0,now,active?.45:.7);}}
+  setBoss(active){this.bossActive=!!active;if(this.ctx&&this.bossBus){const now=this.ctx.currentTime;this.bossBus.gain.setTargetAtTime(active?1:0,now,active?.18:.55);}}
   setPressure(level) { this.pressure=Math.max(0,Math.min(6,level)); }
   targetBpm(){return ZONE_SCORES[this.zone].bpm*(1+this.pressure*.04);}
   setIntensity(v) { this.intensity = Math.max(0, Math.min(1, v)); }
@@ -173,13 +173,35 @@ export class FluxMusic {
   }
 
   _bossLayer(s,t,z){
-    const patterns=[[0,4,10],[0,3,8,11],[0,6,12],[0,2,7,10,14],[0,5,10,15],[0,2,4,8,10,12],[0,7,11],[0,3,6,9,12,15]],i=s%16,pattern=patterns[this.zone];
-    if(!pattern.includes(i))return;
-    const c=this.ctx,o=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter();
-    const degree=z.scale[(pattern.indexOf(i)+Math.floor(s/16))%z.scale.length];
-    o.type=["triangle","sine","sine","sawtooth","triangle","square","sine","sawtooth"][this.zone];o.frequency.value=midiToFreq(z.root+(this.zone===4||this.zone===6?12:0)+degree);
-    f.type="lowpass";f.frequency.value=280+this.zone*110;f.Q.value=1.1;const dur=60/z.bpm*(this.zone===2||this.zone===6?1.5:.55);
-    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.12,t+.025);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(f);f.connect(g);g.connect(this.bossBus);o.start(t);o.stop(t+dur+.03);
+    // A foreground, low-register, detuned saw ostinato on the same sixteenth-note clock.
+    // Each depth retains its own modal pitch palette and rhythm. Longer notes fill the gaps
+    // in the original sine bass instead of becoming another set of faint lead plucks.
+    const patterns=[
+      [[0,0,3],[4,0,2],[7,2,1],[8,0,3],[12,1,2],[15,0,1]],
+      [[0,0,3],[3,0,2],[6,1,2],[8,0,3],[12,2,2],[14,1,2]],
+      [[0,0,4],[5,2,2],[8,0,3],[12,1,2],[15,2,1]],
+      [[0,0,3],[4,1,2],[7,0,1],[8,0,3],[12,4,2],[14,1,2]],
+      [[0,0,3],[4,3,2],[7,0,1],[8,0,3],[12,2,2],[14,3,2]],
+      [[0,0,2],[2,1,2],[4,0,3],[8,0,2],[10,2,2],[12,1,2],[14,0,2]],
+      [[0,0,4],[5,3,2],[8,0,3],[12,2,2],[15,1,1]],
+      [[0,0,2],[3,1,2],[6,4,2],[8,0,3],[12,1,2],[14,4,2]]
+    ];
+    const note=patterns[this.zone].find(n=>n[0]===s%16);if(!note)return;
+    const c=this.ctx,o=c.createOscillator(),upper=c.createOscillator(),sub=c.createOscillator(),mix=c.createGain(),subMix=c.createGain(),upperMix=c.createGain(),g=c.createGain(),f=c.createBiquadFilter();
+    const freq=midiToFreq(z.root-12+z.scale[note[1]%z.scale.length]);
+    const dur=60/z.bpm/4*note[2]*.94;
+    o.type="sawtooth";o.frequency.value=freq;
+    upper.type="sawtooth";upper.frequency.value=freq*2.008;upperMix.gain.value=.46;
+    sub.type="sine";sub.frequency.value=freq;subMix.gain.value=.28;
+    f.type="lowpass";f.Q.value=1.4;
+    f.frequency.setValueAtTime(1100+this.zone*100,t);
+    f.frequency.exponentialRampToValueAtTime(360+this.zone*65,t+Math.max(.045,dur*.8));
+    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.42,t+.015);
+    g.gain.setValueAtTime(.32,t+Math.max(.025,dur*.65));
+    g.gain.exponentialRampToValueAtTime(.001,t+dur+.035);
+    o.connect(mix);upper.connect(upperMix);upperMix.connect(mix);sub.connect(subMix);subMix.connect(mix);
+    mix.connect(f);f.connect(g);g.connect(this.bossBus);
+    for(const voice of [o,upper,sub]){voice.start(t);voice.stop(t+dur+.06);}
   }
 
   // ---- instruments ----
@@ -298,7 +320,7 @@ export class FluxMusic {
       : kind === "dive"
         ? [12, 7, 4, 0].map((s) => z.root + 36 + s)
         : [0, 7, 12, 19, 24].map((s) => z.root + 36 + s);
-    notes.forEach((m, i) => this._pluck(midiToFreq(m), t + i * (kind === "dive" ? 0.11 : 0.09), 0.42, 0.8));
+    notes.forEach((m, i) => this._pluck(midiToFreq(m), t + i * (kind === "dive" ? 0.11 : 0.09), 0.42, z.brightness, 0.65,true));
   }
   gameover() {
     if (!this.ctx || this.muted) return;

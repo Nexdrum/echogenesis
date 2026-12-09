@@ -1,0 +1,5 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {FluxMusic,ZONE_SCORES} from "../src/audio.js";
+test("mutation and collection notes use identical quiet feedback routing",()=>{const m=new FluxMusic();m.ctx={currentTime:1};m._nextGridTime=()=>1.1;const calls=[];m._pluck=(...args)=>calls.push(args);m.eat({size01:.4});m.chime("evolve");assert.equal(calls.length,6);for(const call of calls){assert.equal(call[4],.65);assert.equal(call[5],true);}});
+test("each zone has an audible saw bass boss voice",()=>{const m=new FluxMusic(),voices=[],gainValues=[];const param=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(v){gainValues.push(v)},exponentialRampToValueAtTime(){}});const node=()=>({connect(){},start(){},stop(){},gain:param(),frequency:param(),Q:param()});m.ctx={createOscillator(){const o=node();voices.push(o);return o;},createGain:node,createBiquadFilter:node};m.bossBus=node();for(let z=0;z<8;z++){m.zone=z;m._bossLayer(0,1,ZONE_SCORES[z]);}assert.equal(voices.filter(o=>o.type==="sawtooth").length,16);assert.equal(voices.filter(o=>o.type==="sine").length,8);assert.ok(gainValues.every(v=>v>=.4));});
