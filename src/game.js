@@ -117,7 +117,7 @@ export class Game {
 
   _buildWorld() {
     const z = this.zone;
-    this.bossesSpawned=0;this.bossesDefeated=0;this.bossQueue=0;this.boss=null;this.enemyShots=[];this.spawnClock=0;this._apexToast=false;
+    this.depthNodes=0;this.bossesSpawned=0;this.bossesDefeated=0;this.formRewardPending=false;this.formRewardClaimed=false;this.boss=null;this.enemyShots=[];this.spawnClock=0;this.overpressure=0;this._stressWarning=false;this._apexToast=false;
     this.foods = []; this.critters = []; this.particles = []; this.floaters = [];
     this.motes = [];
     for (let i = 0; i < 130; i++) this.motes.push({ x: Math.random() * this.world, y: Math.random() * this.world, s: rand(1, 3), p: rand(0, 9), z: rand(0.2, 0.6) });
@@ -277,18 +277,36 @@ export class Game {
     this._burst(p.x,p.y,"#ff6b81",16,270);this._floater(p.x,p.y-20,"-"+Math.round(dmg*(p.damageTaken||1))+" HP","#ff6b81");
     if(p.hp<=0)this._die();return true;
   }
-  _queueBoss(){this.bossQueue++;if(!this.boss)this._spawnBoss();}
+  _recordDepthNode(){
+    this.depthNodes=Math.min(ROW_SIZE,this.depthNodes+1);
+    if(this.depthNodes===ROW_SIZE&&!this.bossesSpawned)this._spawnBoss();
+  }
   _spawnBoss() {
-    if(!this.bossQueue||this.boss)return;
-    this.bossQueue--;this.bossesSpawned++;
+    if(this.depthNodes<ROW_SIZE||this.bossesSpawned||this.boss)return;
+    this.bossesSpawned++;
     const p=this.player,z=this.zone,e=this._mkCritter("leviathan"),a=Math.random()*TAU;
     e.boss=true;e.name=["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"][z];
     e.x=clamp(p.x+Math.cos(a)*470,100,this.world-100);e.y=clamp(p.y+Math.sin(a)*470,100,this.world-100);
     e.mass=200+z*45;this._syncR(e);e.maxHp=220+z*115+Math.max(0,p.stage-2)*55;e.hp=e.maxHp;
     e.attackT=2.2;e.chargeT=0;e.aimT=0;e.hue=.96;this.boss=e;this.critters.push(e);
-    this.music.alarm();this.ui.toast("METAMORPHOSIS ATTRACTS <b>"+e.name+"</b> — dive sealed");
+    this.music.alarm();this.ui.toast("GROWTH MILESTONE · <b>"+e.name+"</b> — dive sealed");
   }
-  _gateReady(){return this.bossesDefeated>0&&!this.boss&&!this.bossQueue;}
+  _gateReady(){return this.bossesDefeated>0&&this.formRewardClaimed&&!this.boss;}
+  _offerFormReward(){
+    if(!this.formRewardPending||this.pendingEvolve||this.over||this.won)return false;
+    this.pendingEvolve=true;this.pendingChoices=formsFor(this.player);this.ui.evolve(this.pendingChoices,"form");return true;
+  }
+  _applyOverpressure(dt){
+    const p=this.player;
+    this.overpressure=Math.max(0,this.depthTime-(this.pressGraceSec+this.maxPressure*this.pressTickSec+30));
+    if(this.overpressure<=0)return false;
+    if(!this._stressWarning){this._stressWarning=true;this.music.alarm();this.ui.toast("<b>CRITICAL PRESSURE</b> · membrane failing — dive urgently");}
+    // Environmental stress is not a hit: dash, shield and armor cannot stop it.
+    // Rate increases without bound, as a percentage of maximum vitality, so camping cannot last forever.
+    const rate=.003+.0006*this.overpressure;
+    p.hp=Math.max(0,p.hp-p.maxHp*rate*dt);
+    if(p.hp<=0){this._die();return true;}return false;
+  }
   _bossAI(e,dt) {
     const p=this.player,dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;e.attackT-=dt;
     if(e.aimT>0){e.aimT-=dt;e.vx*=Math.max(0,1-dt*6);e.vy*=Math.max(0,1-dt*6);e.flash=.8;
@@ -334,7 +352,7 @@ export class Game {
   _killCritter(e, byWeapon) {
     if(e.mass<=0)return;
     e.mass = 0; // swept by the dead-filter in _ai
-    if(e.boss){this.boss=null;this.bossesDefeated++;this.enemyShots=[];this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast(this.bossQueue?"Boss defeated — another approaches":"Boss defeated · Dive unlocked!");this.music.chime("evolve");}
+    if(e.boss){this.boss=null;this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!");this.music.chime("evolve");}
     this._burst(e.x, e.y, "#ffffff", 26, 420);
     this._burst(e.x, e.y, "#ffd479", 14, 300);
     if (byWeapon) {
@@ -417,13 +435,13 @@ export class Game {
     const wname=[p.arsenal.pulse?"Pulse "+p.arsenal.pulse:"",p.arsenal.rail?"Rail "+p.arsenal.rail:"",p.needler?"Needler "+p.needler:""].filter(Boolean).join(" · ");
     return {
       zone: this.zone, zoneName: ZONE_SCORES[this.zone].name, zoneSub: ZONE_SCORES[this.zone].sub,
-      mass: p.mass, stage: p.nodes % ROW_SIZE, stages: ROW_SIZE, form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
+      mass: p.mass, stage: this.depthNodes, stages: ROW_SIZE, mutationLevel:p.nodes, dnaXP:p.dnaXP, dnaNeeded:dnaCost(p), form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
       score: this._scoreTotal(), muts: p.muts.map((m) => m.glyph).join(" "),
       dashFrac: 1 - clamp(p.dashCd / (2.6 * p.dashCdMul), 0, 1),
       key: this.music.keyLabel(),
       pressure: this.pressure, maxPressure: this.maxPressure,
       depthTime: this.depthTime, pressGrace: this.pressGraceSec, pressTick: this.pressTickSec,
-      weapon: wname,hp:p.hp,maxHp:p.maxHp,shieldT:p.shieldT,shieldCd:p.shieldCd,dashCd:p.dashCd,gateReady:this._gateReady(),bossName:this.boss?.name,bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,bossQueue:this.bossQueue,energyMul:1+this.zone*.55,
+      weapon: wname,hp:p.hp,maxHp:p.maxHp,shieldT:p.shieldT,shieldCd:p.shieldCd,dashCd:p.dashCd,gateReady:this._gateReady(),bossName:this.boss?.name,bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
       needler: p.needler || 0,
     };
   }
@@ -481,6 +499,7 @@ export class Game {
       // pressure wave spawns at the edges, never on top of the player
       for (let i = 0; i < Math.min(4, this.pressure + 1); i++) this._spawnPressureBeast();
     }
+    if(this._applyOverpressure(dt))return;
     // Continuous pressure director: spawn near the player, not scripted waves.
     this.spawnClock+=dt;
     const hostiles=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!e.boss).length;
@@ -489,8 +508,8 @@ export class Game {
     if(this.spawnClock>=interval){this.spawnClock=0;if(hostiles<cap)this._spawnPressureBeast();}
     this.frenzy=1+this.zone*.035+this.pressure*.09;
     p.shieldT=Math.max(0,p.shieldT-dt);p.shieldCd=Math.max(0,p.shieldCd-dt);
-    if(!this.boss&&this.bossQueue)this._spawnBoss();
     this._autoWeapons(dt);
+    if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // pointer -> world target
     const w = this._screenToWorld(this.pointer.x, this.pointer.y);
     let ax = (w.x - p.x), ay = (w.y - p.y);
@@ -626,10 +645,11 @@ export class Game {
       if (dead) this.shots.splice(i, 1);
     }
 
-    // Complete metamorphosis, defeat every summoned guardian, then dive.
-    // Resolve pending mutation before allowing a gate to consume the transition.
+    // Boss reward takes precedence over other choices and the gate.
+    if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
+    // Depth guardian is defeated and its one-time form reward claimed; dive or continue feeding.
     for(const gate of this.gates){
-      if(!this._gateReady()||p.dnaXP>=dnaCost(p)){gate.chan=0;continue;}
+      if(!this._gateReady()){gate.chan=0;continue;}
       if(dist2(p.x,p.y,gate.x,gate.y)<gate.r*gate.r){gate.chan+=dt;if(gate.chan>(gate.ascension?1.6:.9)){this.dive();break;}}
       else gate.chan=Math.max(0,gate.chan-dt*2);
     }
@@ -670,7 +690,7 @@ export class Game {
     this.score = this._scoreTotal();
     this.ui.hud(this._hudState());
 
-    // Feed to earn a node; select one of three random adaptations.
+    // Each full DNA bar earns a mutation, even after all depth nodes are full.
     if (p.dnaXP >= dnaCost(p) && !this.pendingEvolve && !this.won) {
       p.dnaXP -= dnaCost(p); this.pendingEvolve = true; this.music.chime("evolve");
       const pool=[...MUTATIONS];
@@ -899,13 +919,19 @@ export class Game {
 
   chooseMutation(m) {
     if(!this.pendingEvolve || !this.pendingChoices?.includes(m))return;
-    const p=this.player;m.apply(p);
-    if(m.form){p.form=m.name;p.forms.push(m.id);p.stage++;this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this._queueBoss();}
+    const p=this.player;
+    if(m.form&&!this.formRewardPending)return;
+    m.apply(p);
+    if(m.form){
+      if(!this.formRewardPending)return;
+      p.form=m.name;p.forms.push(m.id);p.stage++;this.formRewardPending=false;this.formRewardClaimed=true;
+      this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this.ui.toast("Metamorphosis: "+m.name+" · Dive unlocked!");
+    }
     else {
       p.muts.push(m);p.nodes++;p.mass+=6;
       const newSynergies=synergies(p);
       this.ui.toast(m.glyph+" "+m.name+(newSynergies.length?" · "+newSynergies.join(" · "):""));
-      if(p.nodes%ROW_SIZE===0){this.pendingChoices=formsFor(p);this.ui.evolve(this.pendingChoices,"form");this._syncR(p);this.ui.hud(this._hudState());return;}
+      this._recordDepthNode();
     }
     this._syncR(p);this.pendingEvolve=false;this.pendingChoices=null;this.ui.hud(this._hudState());
   }

@@ -18,7 +18,8 @@ const ui = {
     $("scoreEl").textContent = s.score.toLocaleString();
     $("comboEl").textContent = s.combo >= 2 ? `♪ x${s.combo} MELODY` : "";
     $("mutEl").textContent = s.form+" · Gen "+s.generation+" · "+s.synergyNames;
-    $("evoStatus").textContent = "DNA · "+s.stage+"/"+s.stages+" · "+s.form+" · Gen "+s.generation;
+    $("evoStatus").textContent = "DNA LV "+s.mutationLevel+" · "+Math.floor(s.dnaXP)+"/"+s.dnaNeeded+" energy";
+    $("growthStatus").textContent="DEPTH GROWTH · "+s.stage+"/"+s.stages;
     // stage pips grow with the expanded evolution track
     const pips = $("stagePips");
     if (pips.children.length !== s.stages) {
@@ -28,7 +29,7 @@ const ui = {
     [...pips.children].forEach((el, i) => el.classList.toggle("on", i < s.stage));
     // depth pressure readout
     const mm = Math.floor(s.depthTime / 60), ss = Math.floor(s.depthTime % 60).toString().padStart(2, "0");
-    $("pressLv").textContent = s.pressure > 0 ? `PRESSURE ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `settled · ${mm}:${ss}`;
+    $("pressLv").textContent = s.overpressure>0?`CRITICAL · ${mm}:${ss}`:s.pressure > 0 ? `PRESSURE ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `settled · ${mm}:${ss}`;
     $("pressBar").style.width = `${Math.min(100, (s.pressure / s.maxPressure) * 100)}%`;
     $("pressBar").classList.toggle("hot", s.pressure >= 3);
     $("keyEl").textContent = `🎸 ${s.key}`;
@@ -36,7 +37,7 @@ const ui = {
     $("wpnEl").textContent=s.weapon?"AUTO · "+s.weapon:"No weapons";
     $("healthBar").style.width=(100*s.hp/s.maxHp)+"%";
     $("healthText").textContent="VITALITY "+Math.ceil(s.hp)+"/"+s.maxHp;
-    $("objective").textContent=s.bossName?s.bossName+(s.bossQueue?" · +"+s.bossQueue+" queued":""):s.gateReady?"DIVE OPEN · stay or descend":s.bossQueue?"Guardian approaching":"Evolve to summon guardian";
+    $("objective").textContent=s.bossName?s.bossName:s.gateReady?"DIVE OPEN · stay or descend":s.formRewardPending?"Guardian defeated · claim form":"Fill growth nodes to summon guardian";
     $("bossWrap").hidden=!s.bossName;
     $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";
     $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
@@ -58,7 +59,7 @@ const ui = {
   },
   evolve(picks, type="mutation") {
     $("evoHeading").textContent=type==="form"?"Metamorphosis":"New adaptation";
-    $("evoPrompt").textContent=type==="form"?"A complete DNA row unlocks a new body plan.":"Choose one biological component.";
+    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Choose your new body plan and unlock the dive.":"Choose one biological component.";
     const ov = $("evolveOverlay"), box = $("evolveCards");
     box.innerHTML = "";
     picks.forEach((m) => {

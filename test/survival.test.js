@@ -4,14 +4,28 @@ import {Game,MUTATIONS} from "../src/game.js";
 function fixture(){
  globalThis.innerWidth=800;globalThis.innerHeight=600;
  const music=new Proxy({},{get:()=>()=>{}});
- const game=new Game({getContext:()=>({})},music,{toast(){},hurt(){},hud(){},over(){}});
+ const game=new Game({getContext:()=>({})},music,{toast(){},hurt(){},hud(){},over(){},evolve(){}});
  game._burst=()=>{};game._floater=()=>{};game.running=true;
- game.player={x:500,y:500,vx:0,vy:0,r:20,hp:100,maxHp:100,mass:28,stage:2,iframes:0,shieldCd:0,shieldT:0,arsenal:{pulse:1},coolMul:1,pulseCd:0,railCd:0,needler:0};
- game.bossQueue=0;game.bossesDefeated=0;game.bossesSpawned=0;game.enemyShots=[];
+ game.player={x:500,y:500,vx:0,vy:0,r:20,hp:100,maxHp:100,mass:28,stage:1,iframes:0,shieldCd:0,shieldT:0,arsenal:{pulse:1},coolMul:1,pulseCd:0,railCd:0,needler:0,nodes:0,dnaXP:0,muts:[],forms:[],synergies:[],speedMul:1,mawMul:1,dashCdMul:1,spines:0,lure:0,stealth:0,form:"Primitive"};
+ game.depthNodes=0;game.formRewardPending=false;game.formRewardClaimed=false;game.bossesDefeated=0;game.bossesSpawned=0;game.enemyShots=[];game.overpressure=0;game._stressWarning=false;game._hudState=()=>({});
  return game;
 }
 test("shield blocks damage; health independent of mass",()=>{const g=fixture(),p=g.player;g.tryShield();assert.equal(p.shieldT,1.6);g._damagePlayer(20,0,0);assert.equal(p.hp,100);p.shieldT=0;g._damagePlayer(20,0,0);assert.equal(p.hp,80);assert.equal(p.mass,28);});
-test("guardian locks gate until all queued bosses are defeated",()=>{const g=fixture();assert.equal(g._gateReady(),false);g._queueBoss();assert.ok(g.boss);g._queueBoss();assert.equal(g.bossQueue,1);g._damageCritter(g.boss,1e4,0,0);assert.equal(g._gateReady(),false);g._spawnBoss();assert.ok(g.boss);g._damageCritter(g.boss,1e4,0,0);assert.equal(g._gateReady(),true);});
+test("one guardian per depth, metamorphosis only after victory, extra mutations retain full nodes",()=>{
+ const g=fixture(),p=g.player,mut=MUTATIONS.find(m=>m.id==="fins");
+ const select=()=>{g.pendingEvolve=true;g.pendingChoices=[mut];g.chooseMutation(mut);};
+ for(let i=0;i<3;i++)select();
+ assert.equal(g.depthNodes,3);assert.equal(g.bossesSpawned,0);assert.equal(p.stage,1);
+ select();assert.equal(g.depthNodes,4);assert.ok(g.boss);assert.equal(p.stage,1);assert.equal(g._gateReady(),false);
+ select();assert.equal(g.depthNodes,4);assert.equal(g.bossesSpawned,1);assert.equal(p.nodes,5);
+ g._damageCritter(g.boss,1e4,0,0);assert.equal(g.formRewardPending,true);assert.equal(g._gateReady(),false);
+ assert.ok(g._offerFormReward());g.chooseMutation(g.pendingChoices[0]);assert.equal(p.stage,2);assert.equal(g._gateReady(),true);
+ for(let i=0;i<5;i++)select();
+ assert.equal(g.depthNodes,4);assert.equal(g.bossesSpawned,1);assert.equal(g._gateReady(),true);assert.equal(p.nodes,10);
+ g.zone=1;g._buildWorld();assert.equal(g.depthNodes,0);assert.equal(g._gateReady(),false);assert.equal(p.nodes,10);assert.equal(p.stage,2);assert.equal(g.bossesSpawned,0);
+});
 test("mutations keep independent automatic weapon organs",()=>{const g=fixture(),p=g.player;MUTATIONS.find(m=>m.id==="rail").apply(p);MUTATIONS.find(m=>m.id==="pulse").apply(p);assert.equal(p.arsenal.rail,1);assert.equal(p.arsenal.pulse,2);});
 
 test("overkill always drops edible rewards exactly once",()=>{const g=fixture();const e=g._mkCritter("hunter");e.mass=12;g._damageCritter(e,100,0,0);assert.equal(e.mass,0);assert.equal(g.foods.length,3);g._damageCritter(e,100,0,0);assert.equal(g.foods.length,3);});
+
+test("critical pressure escalates beyond enemy cap and ignores shield",()=>{const g=fixture(),p=g.player;g.tryShield();g.depthTime=g.pressGraceSec+g.maxPressure*g.pressTickSec+40;g._applyOverpressure(1);const first=100-p.hp;const prev=p.hp;g.depthTime+=20;g._applyOverpressure(1);assert.ok(prev-p.hp>first);assert.ok(p.hp<100);});
