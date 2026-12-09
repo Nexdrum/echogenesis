@@ -323,12 +323,12 @@ export class Game {
   _damageCritter(e, dmg, kvx, kvy) {
     if(e.mass<=0)return;
     if(e.boss){e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0)this._killCritter(e,true);return;}
+    if(e.mass-dmg<=4){this._killCritter(e,true);return;}
     e.mass -= dmg;
     e.flash = 1;
     const kbScale = 1 / (1 + e.mass / 120);
     e.vx += kvx * kbScale; e.vy += kvy * kbScale;
-    if (e.mass <= 4) this._killCritter(e, true);
-    else this._syncR(e);
+    this._syncR(e);
   }
 
   _killCritter(e, byWeapon) {
