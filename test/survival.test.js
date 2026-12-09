@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Game,MUTATIONS,pressureProfile,sonarProfile,ambientFoodTarget,mutationInventory,guardianHP,mutationLevel,mutationOffer,SUPER_MUTATIONS} from "../src/game.js";
+import {Game,MUTATIONS,pressureProfile,sonarProfile,ambientFoodTarget,mutationInventory,guardianHP,mutationLevel,mutationOffer,SUPER_MUTATIONS,BOSS_SPECIALS} from "../src/game.js";
 function fixture(){
  globalThis.innerWidth=800;globalThis.innerHeight=600;
  const music=new Proxy({},{get:()=>()=>{}});
@@ -48,3 +48,17 @@ test("guardian health rises steeply by depth without scaling to player mutations
 test("level ten becomes super on next duplicate and disappears from offers",()=>{const g=fixture(),p=g.player;for(let i=0;i<10;i++){const m=MUTATIONS.find(x=>x.id==="pulse");g.pendingEvolve=true;g.pendingChoices=[m];g.chooseMutation(m);}assert.equal(mutationLevel(p,"pulse"),10);const pick=mutationOffer(p,()=>.5).find(m=>m.id==="pulse");assert.ok(pick.super);g.pendingEvolve=true;g.pendingChoices=[pick];g.chooseMutation(pick);assert.equal(p.arsenal.pulse,10);assert.equal(mutationInventory(p.muts)[0].super,true);assert.ok(!mutationOffer(p,()=>.5).some(m=>m.id==="pulse"));assert.equal(Object.keys(SUPER_MUTATIONS).length,MUTATIONS.length);});
 test("skip heals and advances local growth but cannot skip metamorphosis",()=>{const g=fixture(),p=g.player;p.hp=5;g.pendingEvolve=true;g.pendingChoices=[];assert.equal(g.skipMutation(),true);assert.equal(p.hp,115);assert.equal(p.maxHp,115);assert.equal(p.nodes,1);assert.equal(g.depthNodes,1);g.pendingEvolve=true;g.formRewardPending=true;assert.equal(g.skipMutation(),false);});
 test("final form automatically starts and completes ascension exactly once",()=>{const g=fixture();g.zone=7;g._buildWorld();let wins=0;g.ui.win=()=>wins++;for(let i=0;i<4;i++)g._recordDepthNode();g._damageCritter(g.boss,1e8,0,0);g._offerFormReward();g.chooseMutation(g.pendingChoices[0]);assert.equal(g.won,true);g._advanceAscension(3);g._advanceAscension(3);assert.equal(wins,1);});
+
+test("each guardian has its own signature attack and warning",()=>{
+ for(let z=0;z<8;z++){const g=fixture();g.zone=z;g._buildWorld();for(let i=0;i<4;i++)g._recordDepthNode();const e=g.boss,p=g.player;e.x=p.x+150;e.y=p.y;e.specialCd=0;assert.ok(g._bossSpecial(e,.02));assert.equal(e.special.kind,z);assert.ok(BOSS_SPECIALS[z][1]);g._bossSpecial(e,3);assert.equal(e.special,null);
+ if(z===0)assert.ok(e.chargeT>0);
+ if(z===1)assert.ok(e.recovery>0);
+ if(z===2){assert.equal(g.critters.filter(c=>c.guardianBrood).length,3);e.hp=e.maxHp*.5;const child=g.critters.find(c=>c.guardianBrood);const hp=e.hp;g._ai(child,1);assert.ok(e.hp>hp);}
+ if(z===3)assert.ok(g.rings.length>0);
+ if(z===4)assert.equal(g.beams.length,4);
+ if(z===5)assert.equal(g.rings.length,5);
+ if(z===6){assert.ok(e.shellT>0);const before=e.hp;g._damageCritter(e,100,0,0);assert.equal(before-e.hp,22);p.ramHits=new Set();g._ramEnemy(e);assert.equal(e.shellT,0);}
+ if(z===7)assert.ok(g.rings.some(r=>r.color==="#85ffca"));
+ }
+});
+test("last guardian refuge prevents extinction pulse damage",()=>{const g=fixture();g.zone=7;g._buildWorld();for(let i=0;i<4;i++)g._recordDepthNode();const p=g.player,e=g.boss;p.hp=100;g._resolveBossSpecial(e,{kind:7,x:p.x,y:p.y});assert.equal(p.hp,100);g._resolveBossSpecial(e,{kind:7,x:p.x+200,y:p.y});assert.equal(p.hp,25);});

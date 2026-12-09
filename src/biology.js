@@ -29,7 +29,8 @@ export function synergies(p){const added=[];for(const [name,a,b,apply] of COMBOS
 const TAU=Math.PI*2;
 export function drawOrganism(c,p,t,beat=0){
  const player=p.kind==="player",r=p.r,hue=player?166:Math.round((p.hue??.4)*360);
- const form=player?p.form:({grazer:"Serpentine",hunter:"Raptorial",lancer:"Raptorial",urchin:"Carapace",mite:"Colonial",leviathan:"Medusoid",skitter:"Raptorial",burster:"Medusoid",leech:"Serpentine",bulwark:"Carapace",harrier:"Raptorial",brood:"Colonial",mimic:"Medusoid"}[p.kind]||"Primitive");
+ const bossForms=["Raptorial","Serpentine","Colonial","Medusoid","Medusoid","Raptorial","Carapace","Medusoid"];
+ const form=player?p.form:p.boss?(bossForms[p.depthIndex??0]||"Medusoid"):({grazer:"Serpentine",hunter:"Raptorial",lancer:"Raptorial",urchin:"Carapace",mite:"Colonial",leviathan:"Medusoid",skitter:"Raptorial",burster:"Medusoid",leech:"Serpentine",bulwark:"Carapace",harrier:"Raptorial",brood:"Colonial",mimic:"Medusoid"}[p.kind]||"Primitive");
  const n=id=>player?(id==="pulse"?Math.max(count(p,id),p.arsenal?.pulse||0):count(p,id)):0, color=(l,a=1,h=hue)=>"hsla("+h+" 80% "+l+"% / "+a+")";
  c.save();c.translate(p.x,p.y);c.rotate(p.face||0);c.scale(r*(1+.025*Math.sin(t*3+(p.wob||0))),r*(1-.025*Math.sin(t*3+(p.wob||0))));c.globalCompositeOperation="source-over";
  c.globalAlpha=player&&p.iframes>0?.72:1;
