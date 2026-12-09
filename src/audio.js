@@ -23,7 +23,7 @@ export class FluxMusic {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.zone = 0;
+    this.zone = 0; this.pressure=0; this.grid=[]; this.currentBpm=92;
     this.intensity = 0.4; // 0..1 driven by combo + depth
     this.combo = 0;
     this.step = 0;
@@ -94,9 +94,12 @@ export class FluxMusic {
   setZone(i) {
     this.zone = Math.max(0, Math.min(ZONE_SCORES.length - 1, i));
     const z = ZONE_SCORES[this.zone];
+    this.pressure=0;this.currentBpm=z.bpm;
     if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
     this._lastChord = 0;
   }
+  setPressure(level) { this.pressure=Math.max(0,Math.min(6,level)); }
+  targetBpm(){return ZONE_SCORES[this.zone].bpm*(1+this.pressure*.04);}
   setIntensity(v) { this.intensity = Math.max(0, Math.min(1, v)); }
   setCombo(n) { this.combo = n; this.setIntensity(Math.min(1, 0.35 + n * 0.05 + this.zone * 0.1)); }
   toggleMute() {
@@ -115,13 +118,18 @@ export class FluxMusic {
   _pump() {
     if (!this.ctx || this.muted && false) { /* keep clock running even muted so rejoin stays in sync */ }
     const z = ZONE_SCORES[this.zone];
-    const spb = 60 / z.bpm / 4; // 16th
-    while (this.nextTime < this.ctx.currentTime + 0.18) {
-      this._scheduleStep(this.step, this.nextTime, z);
-      this.nextTime += spb;
-      this.step = (this.step + 1) % 128;
+    const now=this.ctx.currentTime;
+    if(this.nextTime<now-.25)this.nextTime=now+.025;
+    this.grid=this.grid.filter(t=>t>=now-.05);
+    while(this.nextTime<now+.18){
+      this.currentBpm+=(this.targetBpm()-this.currentBpm)*.12;
+      const spb=60/this.currentBpm/4;this.grid.push(this.nextTime);
+      this.delay.delayTime.setTargetAtTime(spb*3,this.nextTime,.08);
+      this._scheduleStep(this.step,this.nextTime,{...z,bpm:this.currentBpm});
+      this.nextTime+=spb;this.step=(this.step+1)%128;
     }
   }
+
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
     const bar = Math.floor(s / 16) % 4;
@@ -244,15 +252,8 @@ export class FluxMusic {
     const delayMs = Math.max(0, (t - c.currentTime) * 1000);
     setTimeout(() => this.onPluck && this.onPluck(label), delayMs);
   }
-  _nextGridTime() {
-    const z = ZONE_SCORES[this.zone];
-    const spb = 60 / z.bpm / 4;
-    const now = this.ctx.currentTime + 0.015;
-    // quantize to the scheduler grid so eats groove instead of flam
-    const ahead = Math.max(this.nextTime, now);
-    const steps = Math.ceil((ahead - now) / spb);
-    return now + steps * spb;
-  }
+  _nextGridTime(){const now=this.ctx.currentTime+.012;return this.grid.find(t=>t>=now)??Math.max(this.nextTime,now);}
+
   dash() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime;
@@ -346,6 +347,6 @@ export class FluxMusic {
   }
   keyLabel() {
     const z = ZONE_SCORES[this.zone];
-    return `${NOTE_NAMES[z.root % 12]} · ${z.bpm} BPM`;
+    return `${NOTE_NAMES[z.root % 12]} · ${Math.round(this.currentBpm)} BPM`;
   }
 }
