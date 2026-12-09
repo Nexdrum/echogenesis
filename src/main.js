@@ -118,7 +118,7 @@ const controls=new TouchControls({
  dash(x,y){if(!canPlay())return;const p=game.player,w=game._screenToWorld(x,y);game.tryDash(Math.hypot(w.x-p.x,w.y-p.y)>3?Math.atan2(w.y-p.y,w.x-p.x):p.face);},
  shield(){if(canPlay())game.tryShield();}
 });
-function resetSteering(){controls.reset();}
+function resetSteering(){controls.reset();game.releaseSteering(true);}
 canvas.addEventListener("pointerdown",e=>{
  if(!canPlay())return;
  if(e.pointerType==="mouse"&&e.button!==0){if(e.button===2){e.preventDefault();game.tryShield();}return;}

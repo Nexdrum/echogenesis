@@ -337,7 +337,7 @@ export class Game {
   }
 
   setSteering(x,y){this.pointer.x=x;this.pointer.y=y;this.pointer.down=true;}
-  releaseSteering(){this.pointer.down=false;if(this.player){this.player.vx=0;this.player.vy=0;this.player.dashT=0;}}
+  releaseSteering(hard=false){this.pointer.down=false;if(this.player){this.player.dashT=0;if(hard){this.player.vx=0;this.player.vy=0;}}}
   tryDash(angle) {
     const p = this.player;
     if (!this.running || !p || this.paused || this.over || this.won || this.pendingEvolve) return;
@@ -754,7 +754,16 @@ export class Game {
     const active=this.pointer.down||keyboard||dashing;
     if(keyboard){ax=kx;ay=ky;ad=Math.hypot(ax,ay);}
     else if(!this.pointer.down&&dashing){ax=Math.cos(p.face);ay=Math.sin(p.face);ad=220;}
-    if(!active||ad<3&&!keyboard&&!dashing){p.vx=p.vy=0;}
+    if(!active){
+      // Exact integration of exponential water drag, independent of frame rate.
+      // Releasing thrust preserves velocity, but does not keep propelling the organism.
+      const drag=9,decay=Math.exp(-drag*dt),travel=(1-decay)/drag;
+      const nx=p.x+p.vx*travel,ny=p.y+p.vy*travel;
+      p.x=clamp(nx,40,this.world-40);p.y=clamp(ny,40,this.world-40);
+      p.vx=nx===p.x?p.vx*decay:0;p.vy=ny===p.y?p.vy*decay:0;
+      if(Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
+    }
+    else if(ad<3&&!keyboard&&!dashing){p.vx=p.vy=0;}
     else{
       if(ad<1){ax=Math.cos(p.face);ay=Math.sin(p.face);ad=1;}
       ax/=ad;ay/=ad;

@@ -1,6 +1,6 @@
 # Echogenesis — Songs of the Deep
 
-Development build 0.8.2. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
+Development build 0.8.3. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
 
 Passive pulse, auto-aimed rail and seeking needles operate independently. Dash and temporary shield are active. Vitality is independent of mass; zero HP ends the run.
 
@@ -43,3 +43,6 @@ Primary touch steers and modulates music continuously. A secondary tap shorter t
 
 ## v0.8.2 — Camera and touch continuity
 Camera uses fast smooth following with a hard screen-space drift cap of 9% of each dimension or 40 CSS pixels, whichever is smaller. Mutation choices, including skip and form rewards, preserve the primary touch and cancel only pending secondary combat actions; direct pointer-release selection supports non-primary Android touches. Combat simulation remains paused during choices. A small golden arrow beside the swimmer points to the nearest dive gate after guardian defeat, disappears upon entering its radius, and is absent during the final ascension. Gesture thresholds, audio balance and difficulty unchanged.
+
+## v0.8.3 — Water inertia
+Releasing the primary touch removes active thrust and dash status but preserves velocity. Exponential drag (9/s) gives a brief, frame-rate-independent coast, settling to rest below 3 world units/s. Wall collisions cancel outward drift; explicit reset/pause still clears velocity. Camera, secondary gestures, mutation selection and dive arrow are unchanged.
