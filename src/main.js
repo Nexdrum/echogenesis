@@ -33,18 +33,16 @@ const ui = {
     $("pressBar").classList.toggle("hot", s.pressure >= 3);
     $("keyEl").textContent = `🎸 ${s.key}`;
     $("dashBar").style.width = `${Math.round(s.dashFrac * 100)}%`;
-    // weapon state
-    const zb = $("zapBtn");
-    if (!s.weapon) {
-      zb.hidden = true;
-      $("wpnEl").textContent = "No weapon — evolve a gland";
-    } else {
-      zb.hidden = false;
-      const cd = s.weaponCd;
-      zb.disabled = cd > 0;
-      zb.textContent = cd > 0 ? `…${cd.toFixed(1)}` : (s.weapon.startsWith("🫧") ? "🫧 ZAP" : "🔱 FIRE");
-      $("wpnEl").textContent = `${s.weapon}${s.needler ? ` · 🎯x${s.needler}` : ""}`;
-    }
+    $("wpnEl").textContent=s.weapon?"AUTO · "+s.weapon:"No weapons";
+    $("healthBar").style.width=(100*s.hp/s.maxHp)+"%";
+    $("healthText").textContent="VITALITY "+Math.ceil(s.hp)+"/"+s.maxHp;
+    $("objective").textContent=s.bossName?s.bossName+(s.bossQueue?" · +"+s.bossQueue+" queued":""):s.gateReady?"DIVE OPEN · stay or descend":s.bossQueue?"Guardian approaching":"Evolve to summon guardian";
+    $("bossWrap").hidden=!s.bossName;
+    $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";
+    $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
+    const shield=$("zapBtn"),dash=$("dashBtn");
+    shield.disabled=s.shieldCd>0;shield.textContent=s.shieldT>0?"BLOCK":s.shieldCd>0?s.shieldCd.toFixed(1):"SHIELD";
+    dash.disabled=s.dashCd>0;dash.textContent=s.dashCd>0?s.dashCd.toFixed(1):"DASH";
   },
   toast(html) {
     const t = $("toast");
@@ -104,23 +102,24 @@ music.onPluck = (label) => {
 };
 
 // input — pointer steers (flow-style), click / space dashes
-addEventListener("pointermove", (e) => { game.pointer.x = e.clientX; game.pointer.y = e.clientY; }, { passive: true });
+canvas.addEventListener("pointermove", (e) => { game.pointer.x = e.clientX; game.pointer.y = e.clientY; }, { passive: true });
 canvas.addEventListener("pointerdown", (e) => {
   game.pointer.x = e.clientX; game.pointer.y = e.clientY;
-  game.tryDash();
+  if(e.pointerType==="mouse"&&e.button===0)game.tryDash();
 });
 addEventListener("keydown", (e) => {
   game.keys[e.key.toLowerCase()] = true;
   if (e.code === "Space") { e.preventDefault(); game.tryDash(); }
-  if (e.key.toLowerCase() === "f") game.tryWeapon();
+  if (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "shift") game.tryShield();
   if (e.key.toLowerCase() === "m") toggleMute();
   if (e.key.toLowerCase() === "p") togglePause();
 });
 addEventListener("keyup", (e) => { game.keys[e.key.toLowerCase()] = false; });
 addEventListener("contextmenu", (e) => {
-  if (game.running && !game.paused && !game.over) { e.preventDefault(); game.tryWeapon(); }
+  if (game.running && !game.paused && !game.over) { e.preventDefault(); game.tryShield(); }
 });
-$("zapBtn").onclick = (e) => { e.stopPropagation(); game.tryWeapon(); };
+$("zapBtn").onclick = (e) => { e.stopPropagation(); game.tryShield(); };
+$("dashBtn").onclick=(e)=>{e.stopPropagation();game.tryDash();};
 // touch drag steering
 canvas.addEventListener("touchmove", (e) => {
   const t = e.touches[0];
@@ -150,7 +149,7 @@ function beginGame() {
   game.paused = false;
   $("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
   game.start(0);
-  ui.toast("Follow your cursor. <b>Eat the small. Dodge the big.</b> Find the dive gate ▼");
+  ui.toast("Eat to evolve. Weapons fire automatically. Dash or shield to survive.");
 }
 
 $("playBtn").onclick = beginGame;

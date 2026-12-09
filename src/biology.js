@@ -22,7 +22,7 @@ const TAU=Math.PI*2;
 export function drawOrganism(c,p,t,beat=0){
  const player=p.kind==="player",r=p.r,hue=player?166:Math.round((p.hue??.4)*360);
  const form=player?p.form:({grazer:"Serpentine",hunter:"Raptorial",lancer:"Raptorial",urchin:"Carapace",mite:"Colonial",leviathan:"Medusoid"}[p.kind]||"Primitive");
- const n=id=>player?count(p,id):0, color=(l,a=1,h=hue)=>"hsla("+h+" 80% "+l+"% / "+a+")";
+ const n=id=>player?(id==="pulse"?Math.max(count(p,id),p.arsenal?.pulse||0):count(p,id)):0, color=(l,a=1,h=hue)=>"hsla("+h+" 80% "+l+"% / "+a+")";
  c.save();c.translate(p.x,p.y);c.rotate(p.face||0);c.scale(r,r);c.globalCompositeOperation="source-over";
  c.globalAlpha=player&&p.iframes>0?.72:1;
  const glow=c.createRadialGradient(0,0,.1,0,0,2.5);glow.addColorStop(0,color(60,.18));glow.addColorStop(1,color(60,0));c.fillStyle=glow;c.beginPath();c.arc(0,0,2.5,0,TAU);c.fill();

@@ -19,9 +19,9 @@ export const MUTATIONS = [
   { id: "spines", glyph: "🗡️", name: "Prism Spines", desc: "Hunters that bite you take heavy damage", apply(p) { p.spines += 1; } },
   { id: "sonar",  glyph: "🎵", name: "Chorus Sonar", desc: "Nearby motes drift toward you; notes linger", apply(p) { p.lure += 1; } },
   { id: "ghost",  glyph: "👻", name: "Ghost Veil",   desc: "Hunters notice you much later", apply(p) { p.stealth += 1; } },
-  { id: "heart",  glyph: "💚", name: "Deep Heart",   desc: "+40 mass of bulk, heal now", apply(p) { p.mass += 40; } },
-  { id: "pulse",  glyph: "🫧", name: "Pulse Gland",  desc: "ACTIVE weapon (F / right-click / ZAP): shockwave blast. Re-pick to amplify", apply(p) { if (!p.arsenal) p.arsenal = {}; p.arsenal.pulse = (p.arsenal.pulse || 0) + 1; p.weapon = "pulse"; p.weaponCd = 0; } },
-  { id: "rail",   glyph: "🔱", name: "Rail Spike",   desc: "ACTIVE weapon (F / right-click / ZAP): piercing beam shot. Re-pick to amplify", apply(p) { if (!p.arsenal) p.arsenal = {}; p.arsenal.rail = (p.arsenal.rail || 0) + 1; p.weapon = "rail"; p.weaponCd = 0; } },
+  { id: "heart",  glyph: "💚", name: "Deep Heart",   desc: "+20 maximum health, restore 30 HP, +20 mass", apply(p) { p.mass += 20; p.maxHp += 20; p.hp = Math.min(p.maxHp,p.hp+30); } },
+  { id: "pulse",  glyph: "🫧", name: "Pulse Gland",  desc: "Automatic nearby shockwave. Re-pick to amplify", apply(p) { if (!p.arsenal) p.arsenal = {}; p.arsenal.pulse = (p.arsenal.pulse || 0) + 1; p.pulseCd = 0; } },
+  { id: "rail",   glyph: "🔱", name: "Rail Spike",   desc: "Automatically aims piercing beams at nearby enemies. Stacks", apply(p) { if (!p.arsenal) p.arsenal = {}; p.arsenal.rail = (p.arsenal.rail || 0) + 1; p.railCd = 0; } },
   { id: "needle", glyph: "🎯", name: "Needler Symbiote", desc: "PASSIVE: auto-fires seeking spines at nearby threats. Stacks", apply(p) { p.needler = (p.needler || 0) + 1; } },
   { id: "over",   glyph: "⚡", name: "Overcharge",    desc: "-25% weapon + dash cooldowns, faster needler", apply(p) { p.coolMul = (p.coolMul || 1) * 0.75; p.dashCdMul *= 0.85; } },
 ];
@@ -68,8 +68,8 @@ export class Game {
     // depth pressure: lingering draws teeth. Diving resets the clock.
     this.depthTime = 0;
     this.pressure = 0;
-    this.pressGraceSec = 35;
-    this.pressTickSec = 30;
+    this.pressGraceSec = 15;
+    this.pressTickSec = 20;
     this.maxPressure = 6;
     this._trickleT = 0;
     this._apexToast = false;
@@ -97,11 +97,11 @@ export class Game {
     this.player = {
       kind: "player", x: this.world / 2, y: this.world / 2, vx: 0, vy: 0,
       mass: 28, r: massToR(28), face: 0, trail: [],
-      dashT: 0, dashCd: 0, iframes: 0,
+      dashT: 0, dashCd: 0, iframes: 0, hp: 100, maxHp: 100, shieldT: 0, shieldCd: 0,
       speedMul: 1, mawMul: 1, dashCdMul: 1, spines: 0, lure: 0, stealth: 0,
       stage: 1, dnaXP: 0, nodes: 0, form: "Primitive", forms: [], synergies: [], muts: [], wob: Math.random() * 10,
       dashing: 0,
-      arsenal: {}, weapon: null, weaponCd: 0, coolMul: 1, needler: 0, needleT: 1,
+      arsenal: {pulse:1}, pulseCd: 0, railCd: 0, coolMul: 1, needler: 0, needleT: 1,
     };
     this._syncR(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
@@ -117,6 +117,7 @@ export class Game {
 
   _buildWorld() {
     const z = this.zone;
+    this.bossesSpawned=0;this.bossesDefeated=0;this.bossQueue=0;this.boss=null;this.enemyShots=[];this.spawnClock=0;this._apexToast=false;
     this.foods = []; this.critters = []; this.particles = []; this.floaters = [];
     this.motes = [];
     for (let i = 0; i < 130; i++) this.motes.push({ x: Math.random() * this.world, y: Math.random() * this.world, s: rand(1, 3), p: rand(0, 9), z: rand(0.2, 0.6) });
@@ -133,8 +134,8 @@ export class Game {
     }
     const comp = [
       ["grazer", Math.min(24, 10 + z * 2)],
-      ["hunter", z === 0 ? 4 : Math.min(12, 3 + z * 2)],
-      ["lancer", z >= 1 ? Math.min(8, z + 1) : 0],
+      ["hunter", 7 + z * 2],
+      ["lancer", z >= 1 ? Math.min(12, z + 2) : 0],
       ["urchin", z >= 2 ? Math.min(5, 1 + Math.floor(z / 2)) : 0],
       ["mite", z >= 2 ? 6 + z : 0],
       ["leviathan", z >= 3 ? (z >= 5 ? 2 : 1) : 0],
@@ -177,7 +178,7 @@ export class Game {
     const art = ZONE_ART[this.zone];
     const palette = art.food;
     const huePick = palette[Math.floor(Math.random() * palette.length)];
-    const mass = rand(2, this.zone >= 3 ? 11 : 7);
+    const mass = rand(2, 7); // physical size; nutrition increases independently with depth
     return {
       kind: "food", x: rand(60, this.world - 60), y: rand(60, this.world - 60),
       vx: rand(-14, 14), vy: rand(-14, 14),
@@ -223,7 +224,7 @@ export class Game {
 
   tryDash() {
     const p = this.player;
-    if (!p || this.paused || this.over || this.pendingEvolve) return;
+    if (!this.running || !p || this.paused || this.over || this.won || this.pendingEvolve) return;
     if (p.dashCd > 0) return;
     p.ramHits=new Set();p.dashT = 0.22; p.dashCd = 2.6 * p.dashCdMul; p.dashing = 1;
     p.iframes = Math.max(p.iframes, 0.3);
@@ -233,60 +234,78 @@ export class Game {
     this._burst(p.x, p.y, "#9ff5ff", 14, 260);
   }
 
-  tryWeapon() {
-    const p = this.player;
-    if (!p || this.paused || this.over || this.pendingEvolve || !p.weapon) {
-      if (p && !p.weapon && this._smallToastCd <= 0) {
-        this._smallToastCd = 4;
-        this.ui.toast("No weapon yet — evolve a <b>Pulse Gland</b> or <b>Rail Spike</b>");
+  tryShield() {
+    const p=this.player;
+    if(!this.running||!p||this.paused||this.pendingEvolve||this.over||this.won||p.shieldCd>0)return;
+    p.shieldT=1.6;p.shieldCd=8;this._burst(p.x,p.y,"#bdf3ff",18,180);
+  }
+  _nearestThreat(range) {
+    const p=this.player;let best=null,bd=range*range;
+    for(const e of this.critters){if(e.mass<=0||e.kind==="grazer")continue;const d=dist2(p.x,p.y,e.x,e.y);if(d<bd){bd=d;best=e;}}
+    return best;
+  }
+  _autoWeapons(dt) {
+    const p=this.player;
+    p.pulseCd=Math.max(0,p.pulseCd-dt);p.railCd=Math.max(0,p.railCd-dt);
+    if(p.arsenal.pulse&&p.pulseCd<=0){
+      const lvl=p.arsenal.pulse,R=(135+25*lvl)*(p.pulseRange||1);
+      if(this._nearestThreat(R)){
+        p.pulseCd=Math.max(.65,3.1-.18*lvl)*p.coolMul;
+        this.music.blast();this.rings.push({x:p.x,y:p.y,r:p.r,grow:R*2.5,life:.42,max:.42,color:"#9ff5ff"});
+        for(const e of this.critters){if(e.mass<=0||e.kind==="grazer")continue;const d=Math.hypot(e.x-p.x,e.y-p.y)||1;if(d<R+e.r*.5)this._damageCritter(e,(12+12*lvl)*(p.pulseDamage||1),(e.x-p.x)/d*240,(e.y-p.y)/d*240);}
       }
-      return;
     }
-    if (p.weaponCd > 0) return;
-    const cdMul = p.coolMul || 1;
-    if (p.weapon === "pulse") {
-      const lvl = p.arsenal.pulse || 1;
-      const R = (200 + 45 * lvl)*(p.pulseRange||1), dmg = (30 + 25 * lvl)*(p.pulseDamage||1);
-      p.weaponCd = Math.max(2.5, (9 - 1.2 * lvl)) * cdMul;
-      this.music.blast();
-      this.rings.push({ x: p.x, y: p.y, r: p.r, grow: R * 3.2, life: 0.45, max: 0.45, color: "#9ff5ff" });
-      this._burst(p.x, p.y, "#bdf3ff", 40, R * 2.4);
-      for (const e of [...this.critters]) {
-        const rr = R + e.r * 0.5;
-        if (dist2(p.x, p.y, e.x, e.y) < rr * rr) {
-          const d = Math.hypot(e.x - p.x, e.y - p.y) || 1;
-          const kb = 560 / Math.sqrt(Math.max(1, e.mass) / 20);
-          this._damageCritter(e, dmg, (e.x - p.x) / d * kb, (e.y - p.y) / d * kb);
-        }
+    if(p.arsenal.rail&&p.railCd<=0){
+      const lvl=p.arsenal.rail,range=560,target=this._nearestThreat(range);
+      if(target){
+        p.railCd=Math.max(.65,3.8-.22*lvl)*p.coolMul;this.music.zapFire();
+        const ang=Math.atan2(target.y-p.y,target.x-p.x),dx=Math.cos(ang)*range,dy=Math.sin(ang)*range;
+        this.beams.push({x1:p.x,y1:p.y,x2:p.x+dx,y2:p.y+dy,life:.24,max:.24});
+        for(const e of this.critters){if(e.mass<=0||e.kind==="grazer")continue;const t=clamp(((e.x-p.x)*dx+(e.y-p.y)*dy)/(range*range),0,1);if(dist2(e.x,e.y,p.x+t*dx,p.y+t*dy)<(e.r*.7+15)**2)this._damageCritter(e,35+22*lvl,Math.cos(ang)*160,Math.sin(ang)*160);}
       }
-      p.vx *= 0.6; p.vy *= 0.6;
-    } else if (p.weapon === "rail") {
-      const lvl = p.arsenal.rail || 1;
-      const range = 560, dmg = 45 + 35 * lvl;
-      p.weaponCd = 5.5 * cdMul;
-      this.music.zapFire();
-      const x2 = p.x + Math.cos(p.face) * range, y2 = p.y + Math.sin(p.face) * range;
-      this.beams.push({ x1: p.x, y1: p.y, x2, y2, life: 0.3, max: 0.3 });
-      this._burst(x2, y2, "#ffe08a", 16, 260);
-      for (const e of [...this.critters]) {
-        // distance from segment p -> beam tip
-        const dx = x2 - p.x, dy = y2 - p.y;
-        const len2 = dx * dx + dy * dy || 1;
-        const t = clamp(((e.x - p.x) * dx + (e.y - p.y) * dy) / len2, 0, 1);
-        const cx = p.x + dx * t, cy = p.y + dy * t;
-        if (dist2(e.x, e.y, cx, cy) < (e.r * 0.7 + 20) ** 2) {
-          this._damageCritter(e, dmg, dx * 1.4, dy * 1.4);
-        }
+    }
+    if(p.needler>0){p.needleT-=dt;if(p.needleT<=0){p.needleT=Math.max(.45,2.3-.3*p.needler)*p.coolMul;this._fireNeedle();}}
+  }
+  _damagePlayer(dmg,x,y) {
+    const p=this.player;
+    if(this.over||this.won||p.iframes>0)return false;
+    const d=Math.hypot(p.x-x,p.y-y)||1;
+    if(p.shieldT>0){this._floater(p.x,p.y-20,"BLOCK","#bdf3ff");p.vx+=(p.x-x)/d*100;p.vy+=(p.y-y)/d*100;return false;}
+    p.hp=Math.max(0,p.hp-dmg*(p.damageTaken||1));p.iframes=.85;
+    p.vx+=(p.x-x)/d*220;p.vy+=(p.y-y)/d*220;
+    this.combo=0;this.music.setCombo(0);this.music.hurt();this.ui.hurt();
+    this._burst(p.x,p.y,"#ff6b81",16,270);this._floater(p.x,p.y-20,"-"+Math.round(dmg*(p.damageTaken||1))+" HP","#ff6b81");
+    if(p.hp<=0)this._die();return true;
+  }
+  _queueBoss(){this.bossQueue++;if(!this.boss)this._spawnBoss();}
+  _spawnBoss() {
+    if(!this.bossQueue||this.boss)return;
+    this.bossQueue--;this.bossesSpawned++;
+    const p=this.player,z=this.zone,e=this._mkCritter("leviathan"),a=Math.random()*TAU;
+    e.boss=true;e.name=["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"][z];
+    e.x=clamp(p.x+Math.cos(a)*470,100,this.world-100);e.y=clamp(p.y+Math.sin(a)*470,100,this.world-100);
+    e.mass=200+z*45;this._syncR(e);e.maxHp=220+z*115+Math.max(0,p.stage-2)*55;e.hp=e.maxHp;
+    e.attackT=2.2;e.chargeT=0;e.aimT=0;e.hue=.96;this.boss=e;this.critters.push(e);
+    this.music.alarm();this.ui.toast("METAMORPHOSIS ATTRACTS <b>"+e.name+"</b> — dive sealed");
+  }
+  _gateReady(){return this.bossesDefeated>0&&!this.boss&&!this.bossQueue;}
+  _bossAI(e,dt) {
+    const p=this.player,dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;e.attackT-=dt;
+    if(e.aimT>0){e.aimT-=dt;e.vx*=Math.max(0,1-dt*6);e.vy*=Math.max(0,1-dt*6);e.flash=.8;
+      if(e.aimT<=0){e.chargeT=.48;e.lx=dx/d;e.ly=dy/d;const a=Math.atan2(dy,dx);
+        for(let i=-2;i<=2;i++){const ang=a+i*.21;this.enemyShots.push({x:e.x,y:e.y,vx:Math.cos(ang)*(220+this.zone*12),vy:Math.sin(ang)*(220+this.zone*12),r:7,life:3,dmg:10+this.zone*1.5});}
       }
+    }else if(e.chargeT>0){e.chargeT-=dt;e.vx=e.lx*(300+this.zone*16);e.vy=e.ly*(300+this.zone*16);}
+    else{const speed=85+this.zone*12+this.pressure*5;e.vx+=(dx/d*speed-e.vx)*dt*2;e.vy+=(dy/d*speed-e.vy)*dt*2;
+      if(e.attackT<=0&&d<650){e.aimT=.75;e.attackT=Math.max(2.1,4.1-this.zone*.18);}
     }
   }
-
   _fireNeedle() {
     const p = this.player;
     // nearest hostile-ish critter within range
     let best = null, bd = 560 * 560;
     for (const e of this.critters) {
-      if (e.kind === "grazer") continue;
+      if (e.kind === "grazer" || e.mass <= 0) continue;
       const d2 = dist2(p.x, p.y, e.x, e.y);
       if (d2 < bd) { bd = d2; best = e; }
     }
@@ -302,6 +321,8 @@ export class Game {
   }
 
   _damageCritter(e, dmg, kvx, kvy) {
+    if(e.mass<=0)return;
+    if(e.boss){e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0)this._killCritter(e,true);return;}
     e.mass -= dmg;
     e.flash = 1;
     const kbScale = 1 / (1 + e.mass / 120);
@@ -311,7 +332,9 @@ export class Game {
   }
 
   _killCritter(e, byWeapon) {
+    if(e.mass<=0)return;
     e.mass = 0; // swept by the dead-filter in _ai
+    if(e.boss){this.boss=null;this.bossesDefeated++;this.enemyShots=[];this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast(this.bossQueue?"Boss defeated — another approaches":"Boss defeated · Dive unlocked!");this.music.chime("evolve");}
     this._burst(e.x, e.y, "#ffffff", 26, 420);
     this._burst(e.x, e.y, "#ffd479", 14, 300);
     if (byWeapon) {
@@ -322,7 +345,7 @@ export class Game {
       this.music.eat({ hue01: e.hue ?? 0.4, size01: 0.7, combo: this.combo });
       this.eatenMass += 12;
       this._floater(e.x, e.y - 14, "SNIPE", "#ffe08a");
-      const orbs = e.kind === "leviathan" ? 6 : 3;
+      const orbs = e.boss ? 14 : e.kind === "leviathan" ? 6 : 3;
       for (let i = 0; i < orbs; i++) {
         this.foods.push({
           kind: "food", x: e.x + rand(-30, 30), y: e.y + rand(-30, 30),
@@ -343,10 +366,8 @@ export class Game {
       : ["hunter", "hunter"];
     const kind = pool[Math.floor(Math.random() * pool.length)];
     const e = this._mkCritter(kind);
-    for (let tries = 0; tries < 8; tries++) {
-      e.x = rand(80, this.world - 80); e.y = rand(80, this.world - 80);
-      if (dist2(e.x, e.y, p.x, p.y) > 650 * 650) break;
-    }
+    const a=Math.random()*TAU,range=rand(400,650);
+    e.x=clamp(p.x+Math.cos(a)*range,60,this.world-60);e.y=clamp(p.y+Math.sin(a)*range,60,this.world-60);e.aggressive=true;
     // pressure beasts arrive hungry: slightly above the curve
     e.mass *= 1 + this.pressure * 0.08;
     this._syncR(e);
@@ -355,6 +376,7 @@ export class Game {
   }
 
   dive() {
+    if(!this._gateReady()||this.over||this.pendingEvolve)return;
     const LAST = ZONE_SCORES.length - 1;
     if (this.zone >= LAST) { this._beginAscension(); return; }
     const from = this.zone;
@@ -365,7 +387,7 @@ export class Game {
     // keep player, move to center-ish, heal a little, keep mutations + weapons
     const p = this.player;
     p.x = this.world / 2; p.y = this.world / 2; p.vx = 0; p.vy = 0;
-    p.mass += 25; this._syncR(p);
+    p.mass += 25; p.hp=Math.min(p.maxHp,p.hp+25);p.iframes=1.3; this._syncR(p);
     this.cam.x = p.x; this.cam.y = p.y;
     this._buildWorldKeepPlayer();
     this.music.setZone(this.zone); this.music.setPressure(0); p.trail=[]; this.shots=[];this.rings=[];this.beams=[];
@@ -392,9 +414,7 @@ export class Game {
   _hudState() {
     const p = this.player;
     const dna = clamp(p.dnaXP / dnaCost(p), 0, 1);
-    const wname = !p.weapon ? null : p.weapon === "pulse"
-      ? `🫧 Pulse Lv${p.arsenal.pulse}` : `🔱 Rail Lv${p.arsenal.rail}`;
-    const wcd = p.coolMul * (p.weapon === "pulse" ? Math.max(0, 9 - 1.2 * p.arsenal.pulse) : 5.5);
+    const wname=[p.arsenal.pulse?"Pulse "+p.arsenal.pulse:"",p.arsenal.rail?"Rail "+p.arsenal.rail:"",p.needler?"Needler "+p.needler:""].filter(Boolean).join(" · ");
     return {
       zone: this.zone, zoneName: ZONE_SCORES[this.zone].name, zoneSub: ZONE_SCORES[this.zone].sub,
       mass: p.mass, stage: p.nodes % ROW_SIZE, stages: ROW_SIZE, form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
@@ -403,8 +423,7 @@ export class Game {
       key: this.music.keyLabel(),
       pressure: this.pressure, maxPressure: this.maxPressure,
       depthTime: this.depthTime, pressGrace: this.pressGraceSec, pressTick: this.pressTickSec,
-      weapon: wname, weaponReady: p.weaponCd <= 0,
-      weaponCd: Math.max(0, p.weaponCd), weaponCdMax: wcd,
+      weapon: wname,hp:p.hp,maxHp:p.maxHp,shieldT:p.shieldT,shieldCd:p.shieldCd,dashCd:p.dashCd,gateReady:this._gateReady(),bossName:this.boss?.name,bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,bossQueue:this.bossQueue,energyMul:1+this.zone*.55,
       needler: p.needler || 0,
     };
   }
@@ -430,7 +449,7 @@ export class Game {
   _step(dt) {
     this.time += dt;
     const p = this.player;
-    if (!p || this.over) return;
+    if (!p || this.over || this.won) return;
     this.beatPulse = Math.max(0, this.beatPulse - dt * 3);
 
     // combo decay
@@ -462,23 +481,16 @@ export class Game {
       // pressure wave spawns at the edges, never on top of the player
       for (let i = 0; i < Math.min(4, this.pressure + 1); i++) this._spawnPressureBeast();
     }
-    // trickle: even between levels, loitering attracts company
-    this._trickleT += dt;
-    if (this._trickleT > 18 && this.pressure > 0) {
-      this._trickleT = 0;
-      const hostiles = this.critters.filter((c) => c.kind !== "grazer").length;
-      if (hostiles < 8 + this.pressure * 2) this._spawnPressureBeast();
-    }
-    this.frenzy = 1 + this.pressure * 0.07;
-    // weapon cooldown + needler symbiote
-    p.weaponCd = Math.max(0, (p.weaponCd || 0) - dt);
-    if ((p.needler || 0) > 0) {
-      p.needleT -= dt * (p.coolMul < 1 ? 1.4 : 1);
-      if (p.needleT <= 0) {
-        p.needleT = Math.max(1.0, 2.6 - 0.5 * p.needler);
-        this._fireNeedle();
-      }
-    }
+    // Continuous pressure director: spawn near the player, not scripted waves.
+    this.spawnClock+=dt;
+    const hostiles=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!e.boss).length;
+    const cap=9+this.zone*3+this.pressure*5;
+    const interval=Math.max(.55,3.6-this.zone*.24-this.pressure*.42);
+    if(this.spawnClock>=interval){this.spawnClock=0;if(hostiles<cap)this._spawnPressureBeast();}
+    this.frenzy=1+this.zone*.035+this.pressure*.09;
+    p.shieldT=Math.max(0,p.shieldT-dt);p.shieldCd=Math.max(0,p.shieldCd-dt);
+    if(!this.boss&&this.bossQueue)this._spawnBoss();
+    this._autoWeapons(dt);
     // pointer -> world target
     const w = this._screenToWorld(this.pointer.x, this.pointer.y);
     let ax = (w.x - p.x), ay = (w.y - p.y);
@@ -498,7 +510,7 @@ export class Game {
     const spd = speedBase * (0.45 + 0.55 * arrive) + (dashing ? 560 : 0);
     p.vx += (ax * spd - p.vx) * Math.min(1, dt * (dashing ? 10 : 4.2));
     p.vy += (ay * spd - p.vy) * Math.min(1, dt * (dashing ? 10 : 4.2));
-    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.x = clamp(p.x+p.vx*dt,40,this.world-40);p.y=clamp(p.y+p.vy*dt,40,this.world-40);
     if (Math.hypot(p.vx, p.vy) > 30) p.face = Math.atan2(p.vy, p.vx);
     p.dashT = Math.max(0, p.dashT - dt);
     p.dashCd = Math.max(0, p.dashCd - dt);
@@ -530,6 +542,7 @@ export class Game {
 
     // critters AI
     for (const e of this.critters) {
+      if(e.mass<=0)continue;
       e.wob += dt * 2; e.biteCd = Math.max(0, e.biteCd - dt); e.flash = Math.max(0, e.flash - dt * 4);
       this._ai(e, dt);
       e.x += e.vx * dt; e.y += e.vy * dt;
@@ -556,40 +569,33 @@ export class Game {
       if(e.mass<=0){this.critters.splice(i,1);continue;}
       if(dashing&&p.ram&&e.mass>p.mass*.92&&!p.ramHits?.has(e)&&dist2(p.x,p.y,e.x,e.y)<(p.r+e.r)**2){p.ramHits?.add(e);this._damageCritter(e,18+p.spines*12,p.vx,p.vy);if(e.mass<=0)continue;}
       // player eats critter
-      if (e.mass < p.mass * eatMul) {
+      if (!e.boss && e.mass < p.mass * eatMul) {
         const rr = maw * 0.6 + e.r * 0.6;
         if (dist2(p.x, p.y, e.x, e.y) < rr * rr) {
           this._eatCritter(e);
           this.critters.splice(i, 1);
-          setTimeout(() => { if (this.running && !this.over && this.critters.length < 20 + this.zone * 6) this.critters.push(this._mkCritter(e.kind === "leviathan" || e.kind === "urchin" ? "grazer" : e.kind)); }, 2500);
+          if(e.kind==="grazer"&&this.critters.filter(c=>c.kind==="grazer").length<10+this.zone)this.critters.push(this._mkCritter("grazer"));
           continue;
         }
       }
-      // critter eats / bites player
-      if (p.iframes <= 0 && e.mass > p.mass * (e.biteThresh ?? 1.04) && e.biteCd <= 0) {
-        const rr = e.r * 0.75 + p.r * 0.55;
-        if (dist2(p.x, p.y, e.x, e.y) < rr * rr) {
-          e.biteCd = 1.1;
-          const dmg = (e.mass * 0.07 + 6) * (e.biteMul ?? 1);
-          p.mass = Math.max(5, p.mass - dmg*(p.damageTaken||1));
-          this._syncR(p);
-          p.iframes = 1.2;
-          const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
-          p.vx += dx / d * 460; p.vy += dy / d * 460;
-          this.combo = 0; this.music.setCombo(0);
-          this.music.hurt();
-          this._burst(p.x, p.y, "#ff6b81", 22, 380);
-          this.ui.hurt();
-          this._floater(p.x, p.y - 20, "OUCH", "#ff6b81");
-          if (p.spines > 0) {
-            e.mass -= dmg * (0.5 + p.spines * 0.35); e.flash = 1;
-            this._burst(e.x, e.y, "#ffd479", 16, 300);
-            if (e.mass <= 4) { this.critters.splice(i, 1); this._burst(e.x, e.y, "#fff", 30, 420); }
-            else this._syncR(e);
-          }
-          if (p.mass <= 8) return this._die();
+      // All hostile organisms can hurt the player, independent of size.
+      if(e.kind!=="grazer"&&e.biteCd<=0){
+        const rr=e.r*.78+p.r*.65;
+        if(dist2(p.x,p.y,e.x,e.y)<rr*rr){
+          e.biteCd=.95;
+          const dmg=(e.boss?20:9+this.zone*1.5+this.pressure*.7)*(e.biteMul??1);
+          const hit=this._damagePlayer(dmg,e.x,e.y);
+          if(p.spines>0&&(hit||p.shieldT>0))this._damageCritter(e,10+p.spines*9,0,0);
+          if(this.over)return;
         }
       }
+    }
+    for(let i=this.enemyShots.length-1;i>=0;i--){
+      const s=this.enemyShots[i];s.life-=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;
+      const hit=dist2(p.x,p.y,s.x,s.y)<(p.r*.7+s.r)**2;
+      if(hit)this._damagePlayer(s.dmg,s.x,s.y);
+      if(hit||s.life<=0)this.enemyShots.splice(i,1);
+      if(this.over)return;
     }
 
     // ---- player projectiles (needler spines) ----
@@ -606,7 +612,7 @@ export class Game {
       let dead = s.life <= 0 || s.x < 0 || s.x > this.world || s.y < 0 || s.y > this.world;
       if (!dead) {
         for (const e of this.critters) {
-          if (e.mass <= 1 || (s.hit && s.hit.has(e))) continue;
+          if (e.mass <= 1 || e.kind==="grazer" || (s.hit && s.hit.has(e))) continue;
           const rr = e.r * 0.7 + s.r;
           if (dist2(s.x, s.y, e.x, e.y) < rr * rr) {
             this._damageCritter(e, s.dmg, s.vx, s.vy);
@@ -620,26 +626,12 @@ export class Game {
       if (dead) this.shots.splice(i, 1);
     }
 
-    // gates channel
-    for (const g of this.gates) {
-      const inside = dist2(p.x, p.y, g.x, g.y) < g.r * g.r;
-      if (inside) {
-        if (g.ascension && p.mass < this.apexMass) {
-          // too small to ascend — the gate refuses
-          if (this._smallToastCd <= 0) {
-            this._smallToastCd = 4;
-            this._floater(p.x, p.y - 26, `need ${this.apexMass} mass to ASCEND`, "#ffd479");
-          }
-          g.chan = 0;
-        } else {
-          g.chan += dt;
-          if (g.ascension) {
-            this.ascendT += dt;
-            if (this.ascendT > 0.1) this._burst(p.x, p.y, "#ffffff", 2, 120);
-            if (g.chan > 1.6) { this.dive(); break; }
-          } else if (g.chan > 0.9) { this.dive(); break; }
-        }
-      } else { g.chan = Math.max(0, g.chan - dt * 2); if (g.ascension) this.ascendT = 0; }
+    // Complete metamorphosis, defeat every summoned guardian, then dive.
+    // Resolve pending mutation before allowing a gate to consume the transition.
+    for(const gate of this.gates){
+      if(!this._gateReady()||p.dnaXP>=dnaCost(p)){gate.chan=0;continue;}
+      if(dist2(p.x,p.y,gate.x,gate.y)<gate.r*gate.r){gate.chan+=dt;if(gate.chan>(gate.ascension?1.6:.9)){this.dive();break;}}
+      else gate.chan=Math.max(0,gate.chan-dt*2);
     }
 
     // camera
@@ -672,13 +664,6 @@ export class Game {
       if (f.life <= 0) this.floaters.splice(i, 1);
     }
 
-    // apex check in final zone -> highlight ascension gate
-    const LAST = ZONE_SCORES.length - 1;
-    if (this.zone === LAST && !this.won && p.mass >= this.apexMass) {
-      // gentle guide toast once
-      if (!this._apexToast) { this._apexToast = true; this.ui.toast("You are APEX. Find the golden gate and ASCEND ✦"); }
-    }
-
     this.music.setCombo(this.combo);
     // pressure keeps the music tense even when the combo drops
     this.music.setIntensity(Math.max(this.music.intensity, 0.3 + this.pressure * 0.1));
@@ -697,6 +682,13 @@ export class Game {
 
   _ai(e, dt) {
     const p = this.player;
+    if(e.boss){this._bossAI(e,dt);return;}
+    if(e.aggressive&&e.kind!=="grazer"){
+      const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;
+      const sp=(e.kind==="lancer"?205:e.kind==="mite"?235:e.kind==="urchin"?85:175)*(this.frenzy||1)*clamp(32/e.r,.55,1.2)*(p.stealth?Math.max(.75,1-p.stealth*.07):1);
+      if(d>p.r*.4){e.vx+=(dx/d*sp-e.vx)*Math.min(1,dt*2.6);e.vy+=(dy/d*sp-e.vy)*Math.min(1,dt*2.6);}
+      return;
+    }
     const spBase = e.kind === "grazer" ? 120 : e.kind === "hunter" ? 175
       : e.kind === "lancer" ? 205 : e.kind === "urchin" ? 55
       : e.kind === "mite" ? 235 : 55;
@@ -723,7 +715,7 @@ export class Game {
       };
       if (p && p.mass > 1) consider(p);
       for (const o of this.critters) {
-        if (o === e || (o.kind !== "grazer" && o.kind !== "mite")) continue;
+        if (o === e || o.mass<=0 || (o.kind !== "grazer" && o.kind !== "mite")) continue;
         consider(o);
       }
       // much bigger things still scare it off
@@ -793,7 +785,7 @@ export class Game {
       }
     } else if (e.kind === "hunter") {
       for (const o of this.critters) {
-        if (o === e || (o.kind !== "grazer" && o.kind !== "mite")) continue;
+        if (o === e || o.mass<=0 || (o.kind !== "grazer" && o.kind !== "mite")) continue;
         if (o.mass * 1.15 > e.mass) continue;
         const d2 = dist2(e.x, e.y, o.x, o.y);
         if (d2 < mealD2 && d2 < 560 * 560) { meal = o; mealD2 = d2; }
@@ -880,7 +872,7 @@ export class Game {
     const p = this.player;
     p.mass += f.mass * 0.9;
     this._syncR(p);
-    this.eatenMass += f.mass * 0.9; p.dnaXP += f.mass * 0.9;
+    this.eatenMass += f.mass * 0.9; p.dnaXP += f.mass * 0.9 * (1+this.zone*.55);p.hp=Math.min(p.maxHp,p.hp+.15*f.mass);
     this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboT = 2.4;
     this.music.setCombo(this.combo);
@@ -894,7 +886,7 @@ export class Game {
     const gain = e.mass * 0.8;
     p.mass += gain;
     this._syncR(p);
-    this.eatenMass += gain; p.dnaXP += gain;
+    this.eatenMass += gain; p.dnaXP += gain*(1+this.zone*.55);p.hp=Math.min(p.maxHp,p.hp+Math.min(6,gain*.08));
     this.combo += 2; this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboT = 2.4;
     this.music.setCombo(this.combo);
@@ -908,7 +900,7 @@ export class Game {
   chooseMutation(m) {
     if(!this.pendingEvolve || !this.pendingChoices?.includes(m))return;
     const p=this.player;m.apply(p);
-    if(m.form){p.form=m.name;p.forms.push(m.id);p.stage++;this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this.ui.toast("Metamorphosis: "+m.name);}
+    if(m.form){p.form=m.name;p.forms.push(m.id);p.stage++;this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this._queueBoss();}
     else {
       p.muts.push(m);p.nodes++;p.mass+=6;
       const newSynergies=synergies(p);
@@ -919,7 +911,8 @@ export class Game {
   }
 
   _die() {
-    this.over = true;
+    if(this.over)return;
+    this.over = true;this.ui.hud(this._hudState());
     this.music.gameover();
     this._burst(this.player.x, this.player.y, "#ff6b81", 60, 500);
     setTimeout(() => this.ui.over(this._scoreTotal(), this.maxCombo, this.zone), 900);
@@ -997,8 +990,10 @@ export class Game {
       ctx.beginPath(); ctx.moveTo(s.x, s.y);
       ctx.lineTo(s.x - s.vx * 0.03, s.y - s.vy * 0.03); ctx.stroke();
     }
-    // critters
-    for (const e of this.critters) this._drawCritter(ctx, e, false);
+    // hostile projectiles
+    for(const s of this.enemyShots||[]){ctx.fillStyle="#ff668b";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();ctx.strokeStyle="#ffd4e0";ctx.lineWidth=1.5;ctx.stroke();}
+    // cull offscreen anatomy
+    for (const e of this.critters) if(Math.abs(e.x-this.cam.x)<w/zx/2+e.r*5 && Math.abs(e.y-this.cam.y)<h/zx/2+e.r*5)this._drawCritter(ctx, e, false);
     // player trail + body
     if (this.player && !this.over) this._drawPlayer(ctx, this.player);
     // shockwave rings + rail beams
@@ -1071,12 +1066,12 @@ export class Game {
     ctx.closePath();
   }
 
-  _drawCritter(ctx,e){if(e.mass>0)drawOrganism(ctx,e,this.time,this.beatPulse);}
-  _drawPlayer(ctx,p){drawOrganism(ctx,p,this.time,this.beatPulse);}
+  _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.time,this.beatPulse);if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
+  _drawPlayer(ctx,p){drawOrganism(ctx,p,this.time,this.beatPulse);if(p.shieldT>0){ctx.save();ctx.strokeStyle="#adf6ff";ctx.fillStyle="rgba(130,220,255,.12)";ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x,p.y,p.r*1.25,0,TAU);ctx.fill();ctx.stroke();ctx.restore();}}
 
   _drawGate(ctx, gt) {
     const t = this.time * 2 + gt.seed * 5;
-    const col = gt.ascension ? "#ffd479" : ZONE_ART[this.zone].gate;
+    const ready=this._gateReady();const col = !ready?"#69758a":gt.ascension ? "#ffd479" : ZONE_ART[this.zone].gate;
     ctx.save();
     for (let ring = 3; ring >= 1; ring--) {
       const rr = gt.r * (0.5 + ring * 0.28) + Math.sin(t * 1.4 + ring) * 5;
@@ -1090,7 +1085,7 @@ export class Game {
     ctx.globalAlpha = 0.9;
     ctx.fillStyle = col;
     ctx.font = "700 13px system-ui"; ctx.textAlign = "center";
-    ctx.fillText(gt.ascension ? "✦ ASCEND ✦" : "▼ DIVE ▼", gt.x, gt.y + 4);
+    ctx.fillText(!ready?"SEALED":gt.ascension ? "✦ ASCEND ✦" : "▼ DIVE ▼", gt.x, gt.y + 4);
     if (gt.chan > 0) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = "rgba(255,255,255,0.85)";
