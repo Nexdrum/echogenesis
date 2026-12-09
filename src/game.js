@@ -654,7 +654,7 @@ export class Game {
     p.mass += 5; p.hp=Math.min(p.maxHp,p.hp+25);p.iframes=1.3; this._syncR(p);
     this.cam.x = p.x; this.cam.y = p.y;
     this._buildWorldKeepPlayer();
-    this.music.setZone(this.zone); this.music.setPressure(0);this.music.setBoss(false); p.trail=[]; this.shots=[];this.rings=[];this.beams=[];
+    this.music.setZone(this.zone); this.music.setPressure(0);this.music.setBoss(false);if(this.pointer.down)this.music.setTouch(this.pointer.x/Math.max(1,innerWidth),this.pointer.y/Math.max(1,innerHeight),true);p.trail=[]; this.shots=[];this.rings=[];this.beams=[];
     this.music.chime("dive");
     this.ui.toast(`${ZONE_SCORES[from].name} → ${ZONE_SCORES[this.zone].name}<br><span style="opacity:.7">${ZONE_SCORES[this.zone].sub}</span>`);
     this.ui.hud(this._hudState());
@@ -710,6 +710,7 @@ export class Game {
       const steps = dt > 0.02 ? 2 : 1;
       for (let i = 0; i < steps && !this.pendingEvolve; i++) this._step(dt / steps);
     }
+    if(this.player&&!this.won&&!this.over)this._followCamera(dt);
     this._render();
     if (this.running) {
       const myRun = this._runId;
@@ -717,6 +718,32 @@ export class Game {
     }
   }
 
+  _followCamera(dt){
+    const p=this.player,cam=this.cam;
+    const w=this.canvas.width/this.dpr||innerWidth,h=this.canvas.height/this.dpr||innerHeight;
+    const zoomT=this.boss?.92:1.05;
+    cam.zoom+=(zoomT-cam.zoom)*(1-Math.exp(-Math.max(0,dt)*5));
+    const follow=1-Math.exp(-Math.max(0,dt)*18);
+    cam.x+=(p.x-cam.x)*follow;cam.y+=(p.y-cam.y)*follow;
+    // Screen-space limit holds even with extreme speed upgrades and dash impulses.
+    const limitX=Math.min(40,w*.09)/cam.zoom,limitY=Math.min(40,h*.09)/cam.zoom;
+    cam.x=clamp(cam.x,p.x-limitX,p.x+limitX);cam.y=clamp(cam.y,p.y-limitY,p.y+limitY);
+  }
+  _diveGuide(){
+    if(!this.player||this.boss||!this.bossesDefeated||this.over||this.won||this.zone>=ZONE_SCORES.length-1)return null;
+    const p=this.player;let target=null,best=Infinity;
+    for(const gate of this.gates){if(gate.ascension)continue;const d=dist2(p.x,p.y,gate.x,gate.y);if(d<best){target=gate;best=d;}}
+    if(!target||best<=target.r*target.r)return null;
+    return {gate:target,angle:Math.atan2(target.y-p.y,target.x-p.x),distance:Math.sqrt(best)};
+  }
+  _drawDiveGuide(ctx,w,h){
+    const guide=this._diveGuide();if(!guide)return;
+    const p=this.player,screen=this._worldToScreen(p.x,p.y),a=guide.angle;
+    const offset=p.r*this.cam.zoom+29,x=screen.x+Math.cos(a)*offset,y=screen.y+Math.sin(a)*offset;
+    ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.lineJoin="round";ctx.lineWidth=2;
+    ctx.fillStyle="#ffd479";ctx.strokeStyle="#182b35";ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,-6);ctx.lineTo(-3,0);ctx.lineTo(-7,6);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore();
+    ctx.save();ctx.font="700 10px system-ui";ctx.textAlign="center";ctx.lineWidth=3;ctx.strokeStyle="#14202e";ctx.fillStyle="#ffd479";ctx.strokeText("DIVE",x,y+17);ctx.fillText("DIVE",x,y+17);ctx.restore();
+  }
   _movePlayer(dt){
     const p=this.player,w=this._screenToWorld(this.pointer.x,this.pointer.y);
     let ax=w.x-p.x,ay=w.y-p.y,ad=Math.hypot(ax,ay);
@@ -926,11 +953,6 @@ export class Game {
       else gate.chan=Math.max(0,gate.chan-dt*2);
     }
 
-    // camera
-    const zoomT = this.boss ? .92 : 1.05;
-    this.cam.zoom += (zoomT - this.cam.zoom) * Math.min(1, dt * 2);
-    this.cam.x += (p.x - this.cam.x) * Math.min(1, dt * 3.2);
-    this.cam.y += (p.y - this.cam.y) * Math.min(1, dt * 3.2);
 
     // particles / floaters / shockwave rings / rail beams
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -1352,6 +1374,7 @@ export class Game {
     ctx.globalCompositeOperation = "source-over";
     ctx.restore();
 
+    this._drawDiveGuide(ctx,w,h);
     if(this.won&&!this.endingShown){ctx.fillStyle='rgba(235,255,235,'+Math.min(.93,this.ascendT/2.4)+')';ctx.fillRect(0,0,w,h);}
     // beat-synced edge glow
     if (this.beatPulse > 0.02) {

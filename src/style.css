@@ -258,3 +258,6 @@ body {
 
 /* v0.8: gesture controls, no action buttons in the playfield. */
 #zapBtn,#dashBtn{pointer-events:none;position:absolute;bottom:calc(57px + env(safe-area-inset-bottom));width:auto;height:auto;min-width:0;border:0;border-radius:5px;background:rgba(5,14,25,.55);box-shadow:none;color:var(--dim);font-size:10px;font-weight:700;line-height:1.1;padding:4px 6px;opacity:.8;z-index:3}#zapBtn{right:10px}#dashBtn{left:10px}#zapBtn.ready,#dashBtn.ready{color:var(--accent);opacity:1}#gameCanvas{touch-action:none;-webkit-touch-callout:none}
+
+/* A second touch must be able to activate mutation choices while canvas owns the first. */
+#evolveOverlay .mut-card,#skipMutationBtn{touch-action:manipulation;-webkit-touch-callout:none}

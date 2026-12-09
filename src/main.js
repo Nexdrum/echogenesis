@@ -1,7 +1,7 @@
 /* FLUX wiring — menus, HUD, input, music visualizer. */
 import { FluxMusic, ZONE_SCORES } from "./audio.js";
 import { Game } from "./game.js";
-import { TouchControls } from "./input.js";
+import { TouchControls, bindChoiceButton } from "./input.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
@@ -61,16 +61,16 @@ const ui = {
     requestAnimationFrame(() => { f.style.transition = "opacity .5s"; f.style.opacity = "0"; });
   },
   evolve(picks, type="mutation") {
-    resetSteering();music.setBossTell(0);
+    controls.cancelAction();music.setBossTell(0);
     $("evoHeading").textContent=type==="form"?"Metamorphosis":"New adaptation";
-    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Choose your new body plan and unlock the dive.":"Choose one biological component.";
+    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Choose your new body plan and unlock the dive.":"Choose an adaptation. Keep steering with your first finger." ;
     const ov = $("evolveOverlay"), box = $("evolveCards");
     box.innerHTML = "";
     picks.forEach((m) => {
       const d = document.createElement("button");
       d.className = "mut-card"+(m.super?" super-card":"");
       d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?"":`<small>${m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
-      d.onclick = () => { ov.hidden = true; game.chooseMutation(m); };
+      bindChoiceButton(d,()=>{if(!game.pendingEvolve||!game.pendingChoices?.includes(m))return;game.chooseMutation(m);if(!game.pendingEvolve)ov.hidden=true;});
       box.appendChild(d);
     });
     $("skipMutationBtn").hidden=type==="form";
@@ -125,7 +125,7 @@ canvas.addEventListener("pointerdown",e=>{
  e.preventDefault();controls.down(e.pointerId,e.clientX,e.clientY,performance.now());
  try{canvas.setPointerCapture(e.pointerId);}catch{}
 });
-canvas.addEventListener("pointermove",e=>{if(canPlay())controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
+canvas.addEventListener("pointermove",e=>{if(game.running&&!game.paused&&!game.over&&!game.won)controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
 canvas.addEventListener("pointerup",e=>controls.up(e.pointerId,performance.now()));
 for(const event of ["pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId,performance.now(),true));
 addEventListener("blur",resetSteering);
@@ -138,7 +138,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => { game.keys[e.key.toLowerCase()] = false; });
 addEventListener("contextmenu", (e) => {
-  if (canPlay()) e.preventDefault();
+  if (canPlay()||game.pendingEvolve) e.preventDefault();
 });
 function toggleMute() {
   music.ensure();
@@ -168,7 +168,7 @@ function beginGame() {
   ui.toast("Hold to swim · Second-finger tap: dash · Second-finger hold: shield");
 }
 
-$("skipMutationBtn").onclick=()=>{if(game.skipMutation())$("evolveOverlay").hidden=true;};
+bindChoiceButton($("skipMutationBtn"),()=>{if(game.skipMutation())$("evolveOverlay").hidden=true;});
 $("playBtn").onclick = beginGame;
 $("retryBtn").onclick = beginGame;
 $("retryBtn2").onclick = beginGame;

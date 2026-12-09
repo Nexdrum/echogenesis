@@ -19,6 +19,7 @@ export class TouchControls {
   if(id!==this.primary)return;
   this.position={x,y};this.actions.steer(x,y);
  }
+ cancelAction(){this._cancelAction();}
  _cancelAction(){
   if(this.action&&this.action.timer!==null)this.timers.clear(this.action.timer);
   this.action=null;
@@ -37,4 +38,24 @@ export class TouchControls {
   const {x,y}=this.position;this.actions.dash(x,y);
  }
  reset(){this._cancelAction();this.primary=null;this.position=null;this.secondary.clear();this.actions.stop();}
+}
+
+// Native click can be suppressed for non-primary touch pointers on Android.
+// Resolve each touch independently on its own release, without disturbing steering.
+export function bindChoiceButton(button,choose){
+ let touch=null;
+ button.addEventListener("pointerdown",e=>{
+  if(e.pointerType==="mouse"||touch!==null)return;
+  e.preventDefault();e.stopPropagation();touch=e.pointerId;
+  try{button.setPointerCapture(e.pointerId);}catch{}
+ });
+ button.addEventListener("pointerup",e=>{
+  if(touch!==e.pointerId)return;
+  touch=null;e.preventDefault();e.stopPropagation();
+  const b=button.getBoundingClientRect();
+  if(e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom)choose();
+ });
+ for(const type of ["pointercancel","lostpointercapture"])button.addEventListener(type,e=>{if(touch===e.pointerId)touch=null;});
+ // Mouse, keyboard and accessibility activation remain supported.
+ button.addEventListener("click",e=>{if(touch===null)choose();});
 }
