@@ -6,7 +6,7 @@ function fixture(){
  const music=new Proxy({},{get:()=>()=>{}});
  const game=new Game({getContext:()=>({})},music,{toast(){},hurt(){},hud(){},over(){},evolve(){}});
  game._burst=()=>{};game._floater=()=>{};game.running=true;
- game.player={x:500,y:500,vx:0,vy:0,r:20,hp:100,maxHp:100,mass:28,stage:1,iframes:0,shieldCd:0,shieldT:0,arsenal:{pulse:1},coolMul:1,pulseCd:0,railCd:0,needler:0,nodes:0,dnaXP:0,muts:[],forms:[],synergies:[],speedMul:1,mawMul:1,dashCdMul:1,spines:0,lure:0,stealth:0,form:"Primitive"};
+ game.player={kind:"player",x:500,y:500,vx:0,vy:0,r:20,hp:100,maxHp:100,mass:28,stage:1,iframes:0,shieldCd:0,shieldT:0,arsenal:{},coolMul:1,pulseCd:0,railCd:0,needler:0,nodes:0,dnaXP:0,muts:[],forms:[],synergies:[],speedMul:1,mawMul:1,dashCdMul:1,spines:0,lure:0,stealth:0,form:"Primitive"};
  game.depthNodes=0;game.formRewardPending=false;game.formRewardClaimed=false;game.bossesDefeated=0;game.bossesSpawned=0;game.enemyShots=[];game.overpressure=0;game._stressWarning=false;game._hudState=()=>({});
  return game;
 }
@@ -24,8 +24,12 @@ test("one guardian per depth, metamorphosis only after victory, extra mutations 
  assert.equal(g.depthNodes,4);assert.equal(g.bossesSpawned,1);assert.equal(g._gateReady(),true);assert.equal(p.nodes,10);
  g.zone=1;g._buildWorld();assert.equal(g.depthNodes,0);assert.equal(g._gateReady(),false);assert.equal(p.nodes,10);assert.equal(p.stage,2);assert.equal(g.bossesSpawned,0);
 });
-test("mutations keep independent automatic weapon organs",()=>{const g=fixture(),p=g.player;MUTATIONS.find(m=>m.id==="rail").apply(p);MUTATIONS.find(m=>m.id==="pulse").apply(p);assert.equal(p.arsenal.rail,1);assert.equal(p.arsenal.pulse,2);});
+test("mutations keep independent automatic weapon organs",()=>{const g=fixture(),p=g.player;MUTATIONS.find(m=>m.id==="rail").apply(p);MUTATIONS.find(m=>m.id==="pulse").apply(p);assert.equal(p.arsenal.rail,1);assert.equal(p.arsenal.pulse,1);});
 
 test("overkill always drops edible rewards exactly once",()=>{const g=fixture();const e=g._mkCritter("hunter");e.mass=12;g._damageCritter(e,100,0,0);assert.equal(e.mass,0);assert.equal(g.foods.length,3);g._damageCritter(e,100,0,0);assert.equal(g.foods.length,3);});
 
 test("critical pressure escalates beyond enemy cap and ignores shield",()=>{const g=fixture(),p=g.player;g.tryShield();g.depthTime=g.pressGraceSec+g.maxPressure*g.pressTickSec+40;g._applyOverpressure(1);const first=100-p.hp;const prev=p.hp;g.depthTime+=20;g._applyOverpressure(1);assert.ok(prev-p.hp>first);assert.ok(p.hp<100);});
+
+test("player radius remains small and guardian has a much larger collision body",()=>{const g=fixture();const p=g.player;p.mass=10000;g._syncR(p);assert.ok(p.r<26);assert.ok(p.mass<=180);for(let i=0;i<4;i++)g._recordDepthNode();assert.ok(g.boss.r>=p.r*3);});
+test("no starter weapon; dash does not grant invulnerability",()=>{const g=fixture(),p=g.player;p.dashCd=0;p.dashCdMul=1;p.face=0;g.tryDash();assert.equal(p.iframes,0);assert.equal(Object.keys(p.arsenal).length,0);assert.ok(p.dashT>0);});
+test("ram strikes once and shield blocks thorn counterattack even on lethal strike",()=>{const g=fixture(),p=g.player;p.ramHits=new Set();const e=g._mkCritter("urchin");e.mass=100;g._ramEnemy(e);assert.equal(e.mass,70);assert.ok(p.hp<100);g._ramEnemy(e);assert.equal(e.mass,70);p.hp=100;p.iframes=0;p.ramHits=new Set();e.mass=10;e.biteCd=0;g.tryShield();g._ramEnemy(e);assert.equal(e.mass,0);assert.equal(p.hp,100);});

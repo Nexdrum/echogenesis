@@ -19,7 +19,7 @@ export const MUTATIONS = [
   { id: "spines", glyph: "🗡️", name: "Prism Spines", desc: "Hunters that bite you take heavy damage", apply(p) { p.spines += 1; } },
   { id: "sonar",  glyph: "🎵", name: "Chorus Sonar", desc: "Nearby motes drift toward you; notes linger", apply(p) { p.lure += 1; } },
   { id: "ghost",  glyph: "👻", name: "Ghost Veil",   desc: "Hunters notice you much later", apply(p) { p.stealth += 1; } },
-  { id: "heart",  glyph: "💚", name: "Deep Heart",   desc: "+20 maximum health, restore 30 HP, +20 mass", apply(p) { p.mass += 20; p.maxHp += 20; p.hp = Math.min(p.maxHp,p.hp+30); } },
+  { id: "heart",  glyph: "💚", name: "Deep Heart",   desc: "+20 maximum health, restore 30 HP, +5 mass", apply(p) { p.mass += 5; p.maxHp += 20; p.hp = Math.min(p.maxHp,p.hp+30); } },
   { id: "pulse",  glyph: "🫧", name: "Pulse Gland",  desc: "Automatic nearby shockwave. Re-pick to amplify", apply(p) { if (!p.arsenal) p.arsenal = {}; p.arsenal.pulse = (p.arsenal.pulse || 0) + 1; p.pulseCd = 0; } },
   { id: "rail",   glyph: "🔱", name: "Rail Spike",   desc: "Automatically aims piercing beams at nearby enemies. Stacks", apply(p) { if (!p.arsenal) p.arsenal = {}; p.arsenal.rail = (p.arsenal.rail || 0) + 1; p.railCd = 0; } },
   { id: "needle", glyph: "🎯", name: "Needler Symbiote", desc: "PASSIVE: auto-fires seeking spines at nearby threats. Stacks", apply(p) { p.needler = (p.needler || 0) + 1; } },
@@ -31,7 +31,9 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist2 = (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; };
 
-export function massToR(mass) { return 10 + Math.sqrt(Math.max(1, mass)) * 2.1; }
+export function massToR(mass) { return Math.min(48,10 + Math.sqrt(Math.max(1, mass)) * 1.8); }
+export const playerRadius=mass=>17+9*(1-Math.exp(-Math.max(0,mass-28)/90));
+export const guardianRadius=zone=>82+zone*4;
 
 export class Game {
   constructor(canvas, music, ui) {
@@ -96,12 +98,12 @@ export class Game {
     this.world = 2600 + zone * 350;
     this.player = {
       kind: "player", x: this.world / 2, y: this.world / 2, vx: 0, vy: 0,
-      mass: 28, r: massToR(28), face: 0, trail: [],
+      mass: 28, r: playerRadius(28), face: 0, trail: [],
       dashT: 0, dashCd: 0, iframes: 0, hp: 100, maxHp: 100, shieldT: 0, shieldCd: 0,
       speedMul: 1, mawMul: 1, dashCdMul: 1, spines: 0, lure: 0, stealth: 0,
       stage: 1, dnaXP: 0, nodes: 0, form: "Primitive", forms: [], synergies: [], muts: [], wob: Math.random() * 10,
       dashing: 0,
-      arsenal: {pulse:1}, pulseCd: 0, railCd: 0, coolMul: 1, needler: 0, needleT: 1,
+      arsenal: {}, pulseCd: 0, railCd: 0, coolMul: 1, needler: 0, needleT: 1,
     };
     this._syncR(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
@@ -220,14 +222,18 @@ export class Game {
     if ((kind === "hunter" || kind === "lancer" || kind === "urchin") && this.player && e.mass > this.player.mass * 4.5) { e.mass = this.player.mass * rand(1.6, 3.2); this._syncR(e); }
     return e;
   }
-  _syncR(e) { e.r = massToR(e.mass); }
+  _syncR(e) {
+    if(e.boss){e.r=guardianRadius(this.zone);return;}
+    if(e.kind==="player"){e.mass=Math.min(e.mass,180+this.zone*12);e.r=playerRadius(e.mass);return;}
+    e.r=massToR(e.mass);
+  }
 
   tryDash() {
     const p = this.player;
     if (!this.running || !p || this.paused || this.over || this.won || this.pendingEvolve) return;
     if (p.dashCd > 0) return;
     p.ramHits=new Set();p.dashT = 0.22; p.dashCd = 2.6 * p.dashCdMul; p.dashing = 1;
-    p.iframes = Math.max(p.iframes, 0.3);
+    // Dash is mobility and offense, not invulnerability. Pair it with a shield.
     const s = 620;
     p.vx += Math.cos(p.face) * s; p.vy += Math.sin(p.face) * s;
     this.music.dash();
@@ -238,6 +244,22 @@ export class Game {
     const p=this.player;
     if(!this.running||!p||this.paused||this.pendingEvolve||this.over||this.won||p.shieldCd>0)return;
     p.shieldT=1.6;p.shieldCd=8;this._burst(p.x,p.y,"#bdf3ff",18,180);
+  }
+  _ramEnemy(e) {
+    const p=this.player;
+    if(!e||e.mass<=0||e.kind==="grazer"||!p.ramHits||p.ramHits.has(e))return false;
+    p.ramHits.add(e);
+    const damage=30+this.zone*5+(p.ram?18+12*p.spines:0);
+    const thorned=e.kind==="urchin"||!!e.thorned;
+    const retaliation=thorned?(14+this.zone*2):e.boss?18:8+this.zone*1.5+this.pressure*.7;
+    this._damageCritter(e,damage,p.vx*.45,p.vy*.45);
+    this._burst(e.x,e.y,thorned?"#ffb080":"#a5ffe5",10,190);
+    this._floater(e.x,e.y-e.r,"RAM "+damage,"#a5ffe5");
+    // A living enemy counters; thorns retaliate even if the ram kills it.
+    if(thorned||e.mass>0&&e.biteCd<=0){
+      e.biteCd=.95;this._damagePlayer(retaliation,e.x,e.y);
+    }
+    return true;
   }
   _nearestThreat(range) {
     const p=this.player;let best=null,bd=range*range;
@@ -285,8 +307,8 @@ export class Game {
     if(this.depthNodes<ROW_SIZE||this.bossesSpawned||this.boss)return;
     this.bossesSpawned++;
     const p=this.player,z=this.zone,e=this._mkCritter("leviathan"),a=Math.random()*TAU;
-    e.boss=true;e.name=["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"][z];
-    e.x=clamp(p.x+Math.cos(a)*470,100,this.world-100);e.y=clamp(p.y+Math.sin(a)*470,100,this.world-100);
+    e.boss=true;e.thorned=z>=2;e.name=["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"][z];
+    e.x=clamp(p.x+Math.cos(a)*500,130,this.world-130);e.y=clamp(p.y+Math.sin(a)*500,130,this.world-130);
     e.mass=200+z*45;this._syncR(e);e.maxHp=220+z*115+Math.max(0,p.stage-2)*55;e.hp=e.maxHp;
     e.attackT=2.2;e.chargeT=0;e.aimT=0;e.hue=.96;this.boss=e;this.critters.push(e);
     this.music.alarm();this.ui.toast("GROWTH MILESTONE · <b>"+e.name+"</b> — dive sealed");
@@ -405,7 +427,7 @@ export class Game {
     // keep player, move to center-ish, heal a little, keep mutations + weapons
     const p = this.player;
     p.x = this.world / 2; p.y = this.world / 2; p.vx = 0; p.vy = 0;
-    p.mass += 25; p.hp=Math.min(p.maxHp,p.hp+25);p.iframes=1.3; this._syncR(p);
+    p.mass += 5; p.hp=Math.min(p.maxHp,p.hp+25);p.iframes=1.3; this._syncR(p);
     this.cam.x = p.x; this.cam.y = p.y;
     this._buildWorldKeepPlayer();
     this.music.setZone(this.zone); this.music.setPressure(0); p.trail=[]; this.shots=[];this.rings=[];this.beams=[];
@@ -529,6 +551,7 @@ export class Game {
     const spd = speedBase * (0.45 + 0.55 * arrive) + (dashing ? 560 : 0);
     p.vx += (ax * spd - p.vx) * Math.min(1, dt * (dashing ? 10 : 4.2));
     p.vy += (ay * spd - p.vy) * Math.min(1, dt * (dashing ? 10 : 4.2));
+    const prevX=p.x,prevY=p.y;
     p.x = clamp(p.x+p.vx*dt,40,this.world-40);p.y=clamp(p.y+p.vy*dt,40,this.world-40);
     if (Math.hypot(p.vx, p.vy) > 30) p.face = Math.atan2(p.vy, p.vx);
     p.dashT = Math.max(0, p.dashT - dt);
@@ -586,9 +609,19 @@ export class Game {
     for (let i = this.critters.length - 1; i >= 0; i--) {
       const e = this.critters[i];
       if(e.mass<=0){this.critters.splice(i,1);continue;}
-      if(dashing&&p.ram&&e.mass>p.mass*.92&&!p.ramHits?.has(e)&&dist2(p.x,p.y,e.x,e.y)<(p.r+e.r)**2){p.ramHits?.add(e);this._damageCritter(e,18+p.spines*12,p.vx,p.vy);if(e.mass<=0)continue;}
-      // player eats critter
-      if (!e.boss && e.mass < p.mass * eatMul) {
+      if(dashing&&e.kind!=="grazer"&&!p.ramHits?.has(e)){
+        const dx=p.x-prevX,dy=p.y-prevY,t=clamp(((e.x-prevX)*dx+(e.y-prevY)*dy)/(dx*dx+dy*dy||1),0,1);
+        const rr=p.r*.9+e.r*(e.boss?.95:.8);
+        if(dist2(prevX+t*dx,prevY+t*dy,e.x,e.y)<rr*rr){
+          this._ramEnemy(e);
+          if(this.over)return;
+          if(e.mass<=0)continue;
+          // Ramming is a strike, not an automatic meal in the same instant.
+          continue;
+        }
+      }
+      // Spiny organisms must be softened by weapons, not swallowed while their thorns are intact.
+      if (!e.boss && (e.kind!=="urchin"||e.mass<12) && e.mass < p.mass * eatMul) {
         const rr = maw * 0.6 + e.r * 0.6;
         if (dist2(p.x, p.y, e.x, e.y) < rr * rr) {
           this._eatCritter(e);
@@ -599,7 +632,7 @@ export class Game {
       }
       // All hostile organisms can hurt the player, independent of size.
       if(e.kind!=="grazer"&&e.biteCd<=0){
-        const rr=e.r*.78+p.r*.65;
+        const rr=e.r*(e.boss?.95:.78)+p.r*.65;
         if(dist2(p.x,p.y,e.x,e.y)<rr*rr){
           e.biteCd=.95;
           const dmg=(e.boss?20:9+this.zone*1.5+this.pressure*.7)*(e.biteMul??1);
@@ -655,7 +688,7 @@ export class Game {
     }
 
     // camera
-    const zoomT = clamp(1.25 - p.r / 130, 0.62, 1.15);
+    const zoomT = this.boss ? .92 : 1.05;
     this.cam.zoom += (zoomT - this.cam.zoom) * Math.min(1, dt * 2);
     this.cam.x += (p.x - this.cam.x) * Math.min(1, dt * 3.2);
     this.cam.y += (p.y - this.cam.y) * Math.min(1, dt * 3.2);
@@ -696,6 +729,7 @@ export class Game {
       const pool=[...MUTATIONS];
       for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
       this.pendingChoices=pool.slice(0,3);
+      if(!p.arsenal.pulse&&!p.arsenal.rail&&!p.needler&&!this.pendingChoices.some(m=>["pulse","rail","needle"].includes(m.id))){this.pendingChoices[2]=pool.find(m=>["pulse","rail","needle"].includes(m.id));}
       this.ui.evolve(this.pendingChoices,"mutation");
     }
   }
@@ -890,7 +924,7 @@ export class Game {
 
   _eatFood(f) {
     const p = this.player;
-    p.mass += f.mass * 0.9;
+    p.mass += f.mass * 0.18;
     this._syncR(p);
     this.eatenMass += f.mass * 0.9; p.dnaXP += f.mass * 0.9 * (1+this.zone*.55);p.hp=Math.min(p.maxHp,p.hp+.15*f.mass);
     this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
@@ -904,7 +938,7 @@ export class Game {
   _eatCritter(e) {
     const p = this.player;
     const gain = e.mass * 0.8;
-    p.mass += gain;
+    p.mass += gain*.20;
     this._syncR(p);
     this.eatenMass += gain; p.dnaXP += gain*(1+this.zone*.55);p.hp=Math.min(p.maxHp,p.hp+Math.min(6,gain*.08));
     this.combo += 2; this.maxCombo = Math.max(this.maxCombo, this.combo);
@@ -928,7 +962,7 @@ export class Game {
       this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this.ui.toast("Metamorphosis: "+m.name+" · Dive unlocked!");
     }
     else {
-      p.muts.push(m);p.nodes++;p.mass+=6;
+      p.muts.push(m);p.nodes++;p.mass+=2;
       const newSynergies=synergies(p);
       this.ui.toast(m.glyph+" "+m.name+(newSynergies.length?" · "+newSynergies.join(" · "):""));
       this._recordDepthNode();

@@ -18,8 +18,8 @@ const ui = {
     $("scoreEl").textContent = s.score.toLocaleString();
     $("comboEl").textContent = s.combo >= 2 ? `♪ x${s.combo} MELODY` : "";
     $("mutEl").textContent = s.form+" · Gen "+s.generation+" · "+s.synergyNames;
-    $("evoStatus").textContent = "DNA LV "+s.mutationLevel+" · "+Math.floor(s.dnaXP)+"/"+s.dnaNeeded+" energy";
-    $("growthStatus").textContent="DEPTH GROWTH · "+s.stage+"/"+s.stages;
+    $("evoStatus").textContent = "DNA "+s.mutationLevel+" · "+Math.floor(s.dnaXP)+"/"+s.dnaNeeded;
+    $("growthStatus").textContent="GROW "+s.stage+"/"+s.stages;
     // stage pips grow with the expanded evolution track
     const pips = $("stagePips");
     if (pips.children.length !== s.stages) {
@@ -29,15 +29,15 @@ const ui = {
     [...pips.children].forEach((el, i) => el.classList.toggle("on", i < s.stage));
     // depth pressure readout
     const mm = Math.floor(s.depthTime / 60), ss = Math.floor(s.depthTime % 60).toString().padStart(2, "0");
-    $("pressLv").textContent = s.overpressure>0?`CRITICAL · ${mm}:${ss}`:s.pressure > 0 ? `PRESSURE ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `settled · ${mm}:${ss}`;
+    $("pressLv").textContent = s.overpressure>0?`CRITICAL ${mm}:${ss}`:s.pressure > 0 ? `P ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `P 0 · ${mm}:${ss}`;
     $("pressBar").style.width = `${Math.min(100, (s.pressure / s.maxPressure) * 100)}%`;
     $("pressBar").classList.toggle("hot", s.pressure >= 3);
     $("keyEl").textContent = `🎸 ${s.key}`;
     $("dashBar").style.width = `${Math.round(s.dashFrac * 100)}%`;
     $("wpnEl").textContent=s.weapon?"AUTO · "+s.weapon:"No weapons";
     $("healthBar").style.width=(100*s.hp/s.maxHp)+"%";
-    $("healthText").textContent="VITALITY "+Math.ceil(s.hp)+"/"+s.maxHp;
-    $("objective").textContent=s.bossName?s.bossName:s.gateReady?"DIVE OPEN · stay or descend":s.formRewardPending?"Guardian defeated · claim form":"Fill growth nodes to summon guardian";
+    $("healthText").textContent="HP "+Math.ceil(s.hp)+"/"+s.maxHp;
+    $("objective").textContent=s.bossName?s.bossName:s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":"Grow → guardian";
     $("bossWrap").hidden=!s.bossName;
     $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";
     $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
@@ -102,12 +102,16 @@ music.onPluck = (label) => {
   while (trail.children.length > 7) trail.lastChild.remove();
 };
 
-// input — pointer steers (flow-style), click / space dashes
-canvas.addEventListener("pointermove", (e) => { game.pointer.x = e.clientX; game.pointer.y = e.clientY; }, { passive: true });
-canvas.addEventListener("pointerdown", (e) => {
-  game.pointer.x = e.clientX; game.pointer.y = e.clientY;
-  if(e.pointerType==="mouse"&&e.button===0)game.tryDash();
+// A single steering pointer is captured independently of the ability buttons.
+let steeringId=null;
+const steer=e=>{game.pointer.x=e.clientX;game.pointer.y=e.clientY;};
+canvas.addEventListener("pointermove",e=>{if(e.pointerType==="mouse"||e.pointerId===steeringId)steer(e);},{passive:true});
+canvas.addEventListener("pointerdown",e=>{
+  if(e.pointerType==="mouse"){steer(e);if(e.button===0)game.tryDash();return;}
+  if(steeringId===null){steeringId=e.pointerId;steer(e);canvas.setPointerCapture(e.pointerId);}
 });
+const releaseSteer=e=>{if(e.pointerId===steeringId)steeringId=null;};
+canvas.addEventListener("pointerup",releaseSteer);canvas.addEventListener("pointercancel",releaseSteer);canvas.addEventListener("lostpointercapture",releaseSteer);
 addEventListener("keydown", (e) => {
   game.keys[e.key.toLowerCase()] = true;
   if (e.code === "Space") { e.preventDefault(); game.tryDash(); }
@@ -119,14 +123,13 @@ addEventListener("keyup", (e) => { game.keys[e.key.toLowerCase()] = false; });
 addEventListener("contextmenu", (e) => {
   if (game.running && !game.paused && !game.over) { e.preventDefault(); game.tryShield(); }
 });
-$("zapBtn").onclick = (e) => { e.stopPropagation(); game.tryShield(); };
-$("dashBtn").onclick=(e)=>{e.stopPropagation();game.tryDash();};
-// touch drag steering
-canvas.addEventListener("touchmove", (e) => {
-  const t = e.touches[0];
-  if (t) { game.pointer.x = t.clientX; game.pointer.y = t.clientY; }
-}, { passive: true });
-
+// Trigger on contact, not finger release, allowing shield and dash together.
+for(const [id,action] of [["zapBtn",()=>game.tryShield()],["dashBtn",()=>game.tryDash()]]){
+ const btn=$(id);
+ btn.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();action();});
+ btn.addEventListener("click",e=>{if(e.detail===0)action();});
+}
+ 
 function toggleMute() {
   music.ensure();
   const m = music.toggleMute();
@@ -150,7 +153,7 @@ function beginGame() {
   game.paused = false;
   $("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
   game.start(0);
-  ui.toast("Eat to evolve. Weapons fire automatically. Dash or shield to survive.");
+  ui.toast("Eat to evolve. Ram enemies with dash; shield before impact. Evolve weapons for automatic attacks.");
 }
 
 $("playBtn").onclick = beginGame;

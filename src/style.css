@@ -213,3 +213,18 @@ body {
 #evoStatus{font-size:11px;color:var(--accent);margin-top:7px}.mut-card{color:var(--ink)}@media(max-width:560px){#keyEl{display:block;font-size:10px}#noteTrail{display:none}#hud .hud-card{max-width:90vw}#musicStrip{max-width:96vw}#evolveCards{gap:6px}.mut-card{padding:8px}.mut-card .glyph{font-size:20px}}
 
 #healthText,#objective,#nutrition{font-size:11px;margin-top:5px;font-weight:700}#healthText{color:#ffb0b8}#nutrition{color:var(--dim);font-size:10px}#healthWrap,#bossWrap{height:6px;background:#ffffff18;border-radius:8px;overflow:hidden;margin-top:4px}#healthBar,#bossBar{height:100%;width:100%;background:linear-gradient(90deg,#fa567a,#ffb1bb);transition:width .15s}#bossBar{background:#ff9956}#objective{color:#ffd479}#zapBtn,#dashBtn{position:absolute;bottom:76px;z-index:5;width:68px;height:68px;border-radius:50%;border:2px solid #9ef3ff99;font-size:12px;font-weight:800;color:#03202a;background:radial-gradient(circle at 35% 30%,#c5f6ff,#35799a);touch-action:none;box-shadow:0 0 20px #9ef3ff55}#zapBtn{right:18px}#dashBtn{left:18px;background:radial-gradient(circle at 35% 30%,#b5ffdd,#3b9a82)}#dashBtn:disabled,#zapBtn:disabled{opacity:.5;box-shadow:none}#hud{z-index:2}#wpnEl{max-width:220px}#toast{z-index:4;top:35%;max-width:80vw} @media(max-width:560px){#hud{padding:7px}#hud .hud-card{max-width:65vw;padding:6px 8px}#depthName{font-size:14px}#depthSub{font-size:10px}#evoStatus,#pressRow,#healthText,#objective,#wpnEl{font-size:10px}#zapBtn,#dashBtn{width:60px;height:60px;bottom:76px}}
+
+/* v0.4: low-profile HUD. Only gameplay-critical metrics occupy screen space. */
+#hud{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:calc(5px + env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));background:linear-gradient(180deg,rgba(4,12,25,.88),rgba(4,12,25,.62));border-bottom:1px solid var(--line);backdrop-filter:none;pointer-events:none}
+#hud .hudline{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0}
+#depthName{font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+#objective{margin:0;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%;flex:none}
+#scoreEl{font-size:12px;min-width:24px;text-align:right}
+#hud .hudmeters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-items:end}
+#hud .meter{min-width:0;overflow:hidden}
+#healthText,#evoStatus,#growthStatus,#pressLv{margin:0;font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;font-variant-numeric:tabular-nums;letter-spacing:0;font-weight:700}
+#healthWrap,#dnaWrap,#pressWrap,#stagePips{height:5px;margin:3px 0 0;border:0;border-radius:9px}
+#stagePips{display:flex;gap:3px;flex-wrap:nowrap}#stagePips i{flex:1;height:5px;width:auto}
+#bossWrap{margin:0;height:4px}#bossWrap[hidden]{display:none}
+#dashWrap{display:none}
+@media(max-width:560px){#hud{padding:calc(5px + env(safe-area-inset-top)) 7px 5px;gap:4px}#hud .hudmeters{gap:5px}#healthText,#evoStatus,#growthStatus,#pressLv{font-size:9px}#objective{font-size:10px}#depthName{font-size:11px}}
