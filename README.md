@@ -1,5 +1,3 @@
-# Echogenesis
+# Echogenesis — Songs of the Deep
 
-Songs of the Deep — an organic evolution game with a living procedural soundtrack.
-
-Development foundation: preserve the original eight-depth ecosystem and musical engine while introducing mutation rows, anatomical evolution, synergies and pressure-driven tempo. The browser version is the first testable target; Android packaging follows after validation.
+Initial standalone browser port of the supplied FLUX prototype. Run `python -m http.server 8000` in the root and open localhost:8000. Android packaging and expanded evolution are in development.
