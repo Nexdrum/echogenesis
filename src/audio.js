@@ -52,6 +52,11 @@ export class FluxMusic {
     this.feedbackBus=c.createGain();this.feedbackBus.gain.value=.9;
     this.feedbackOut=c.createGain();this.feedbackOut.gain.value=.18;this.feedbackOut.connect(this.master);
     this.bossBus=c.createGain();this.bossBus.gain.value=0;this.bossBus.connect(this.musicBus);
+    // Separate weapon-only output. Attenuate AFTER distortion and limit overlapping attacks.
+    this.weaponBus=c.createGain();this.weaponBus.gain.value=.9;
+    this.weaponOut=c.createGain();this.weaponOut.gain.value=.025;
+    this.weaponLimiter=c.createDynamicsCompressor();this.weaponLimiter.threshold.value=-18;this.weaponLimiter.knee.value=6;this.weaponLimiter.ratio.value=16;this.weaponLimiter.attack.value=.003;this.weaponLimiter.release.value=.10;
+    this.weaponOut.connect(this.weaponLimiter);this.weaponLimiter.connect(this.master);
 
     // dubby dotted-eighth delay for the guitar — the Everyday Shooter glue
     this.delay = c.createDelay(1.0);
@@ -77,6 +82,8 @@ export class FluxMusic {
     const feedbackDrive=c.createWaveShaper();feedbackDrive.curve=this._driveCurve(28);this.feedbackBus.connect(feedbackDrive);feedbackDrive.connect(this.feedbackOut);
     const feedbackWet=c.createGain();feedbackWet.gain.value=.12;this.feedbackBus.connect(feedbackWet);feedbackWet.connect(this.delay);feedbackWet.connect(this.verb);
 
+    const weaponDrive=c.createWaveShaper();weaponDrive.curve=this._driveCurve(28);this.weaponBus.connect(weaponDrive);weaponDrive.connect(this.weaponOut);
+    // Weapons have no long delay/reverb tails; preserve the DNA melody and music mix.
     this.startScheduler();
     return this.ctx;
   }
@@ -102,6 +109,8 @@ export class FluxMusic {
     this.pressure=0;this.currentBpm=z.bpm;
     if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
     this._lastChord = 0;
+    // Start the new depth on the first chord, so the shared harmonic clock is unambiguous.
+    this.step=0;
   }
   setBoss(active){this.bossActive=!!active;if(this.ctx&&this.bossBus){const now=this.ctx.currentTime;this.bossBus.gain.setTargetAtTime(active?1:0,now,active?.18:.55);}}
   setPressure(level) { this.pressure=Math.max(0,Math.min(6,level)); }
@@ -155,7 +164,7 @@ export class FluxMusic {
     // bass: pattern through root+intervals
     const pat = z.bassPat[bar16 % z.bassPat.length];
     if (pat !== -1 && (bar16 % 2 === 0 || this.intensity > 0.5)) {
-      this._bass(t, midiToFreq(z.root - 12 + pat), 0.32 + this.intensity * 0.2);
+      this._bass(t, midiToFreq(z.root - 12 + pat), (0.32 + this.intensity * 0.2)*(this.bossActive?.38:1));
     }
     // pad chord each 2 bars
     if (s % 32 === 0) {
@@ -174,8 +183,8 @@ export class FluxMusic {
 
   _bossLayer(s,t,z){
     // A foreground, low-register, detuned saw ostinato on the same sixteenth-note clock.
-    // Each depth retains its own modal pitch palette and rhythm. Longer notes fill the gaps
-    // in the original sine bass instead of becoming another set of faint lead plucks.
+    // Follow the exact same four-chord/eight-bar harmonic clock as the pads.
+    // The second bar of every chord changes its ending; the final bar resolves to the root.
     const patterns=[
       [[0,0,3],[4,0,2],[7,2,1],[8,0,3],[12,1,2],[15,0,1]],
       [[0,0,3],[3,0,2],[6,1,2],[8,0,3],[12,2,2],[14,1,2]],
@@ -186,10 +195,17 @@ export class FluxMusic {
       [[0,0,4],[5,3,2],[8,0,3],[12,2,2],[15,1,1]],
       [[0,0,2],[3,1,2],[6,4,2],[8,0,3],[12,1,2],[14,4,2]]
     ];
-    const note=patterns[this.zone].find(n=>n[0]===s%16);if(!note)return;
+    const barStep=s%16,bar=Math.floor(s/16),chord=z.pad[Math.floor(s/32)%z.pad.length];
+    const pattern=patterns[this.zone],note=pattern.find(n=>n[0]===barStep);if(!note)return;
+    const secondBar=bar%2===1,last=note===pattern[pattern.length-1];
+    // Reinterpret motif scale degrees as chord-tone roles. The root always follows the pad.
+    const tones=[chord[0],chord[1]??chord[0],chord[2]??chord[0],chord[0]+12,(chord[2]??chord[0])-12];
+    const role=secondBar&&last?(bar%8===7?0:2):note[1];
+    let midi=z.root-12+tones[role%tones.length];
+    while(midi<28)midi+=12;while(midi>52)midi-=12;
     const c=this.ctx,o=c.createOscillator(),upper=c.createOscillator(),sub=c.createOscillator(),mix=c.createGain(),subMix=c.createGain(),upperMix=c.createGain(),g=c.createGain(),f=c.createBiquadFilter();
-    const freq=midiToFreq(z.root-12+z.scale[note[1]%z.scale.length]);
-    const dur=60/z.bpm/4*note[2]*.94;
+    const freq=midiToFreq(midi);
+    const dur=60/z.bpm/4*note[2]*(secondBar&&last?.72:.94);
     o.type="sawtooth";o.frequency.value=freq;
     upper.type="sawtooth";upper.frequency.value=freq*2.008;upperMix.gain.value=.46;
     sub.type="sine";sub.frequency.value=freq;subMix.gain.value=.28;
@@ -265,14 +281,14 @@ export class FluxMusic {
     const o1 = c.createOscillator(); o1.type = "sawtooth"; o1.frequency.value = freq;
     const o2 = c.createOscillator(); o2.type = "square"; o2.frequency.value = freq * 1.003;
     const g2 = c.createGain(); g2.gain.value = 0.35;
-    o1.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(feedback?this.feedbackBus:this.leadBus);
+    o1.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(feedback==="weapon"?this.weaponBus:feedback?this.feedbackBus:this.leadBus);
     o1.start(t); o1.stop(t + 1); o2.start(t); o2.stop(t + 1);
     // pick attack tick
     const len = Math.floor(c.sampleRate * 0.015), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
     const n = c.createBufferSource(); n.buffer = b;
     const ng = c.createGain(); ng.gain.setValueAtTime(vel * 0.5 * level, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
-    n.connect(ng); ng.connect(feedback?this.feedbackBus:this.leadBus); n.start(t);
+    n.connect(ng); ng.connect(feedback==="weapon"?this.weaponBus:feedback?this.feedbackBus:this.leadBus); n.start(t);
   }
 
   // ---- gameplay voices (the Everyday Shooter part) ----
@@ -354,35 +370,37 @@ export class FluxMusic {
     o.type = "sine";
     o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.4);
     g.gain.setValueAtTime(0.7, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-    o.connect(g); g.connect(this.feedbackOut); o.start(t); o.stop(t + 0.5);
+    o.connect(g); g.connect(this.weaponOut); o.start(t); o.stop(t + 0.5);
     const len = Math.floor(c.sampleRate * 0.25), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.6);
     const n = c.createBufferSource(); n.buffer = b;
     const f = c.createBiquadFilter(); f.type = "lowpass";
     f.frequency.setValueAtTime(3000, t); f.frequency.exponentialRampToValueAtTime(200, t + 0.25);
     const ng = c.createGain(); ng.gain.setValueAtTime(0.4, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-    n.connect(f); f.connect(ng); ng.connect(this.feedbackOut); n.start(t);
+    n.connect(f); f.connect(ng); ng.connect(this.weaponOut); n.start(t);
   }
   /** active weapon: rail spike */
   zapFire() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime;
     const z = ZONE_SCORES[this.zone];
-    this._pluck(midiToFreq(z.root + 48 + z.scale[z.scale.length - 1]), t, 0.3, 0.9,1,true);
+    this._pluck(midiToFreq(z.root + 48 + z.scale[z.scale.length - 1]), t, 0.3, 0.9,1,"weapon");
     const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
     o.type = "sawtooth";
     o.frequency.setValueAtTime(300, t); o.frequency.exponentialRampToValueAtTime(1500, t + 0.12);
     f.type = "highpass"; f.frequency.value = 1200;
     g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-    o.connect(f); f.connect(g); g.connect(this.feedbackOut); o.start(t); o.stop(t + 0.18);
+    o.connect(f); f.connect(g); g.connect(this.weaponOut); o.start(t); o.stop(t + 0.18);
   }
   /** passive needler tick */
   needle() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime;
     const z = ZONE_SCORES[this.zone];
+    // Many new weapons share this cue; coalesce near-simultaneous ticks.
+    if(t-(this.lastNeedleTime??-100)<.085)return;this.lastNeedleTime=t;
     const deg = z.scale[Math.floor(Math.random() * z.scale.length)];
-    this._pluck(midiToFreq(z.root + 48 + deg), t, 0.14, 0.85,1,true);
+    this._pluck(midiToFreq(z.root + 48 + deg), t, 0.14, 0.85,1,"weapon");
   }
   keyLabel() {
     const z = ZONE_SCORES[this.zone];

@@ -52,6 +52,8 @@ const dist2 = (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx 
 export function massToR(mass) { return Math.min(48,10 + Math.sqrt(Math.max(1, mass)) * 1.8); }
 export const playerRadius=mass=>17+9*(1-Math.exp(-Math.max(0,mass-28)/90));
 export const guardianRadius=zone=>82+zone*4;
+// Fixed depth curve: don't punish a player for acquiring powerful mutations.
+export const guardianHP=zone=>[650,1700,3500,6500,11000,19000,32000,52000][zone];
 export const ambientFoodTarget=zone=>Math.round((88+zone*12)*[1,.8,.65,.5,.35,.2,.1,0][zone]);
 export function mutationInventory(muts){
  const byId=new Map();for(const m of muts){const entry=byId.get(m.id)||{id:m.id,name:m.name,glyph:m.glyph,desc:m.desc,level:0};entry.level++;byId.set(m.id,entry);}return [...byId.values()];
@@ -378,7 +380,7 @@ export class Game {
     const p=this.player,z=this.zone,e=this._mkCritter("leviathan"),a=Math.random()*TAU;
     e.boss=true;e.thorned=z>=2;e.name=["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"][z];
     e.x=clamp(p.x+Math.cos(a)*500,130,this.world-130);e.y=clamp(p.y+Math.sin(a)*500,130,this.world-130);
-    e.mass=200+z*45;this._syncR(e);e.maxHp=Math.round((220+z*115+Math.max(0,p.stage-2)*55)*(1.65+z*.065)*3);e.hp=e.maxHp;
+    e.mass=200+z*45;this._syncR(e);e.maxHp=guardianHP(z);e.hp=e.maxHp;
     e.attackT=2.2;e.chargeT=0;e.aimT=0;e.attackIndex=0;e.pattern=null;e.hue=[.06,.72,.84,.96,.45,.04,.56,.92][z];this.boss=e;this.critters.push(e);
     this.music.setBoss(true);this.music.alarm();this.ui.toast("GROWTH MILESTONE · <b>"+e.name+"</b> — dive sealed");
   }

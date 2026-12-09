@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Game,MUTATIONS,pressureProfile,sonarProfile,ambientFoodTarget,mutationInventory} from "../src/game.js";
+import {Game,MUTATIONS,pressureProfile,sonarProfile,ambientFoodTarget,mutationInventory,guardianHP} from "../src/game.js";
 function fixture(){
  globalThis.innerWidth=800;globalThis.innerHeight=600;
  const music=new Proxy({},{get:()=>()=>{}});
@@ -39,7 +39,8 @@ test("sonar has gentle, bounded attraction even with stacked synergies",()=>{con
 
 test("ambient DNA declines and final depth starts with zero food and no grazers",()=>{const g=fixture();for(let z=1;z<8;z++)assert.ok(ambientFoodTarget(z)<ambientFoodTarget(z-1));g.zone=7;g._buildWorld();assert.equal(g.foods.length,0);assert.equal(g.critters.filter(e=>e.kind==="grazer").length,0);});
 test("mutation icons group duplicate selections and retain levels",()=>{const a=MUTATIONS[0],b=MUTATIONS[1],inv=mutationInventory([a,b,a]);assert.equal(inv.length,2);assert.equal(inv[0].level,2);assert.equal(inv[1].level,1);});
-test("guardian has increased HP and more than one attack",()=>{const g=fixture();for(let i=0;i<4;i++)g._recordDepthNode();assert.equal(g.boss.maxHp,1089);const e=g.boss;e.attackAngle=0;e.pattern="ring";g._bossAttack(e);assert.equal(g.enemyShots.length,12);e.pattern="fan";g._bossAttack(e);assert.equal(g.enemyShots.length,19);});
+test("guardian has increased HP and more than one attack",()=>{const g=fixture();for(let i=0;i<4;i++)g._recordDepthNode();assert.equal(g.boss.maxHp,650);const e=g.boss;e.attackAngle=0;e.pattern="ring";g._bossAttack(e);assert.equal(g.enemyShots.length,12);e.pattern="fan";g._bossAttack(e);assert.equal(g.enemyShots.length,19);});
 test("new organs stack independently and unlock pair synergies",()=>{const g=fixture(),p=g.player;for(const id of ["arc","acid","mine","barbs","spines"]){const m=MUTATIONS.find(x=>x.id===id);m.apply(p);p.muts.push(m);}assert.equal(p.arsenal.arc,1);assert.equal(p.arsenal.mine,1);g.pendingEvolve=true;const pulse=MUTATIONS.find(x=>x.id==="pulse");g.pendingChoices=[pulse];g.chooseMutation(pulse);assert.ok(p.resonanceStorm);assert.ok(p.causticBloom);assert.ok(p.thornHalo);});
 test("new predators use their own stats",()=>{const g=fixture();for(const kind of ["skitter","burster","leech","bulwark","harrier","brood","mimic"]){const e=g._mkCritter(kind);assert.ok(e.mass>0);assert.ok(Number.isFinite(e.specialT));}assert.ok(g._mkCritter("bulwark").thorned);});
 test("nearby enemy density is maintained even at the global cap",()=>{const g=fixture(),p=g.player;g.critters=[];for(let i=0;i<18;i++){const e=g._mkCritter("hunter");e.x=p.x+1700;e.y=p.y;g.critters.push(e);}g.spawnClock=0;const profile=pressureProfile(0,0);g._maintainEnemyDensity(profile.interval,profile);assert.equal(g.critters.length,18);assert.ok(g.critters.filter(e=>Math.hypot(e.x-p.x,e.y-p.y)<650).length>=2);});
+test("guardian health rises steeply by depth without scaling to player mutations",()=>{const hp=Array.from({length:8},(_,z)=>guardianHP(z));assert.equal(hp[0],650);assert.equal(hp[7],52000);assert.ok(hp.slice(1).every((v,i)=>v>hp[i]*1.5));const g=fixture();g.zone=7;g.player.nodes=80;g.player.stage=8;g._buildWorld();for(let i=0;i<4;i++)g._recordDepthNode();assert.equal(g.boss.maxHp,52000);});

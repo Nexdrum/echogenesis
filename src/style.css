@@ -243,3 +243,13 @@ body {
 #evolveOverlay .mut-card p{font-size:10px;line-height:1.25;overflow-wrap:anywhere}
 
 #mutationStrip{display:flex;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;pointer-events:auto;touch-action:pan-x;min-height:25px;padding:1px 0 2px}#mutationStrip[hidden]{display:none}#mutationStrip::-webkit-scrollbar{display:none}.mutation-chip{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 27px;height:24px;border-radius:6px;background:#0d2033;border:1px solid #7bd6dc55;font-size:15px;line-height:1}.mutation-chip b{position:absolute;bottom:-1px;right:-1px;background:#15354b;border-radius:4px;padding:1px 2px;color:#d4ffeb;font-size:9px;line-height:1;min-width:10px;text-align:center;border:1px solid #7bd6dc66}
+
+/* v0.6.3: reserve intrinsic space for both control buttons; only visualizers may shrink. */
+#musicStrip{width:max-content;max-width:min(620px,calc(100vw - 16px));gap:6px;overflow:visible;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px 8px}
+#musicStrip #noteTrail{flex:1 1 120px;min-width:0;overflow:hidden}
+#musicStrip #beatDots{flex:0 1 auto;min-width:0;overflow:hidden;gap:3px}
+#musicStrip #beatDots i{flex:0 0 6px;width:6px;height:6px}
+#musicStrip #keyEl{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#musicStrip .icon-btn{flex:0 0 auto;min-width:76px;min-height:34px;padding:6px 8px;white-space:nowrap;font-size:12px;line-height:1.2;text-align:center}
+@media(max-width:560px){#musicStrip{width:calc(100vw - 16px);max-width:calc(100vw - 16px);display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) max-content max-content;gap:5px}#musicStrip #noteTrail{display:none}#musicStrip #keyEl{font-size:10px}#musicStrip .icon-btn{min-width:68px;font-size:11px;padding:6px}}
+@media(max-width:360px){#musicStrip{grid-template-columns:minmax(0,1fr) max-content max-content}#musicStrip #beatDots{display:none}}
