@@ -5,7 +5,7 @@ const count=(p,id)=>p.muts.filter(m=>m.id===id).length;
 const FORMS=[
 {id:"serpentine",name:"Serpentine",glyph:"〰",desc:"Segmented swimmer · +18% speed",tags:["fins","ghost"],apply(p){p.speedMul*=1.18;}},
 {id:"carapace",name:"Carapace",glyph:"⬡",desc:"Armored membrane · 20% less bite damage",tags:["spines","heart"],apply(p){p.damageTaken=(p.damageTaken||1)*.8;}},
-{id:"medusoid",name:"Medusoid",glyph:"◉",desc:"Radial bell · wider pulse and attraction",tags:["pulse","sonar"],apply(p){p.pulseRange=(p.pulseRange||1)*1.22;p.lureRange=(p.lureRange||1)*1.2;}},
+{id:"medusoid",name:"Medusoid",glyph:"◉",desc:"Radial bell · wider pulse and attraction",tags:["pulse","sonar"],apply(p){p.pulseRange=(p.pulseRange||1)*1.22;p.lureRange=(p.lureRange||1)*1.1;}},
 {id:"raptorial",name:"Raptorial",glyph:"⟫",desc:"Predatory head · +18% mouth capacity",tags:["maw","rail"],apply(p){p.mawMul*=1.18;}},
 {id:"colonial",name:"Colonial",glyph:"✣",desc:"Symbiotic clusters · 18% faster weapons",tags:["needle","over"],apply(p){p.coolMul*=.82;}}
 ];
@@ -13,7 +13,7 @@ export function formsFor(p){return FORMS.map(f=>({...f,form:true,score:f.tags.re
 const COMBOS=[
 ["Spine Ram","fins","spines",p=>{p.ram=true;}],
 ["Resonant Discharge","pulse","over",p=>{p.pulseRange=(p.pulseRange||1)*1.3;p.pulseDamage=(p.pulseDamage||1)*1.15;}],
-["Vortex Feeding","maw","sonar",p=>{p.lureRange=(p.lureRange||1)*1.5;p.mawMul*=1.1;}],
+["Vortex Feeding","maw","sonar",p=>{p.lureRange=(p.lureRange||1)*1.2;p.mawMul*=1.1;}],
 ["Silent Current","ghost","fins",p=>{p.stealth++;p.speedMul*=1.08;}],
 ["Living Arsenal","heart","needle",p=>{p.coolMul*=.85;}]
 ];

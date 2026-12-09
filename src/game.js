@@ -17,7 +17,7 @@ export const MUTATIONS = [
   { id: "fins",   glyph: "🌊", name: "Swift Fins",  desc: "+14% swim speed, +20% dash recharge", apply(p) { p.speedMul *= 1.14; p.dashCdMul *= 0.8; } },
   { id: "maw",    glyph: "🌀", name: "Wide Maw",    desc: "+22% mouth size, eat slightly bigger prey", apply(p) { p.mawMul *= 1.22; } },
   { id: "spines", glyph: "🗡️", name: "Prism Spines", desc: "Hunters that bite you take heavy damage", apply(p) { p.spines += 1; } },
-  { id: "sonar",  glyph: "🎵", name: "Chorus Sonar", desc: "Nearby motes drift toward you; notes linger", apply(p) { p.lure += 1; } },
+  { id: "sonar",  glyph: "🎵", name: "Chorus Sonar", desc: "Gently draws in nearby food; stacks with diminishing returns", apply(p) { p.lure += 1; } },
   { id: "ghost",  glyph: "👻", name: "Ghost Veil",   desc: "Hunters notice you much later", apply(p) { p.stealth += 1; } },
   { id: "heart",  glyph: "💚", name: "Deep Heart",   desc: "+20 maximum health, restore 30 HP, +5 mass", apply(p) { p.mass += 5; p.maxHp += 20; p.hp = Math.min(p.maxHp,p.hp+30); } },
   { id: "pulse",  glyph: "🫧", name: "Pulse Gland",  desc: "Automatic nearby shockwave. Re-pick to amplify", apply(p) { if (!p.arsenal) p.arsenal = {}; p.arsenal.pulse = (p.arsenal.pulse || 0) + 1; p.pulseCd = 0; } },
@@ -34,6 +34,21 @@ const dist2 = (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx 
 export function massToR(mass) { return Math.min(48,10 + Math.sqrt(Math.max(1, mass)) * 1.8); }
 export const playerRadius=mass=>17+9*(1-Math.exp(-Math.max(0,mass-28)/90));
 export const guardianRadius=zone=>82+zone*4;
+// Pressure deliberately accelerates near the end of a depth rather than linearly.
+export function pressureProfile(level,zone){
+ const i=clamp(level,0,6),z=Math.max(0,zone);
+ return {
+  cap:[9,12,17,24,34,48,68][i]+z*3,
+  interval:Math.max(.32,[7.5,6,4.6,3.2,1.8,.85,.38][i]-z*.16),
+  frenzy:[1,1.05,1.12,1.23,1.42,1.78,2.25][i]+z*.035,
+  damage:[0,1,2,4,7,13,22][i],
+  massScale:[1,1.03,1.07,1.14,1.25,1.48,1.8][i]
+ };
+}
+export function sonarProfile(p){
+ const level=Math.max(0,p.lure||0);
+ return {range:level?Math.min(155,(82+18*level)*(p.lureRange||1)):0,speed:level?Math.min(54,18+6*level):0};
+}
 
 export class Game {
   constructor(canvas, music, ui) {
@@ -70,8 +85,8 @@ export class Game {
     // depth pressure: lingering draws teeth. Diving resets the clock.
     this.depthTime = 0;
     this.pressure = 0;
-    this.pressGraceSec = 15;
-    this.pressTickSec = 20;
+    this.pressGraceSec = 60;
+    this.pressTickSec = 50;
     this.maxPressure = 6;
     this._trickleT = 0;
     this._apexToast = false;
@@ -251,7 +266,7 @@ export class Game {
     p.ramHits.add(e);
     const damage=30+this.zone*5+(p.ram?18+12*p.spines:0);
     const thorned=e.kind==="urchin"||!!e.thorned;
-    const retaliation=thorned?(14+this.zone*2):e.boss?18:8+this.zone*1.5+this.pressure*.7;
+    const retaliation=thorned?(14+this.zone*2):e.boss?18:8+this.zone*1.5+pressureProfile(this.pressure,this.zone).damage;
     this._damageCritter(e,damage,p.vx*.45,p.vy*.45);
     this._burst(e.x,e.y,thorned?"#ffb080":"#a5ffe5",10,190);
     this._floater(e.x,e.y-e.r,"RAM "+damage,"#a5ffe5");
@@ -320,12 +335,12 @@ export class Game {
   }
   _applyOverpressure(dt){
     const p=this.player;
-    this.overpressure=Math.max(0,this.depthTime-(this.pressGraceSec+this.maxPressure*this.pressTickSec+30));
+    this.overpressure=Math.max(0,this.depthTime-(this.pressGraceSec+this.maxPressure*this.pressTickSec+15));
     if(this.overpressure<=0)return false;
     if(!this._stressWarning){this._stressWarning=true;this.music.alarm();this.ui.toast("<b>CRITICAL PRESSURE</b> · membrane failing — dive urgently");}
     // Environmental stress is not a hit: dash, shield and armor cannot stop it.
     // Rate increases without bound, as a percentage of maximum vitality, so camping cannot last forever.
-    const rate=.003+.0006*this.overpressure;
+    const rate=.012+.0012*this.overpressure;
     p.hp=Math.max(0,p.hp-p.maxHp*rate*dt);
     if(p.hp<=0){this._die();return true;}return false;
   }
@@ -336,7 +351,7 @@ export class Game {
         for(let i=-2;i<=2;i++){const ang=a+i*.21;this.enemyShots.push({x:e.x,y:e.y,vx:Math.cos(ang)*(220+this.zone*12),vy:Math.sin(ang)*(220+this.zone*12),r:7,life:3,dmg:10+this.zone*1.5});}
       }
     }else if(e.chargeT>0){e.chargeT-=dt;e.vx=e.lx*(300+this.zone*16);e.vy=e.ly*(300+this.zone*16);}
-    else{const speed=85+this.zone*12+this.pressure*5;e.vx+=(dx/d*speed-e.vx)*dt*2;e.vy+=(dy/d*speed-e.vy)*dt*2;
+    else{const speed=85+this.zone*12+pressureProfile(this.pressure,this.zone).damage*2;e.vx+=(dx/d*speed-e.vx)*dt*2;e.vy+=(dy/d*speed-e.vy)*dt*2;
       if(e.attackT<=0&&d<650){e.aimT=.75;e.attackT=Math.max(2.1,4.1-this.zone*.18);}
     }
   }
@@ -400,7 +415,7 @@ export class Game {
   _spawnPressureBeast() {
     // hostile appropriate to this depth, spawned at the edges, away from the player
     const p = this.player, z = this.zone;
-    const pool = z >= 5 ? ["hunter", "hunter", "lancer", "lancer", "urchin"]
+    const pool = this.pressure>=5 ? ["hunter","lancer","urchin","mite","hunter","lancer"] : z >= 5 ? ["hunter", "hunter", "lancer", "lancer", "urchin"]
       : z >= 3 ? ["hunter", "hunter", "lancer", "urchin", "mite"]
       : z >= 1 ? ["hunter", "hunter", "lancer"]
       : ["hunter", "hunter"];
@@ -409,7 +424,7 @@ export class Game {
     const a=Math.random()*TAU,range=rand(400,650);
     e.x=clamp(p.x+Math.cos(a)*range,60,this.world-60);e.y=clamp(p.y+Math.sin(a)*range,60,this.world-60);e.aggressive=true;
     // pressure beasts arrive hungry: slightly above the curve
-    e.mass *= 1 + this.pressure * 0.08;
+    e.mass *= pressureProfile(this.pressure,z).massScale;
     this._syncR(e);
     this.critters.push(e);
     this._burst(e.x, e.y, "#ff4d6d", 10, 200);
@@ -519,16 +534,15 @@ export class Game {
       ];
       this.ui.toast(`⚠️ PRESSURE ${this.pressure}/${this.maxPressure}<br><span style="opacity:.75">${msgs[Math.min(this.pressure - 1, msgs.length - 1)]}</span>`);
       // pressure wave spawns at the edges, never on top of the player
-      for (let i = 0; i < Math.min(4, this.pressure + 1); i++) this._spawnPressureBeast();
+      for(let i=0;i<[0,2,3,4,6,10,16][this.pressure];i++)this._spawnPressureBeast();
     }
     if(this._applyOverpressure(dt))return;
     // Continuous pressure director: spawn near the player, not scripted waves.
     this.spawnClock+=dt;
     const hostiles=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!e.boss).length;
-    const cap=9+this.zone*3+this.pressure*5;
-    const interval=Math.max(.55,3.6-this.zone*.24-this.pressure*.42);
-    if(this.spawnClock>=interval){this.spawnClock=0;if(hostiles<cap)this._spawnPressureBeast();}
-    this.frenzy=1+this.zone*.035+this.pressure*.09;
+    const profile=pressureProfile(this.pressure,this.zone);
+    if(this.spawnClock>=profile.interval){this.spawnClock=0;if(hostiles<profile.cap)this._spawnPressureBeast();}
+    this.frenzy=profile.frenzy;
     p.shieldT=Math.max(0,p.shieldT-dt);p.shieldCd=Math.max(0,p.shieldCd-dt);
     this._autoWeapons(dt);
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
@@ -562,13 +576,14 @@ export class Game {
 
     // lure: gentle attract
     if (p.lure > 0) {
-      const R = (170 + p.lure * 60)*(p.lureRange||1);
+      const {range:R,speed}=sonarProfile(p);
       for (const f of this.foods) {
         const d2 = dist2(f.x, f.y, p.x, p.y);
         if (d2 < R * R && d2 > 1) {
           const d = Math.sqrt(d2);
-          f.x += (p.x - f.x) / d * dt * (90 + p.lure * 40);
-          f.y += (p.y - f.y) / d * dt * (90 + p.lure * 40);
+          const pull=speed*(.2+.8*(1-d/R));
+          f.x += (p.x - f.x) / d * dt * pull;
+          f.y += (p.y - f.y) / d * dt * pull;
         }
       }
     }
@@ -635,7 +650,7 @@ export class Game {
         const rr=e.r*(e.boss?.95:.78)+p.r*.65;
         if(dist2(p.x,p.y,e.x,e.y)<rr*rr){
           e.biteCd=.95;
-          const dmg=(e.boss?20:9+this.zone*1.5+this.pressure*.7)*(e.biteMul??1);
+          const dmg=(e.boss?20+profile.damage*.6:9+this.zone*1.5+profile.damage)*(e.biteMul??1);
           const hit=this._damagePlayer(dmg,e.x,e.y);
           if(p.spines>0&&(hit||p.shieldT>0))this._damageCritter(e,10+p.spines*9,0,0);
           if(this.over)return;

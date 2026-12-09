@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Game,MUTATIONS} from "../src/game.js";
+import {Game,MUTATIONS,pressureProfile,sonarProfile} from "../src/game.js";
 function fixture(){
  globalThis.innerWidth=800;globalThis.innerHeight=600;
  const music=new Proxy({},{get:()=>()=>{}});
@@ -33,3 +33,6 @@ test("critical pressure escalates beyond enemy cap and ignores shield",()=>{cons
 test("player radius remains small and guardian has a much larger collision body",()=>{const g=fixture();const p=g.player;p.mass=10000;g._syncR(p);assert.ok(p.r<26);assert.ok(p.mass<=180);for(let i=0;i<4;i++)g._recordDepthNode();assert.ok(g.boss.r>=p.r*3);});
 test("no starter weapon; dash does not grant invulnerability",()=>{const g=fixture(),p=g.player;p.dashCd=0;p.dashCdMul=1;p.face=0;g.tryDash();assert.equal(p.iframes,0);assert.equal(Object.keys(p.arsenal).length,0);assert.ok(p.dashT>0);});
 test("ram strikes once and shield blocks thorn counterattack even on lethal strike",()=>{const g=fixture(),p=g.player;p.ramHits=new Set();const e=g._mkCritter("urchin");e.mass=100;g._ramEnemy(e);assert.equal(e.mass,70);assert.ok(p.hp<100);g._ramEnemy(e);assert.equal(e.mass,70);p.hp=100;p.iframes=0;p.ramHits=new Set();e.mass=10;e.biteCd=0;g.tryShield();g._ramEnemy(e);assert.equal(e.mass,0);assert.equal(p.hp,100);});
+
+test("slower pressure clock and sharply escalating late threats",()=>{const g=fixture();assert.equal(g.pressGraceSec+g.maxPressure*g.pressTickSec,360);const early=pressureProfile(0,0),late=pressureProfile(6,0);assert.ok(late.frenzy>early.frenzy*2);assert.ok(late.cap>early.cap*7);assert.ok(late.interval<early.interval/10);assert.ok(late.damage>pressureProfile(5,0).damage);assert.ok(pressureProfile(0,7).cap>early.cap);});
+test("sonar has gentle, bounded attraction even with stacked synergies",()=>{const one=sonarProfile({lure:1}),many=sonarProfile({lure:100,lureRange:100});assert.equal(one.range,100);assert.equal(one.speed,24);assert.equal(many.range,155);assert.equal(many.speed,54);assert.equal(sonarProfile({lure:0}).range,0);});

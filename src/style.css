@@ -228,3 +228,16 @@ body {
 #bossWrap{margin:0;height:4px}#bossWrap[hidden]{display:none}
 #dashWrap{display:none}
 @media(max-width:560px){#hud{padding:calc(5px + env(safe-area-inset-top)) 7px 5px;gap:4px}#hud .hudmeters{gap:5px}#healthText,#evoStatus,#growthStatus,#pressLv{font-size:9px}#objective{font-size:10px}#depthName{font-size:11px}}
+
+/* v0.5: notices anchored to the actual bottom edge of the top HUD. */
+#toast{position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);z-index:4;width:max-content;max-width:calc(100vw - 18px);font-size:11px;line-height:1.25;padding:5px 10px;border-radius:10px;background:rgba(4,10,22,.78);pointer-events:none}
+#evolveOverlay{align-items:flex-start;justify-content:center;padding:calc(8px + env(safe-area-inset-top)) 8px 8px;background:rgba(1,4,10,.18);backdrop-filter:none}
+#evolveOverlay .panel{width:min(620px,96vw);max-height:65vh;max-height:65dvh;padding:12px 10px;background:rgba(6,16,30,.96);overflow:auto}
+#evolveOverlay h1{font-size:clamp(19px,4vw,26px);margin:3px 0}
+#evolveOverlay .eyebrow{font-size:9px;letter-spacing:.13em}
+#evolveOverlay p#evoPrompt{font-size:11px;margin:4px 0 8px}
+#evolveOverlay #evolveCards{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:8px}
+#evolveOverlay .mut-card{padding:7px 5px;min-width:0}
+#evolveOverlay .mut-card .glyph{font-size:19px}
+#evolveOverlay .mut-card h4{font-size:12px;line-height:1.15;margin:3px 0}
+#evolveOverlay .mut-card p{font-size:10px;line-height:1.25;overflow-wrap:anywhere}

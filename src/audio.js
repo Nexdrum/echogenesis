@@ -213,7 +213,7 @@ export class FluxMusic {
       o.connect(f); o.start(t); o.stop(t + dur + 0.05);
     });
   }
-  _pluck(freq, t, vel = 0.5, bright = 0.6) {
+  _pluck(freq, t, vel = 0.5, bright = 0.6, level = 1) {
     // guitar-ish: dual detuned saws -> aggressive lowpass that opens with velocity -> fast decay
     const c = this.ctx;
     const g = c.createGain(), f = c.createBiquadFilter();
@@ -221,7 +221,7 @@ export class FluxMusic {
     f.frequency.setValueAtTime(600 + bright * 5200 + vel * 2200, t);
     f.frequency.exponentialRampToValueAtTime(700 + bright * 900, t + 0.28);
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vel, t + 0.006);
+    g.gain.linearRampToValueAtTime(vel * level, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
     const o1 = c.createOscillator(); o1.type = "sawtooth"; o1.frequency.value = freq;
     const o2 = c.createOscillator(); o2.type = "square"; o2.frequency.value = freq * 1.003;
@@ -232,7 +232,7 @@ export class FluxMusic {
     const len = Math.floor(c.sampleRate * 0.015), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
     const n = c.createBufferSource(); n.buffer = b;
-    const ng = c.createGain(); ng.gain.setValueAtTime(vel * 0.5, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
+    const ng = c.createGain(); ng.gain.setValueAtTime(vel * 0.5 * level, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
     n.connect(ng); ng.connect(this.leadBus); n.start(t);
   }
 
@@ -247,7 +247,7 @@ export class FluxMusic {
     const octave = 12 * (1 + Math.floor(combo / z.scale.length) % 2); // climbs as combo grows
     const midi = z.root + 24 + octave + z.scale[degree];
     const vel = Math.min(0.75, 0.34 + size01 * 0.3 + Math.min(0.25, combo * 0.012));
-    this._pluck(midiToFreq(midi), t, vel, z.brightness);
+    this._pluck(midiToFreq(midi), t, vel, z.brightness, 0.65);
     const label = midiName(midi);
     const delayMs = Math.max(0, (t - c.currentTime) * 1000);
     setTimeout(() => this.onPluck && this.onPluck(label), delayMs);
