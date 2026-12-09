@@ -1,6 +1,6 @@
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
-import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism } from "./biology.js";
+import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat } from "./biology.js";
 
 export const ZONE_ART = [
   { sky: ["#0b3b5e", "#061a30", "#02060f"], fog: "rgba(90,200,255,0.05)", mote: "#9fdcff", food: [0.42, 0.5, 0.13], gate: "#5df2c8" },
@@ -13,7 +13,25 @@ export const ZONE_ART = [
   { sky: ["#160a24", "#0a0512", "#020104"], fog: "rgba(160,60,220,0.08)", mote: "#c99aff", food: [0.75, 0.85, 0.95], gate: "#ff4d6d" },
 ];
 
+const WEAPON_IDS=["pulse","rail","needle","splinter","arc","acid","mine","parasite","lance","barbs"];
+const organ=(id,glyph,name,desc)=>({id,glyph,name,desc,apply(p){p.arsenal[id]=(p.arsenal[id]||0)+1;}});
 export const MUTATIONS = [
+ organ("splinter","✳️","Splinter Sac","Fires a fan of short-range shards"),
+ organ("arc","⚡","Arc Tendril","Chain discharge between foes"),
+ organ("acid","🟢","Acid Bladder","Corrosive area damage pools"),
+ organ("mine","🟠","Spore Mine","Leaves proximity mines"),
+ organ("parasite","🩸","Parasite Dart","Seeking darts restore vitality"),
+ organ("lance","🦴","Bone Lance","Heavy piercing projectile"),
+ organ("barbs","✴️","Orbiting Barbs","Rotating close-range spines"),
+ {id:"membrane",glyph:"🛡️",name:"Thick Membrane",desc:"12% less combat damage",apply(p){p.damageTaken=(p.damageTaken||1)*.88;}},
+ {id:"regen",glyph:"✚",name:"Regenerative Core",desc:"Restore HP outside combat",apply(p){p.regen=(p.regen||0)+.65;}},
+ {id:"tail",glyph:"➰",name:"Elastic Tail",desc:"Stronger, longer dash",apply(p){p.dashBoost=(p.dashBoost||1)*1.12;p.dashDuration=Math.min(.4,(p.dashDuration||.22)+.035);}},
+ {id:"adhesion",glyph:"🪼",name:"Adhesion Pads",desc:"Slow nearby hostile swimmers",apply(p){p.adhesion=Math.min(.55,(p.adhesion||0)+.12);}},
+ {id:"scent",glyph:"◉",name:"Predator Scent",desc:"Enemies drop extra DNA",apply(p){p.extraDrops=Math.min(4,(p.extraDrops||0)+1);}},
+ {id:"gut",glyph:"🧬",name:"Hollow Gut",desc:"+18% DNA from kills",apply(p){p.killNutrition=(p.killNutrition||1)*1.18;}},
+ {id:"gills",glyph:"≋",name:"Pressure Gills",desc:"Reduce pressure bonus damage",apply(p){p.gills=Math.min(.6,(p.gills||0)+.12);}},
+ {id:"choir",glyph:"♫",name:"Blood Choir",desc:"Kills briefly empower attacks",apply(p){p.choir=Math.min(5,(p.choir||0)+1);}},
+
   { id: "fins",   glyph: "🌊", name: "Swift Fins",  desc: "+14% swim speed, +20% dash recharge", apply(p) { p.speedMul *= 1.14; p.dashCdMul *= 0.8; } },
   { id: "maw",    glyph: "🌀", name: "Wide Maw",    desc: "+22% mouth size, eat slightly bigger prey", apply(p) { p.mawMul *= 1.22; } },
   { id: "spines", glyph: "🗡️", name: "Prism Spines", desc: "Hunters that bite you take heavy damage", apply(p) { p.spines += 1; } },
@@ -143,7 +161,7 @@ export class Game {
     const z = this.zone;
     this.depthNodes=0;this.bossesSpawned=0;this.bossesDefeated=0;this.formRewardPending=false;this.formRewardClaimed=false;this.boss=null;this.enemyShots=[];this.spawnClock=0;this.overpressure=0;this._stressWarning=false;this._apexToast=false;
     this.foods = []; this.critters = []; this.particles = []; this.floaters = [];
-    this.ambientClock=0;this.motes = [];
+    this.ambientClock=0;this.habitat=buildHabitat(z,this.world);this.hazards=[];this.motes = [];
     for (let i = 0; i < 130; i++) this.motes.push({ x: Math.random() * this.world, y: Math.random() * this.world, s: rand(1, 3), p: rand(0, 9), z: rand(0.2, 0.6) });
     const foodN = ambientFoodTarget(z);
     for (let i = 0; i < foodN; i++) this.foods.push(this._mkFood(true));
@@ -163,6 +181,7 @@ export class Game {
       ["urchin", z >= 2 ? Math.min(5, 1 + Math.floor(z / 2)) : 0],
       ["mite", z >= 2 ? 6 + z : 0],
       ["leviathan", z >= 3 ? (z >= 5 ? 2 : 1) : 0],
+      ...["skitter","burster","leech","bulwark","harrier","brood","mimic"].map((kind,i)=>[kind,z>=Math.min(5,i)?2+Math.floor(z/2):0]),
     ];
     for (const [kind, n] of comp) {
       if (kind === "mite") {
@@ -221,7 +240,8 @@ export class Game {
     else if (kind === "lancer") mass = rand(40, 95 + this.zone * 22);
     else if (kind === "urchin") mass = rand(60, 150 + this.zone * 28);
     else if (kind === "mite") mass = rand(5, 12);
-    else mass = rand(700, 1100 + this.zone * 60); // leviathan
+    else if(kind==='leviathan')mass=rand(700,1100+this.zone*60);
+    else mass=({skitter:36,burster:48,leech:52,bulwark:105,harrier:68,brood:140,mimic:74}[kind]||60)+this.zone*9;
     const e = {
       kind, x: edge(), y: edge(), vx: 0, vy: 0,
       mass, r: massToR(mass), face: rand(0, TAU),
@@ -237,6 +257,8 @@ export class Game {
         : kind === "mite" ? rand(0.12, 0.2)
         : rand(0.55, 0.7),
     };
+    const extra={skitter:[.16,1.05],burster:[.08,1],leech:[.82,.8],bulwark:[.51,1.5],harrier:[.61,.85],brood:[.29,1.2],mimic:[.34,1.3]}[kind];
+    if(extra){e.hue=extra[0];e.biteMul=extra[1];e.specialT=rand(1,3);e.thorned=kind==='bulwark';e.aggressive=true;}
     this._syncR(e);
     // ensure not spawning on top of player
     if (this.player && dist2(e.x, e.y, this.player.x, this.player.y) < 500 * 500) { e.x = this.world - e.x; e.y = this.world - e.y; }
@@ -254,9 +276,9 @@ export class Game {
     const p = this.player;
     if (!this.running || !p || this.paused || this.over || this.won || this.pendingEvolve) return;
     if (p.dashCd > 0) return;
-    p.ramHits=new Set();p.dashT = 0.22; p.dashCd = 2.6 * p.dashCdMul; p.dashing = 1;
+    p.ramHits=new Set();p.dashT = p.dashDuration||.22; p.dashCd = 2.6 * p.dashCdMul; p.dashing = 1;
     // Dash is mobility and offense, not invulnerability. Pair it with a shield.
-    const s = 620;
+    const s = 620*(p.dashBoost||1);
     p.vx += Math.cos(p.face) * s; p.vy += Math.sin(p.face) * s;
     this.music.dash();
     this._burst(p.x, p.y, "#9ff5ff", 14, 260);
@@ -271,10 +293,12 @@ export class Game {
     const p=this.player;
     if(!e||e.mass<=0||e.kind==="grazer"||!p.ramHits||p.ramHits.has(e))return false;
     p.ramHits.add(e);
-    const damage=30+this.zone*5+(p.ram?18+12*p.spines:0);
+    const damage=30+this.zone*5+(p.ram?18+12*p.spines:0)+(p.impactArmor&&p.shieldT>0?22:0);
     const thorned=e.kind==="urchin"||!!e.thorned;
     const retaliation=thorned?(14+this.zone*2):e.boss?24:8+this.zone*1.5+pressureProfile(this.pressure,this.zone).damage;
     this._damageCritter(e,damage,p.vx*.45,p.vy*.45);
+    if(p.impactArmor&&p.shieldT>0&&!e.boss)e.stunT=.8;
+    if(p.thornHalo)this._areaDamage(p.x,p.y,90,12+6*(p.arsenal.barbs||1));
     this._burst(e.x,e.y,thorned?"#ffb080":"#a5ffe5",10,190);
     this._floater(e.x,e.y-e.r,"RAM "+damage,"#a5ffe5");
     // A living enemy counters; thorns retaliate even if the ram kills it.
@@ -309,13 +333,31 @@ export class Game {
       }
     }
     if(p.needler>0){p.needleT-=dt;if(p.needleT<=0){p.needleT=Math.max(.45,2.3-.3*p.needler)*p.coolMul;this._fireNeedle();}}
+    this._extraWeapons(dt);
+  }
+  _areaDamage(x,y,radius,damage){
+    for(const e of this.critters)if(e.mass>0&&e.kind!=="grazer"&&dist2(x,y,e.x,e.y)<(radius+e.r*.5)**2)this._damageCritter(e,damage,0,0);
+  }
+  _extraWeapons(dt){
+    const p=this.player,ar=p.arsenal,cd=p.organCd||(p.organCd={});this.hazards ||= [];
+    const fire=(id,range,interval,fn)=>{const lv=ar[id]||0;if(!lv)return;cd[id]=Math.max(0,(cd[id]||0)-dt);if(cd[id]>0)return;const e=this._nearestThreat(range);if(!e)return;cd[id]=Math.max(.32,interval*p.coolMul);fn(e,lv);this.music.needle();};
+    const shot=(angle,speed,dmg,extra={})=>{if(this.shots.length>=180)return;this.shots.push({x:p.x,y:p.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,speed,r:5,dmg,life:1.5,homing:false,pierce:false,...extra});};
+    fire("splinter",290,2.2,(e,lv)=>{const a=Math.atan2(e.y-p.y,e.x-p.x);for(let i=-2;i<=2;i++)shot(a+i*.18,510,9+6*lv,{life:.6,hue:35});});
+    fire("arc",380,2.8,(e,lv)=>{let from=p,seen=new Set(),target=e;for(let i=0;i<Math.min(8,2+lv+(p.resonanceStorm?2:0))&&target;i++){seen.add(target);this.beams.push({x1:from.x,y1:from.y,x2:target.x,y2:target.y,life:.2,max:.2,color:"#81dcff"});this._damageCritter(target,18+10*lv,0,0);from=target;target=null;let d=210**2;for(const other of this.critters){const v=dist2(from.x,from.y,other.x,other.y);if(other.mass>0&&other.kind!=="grazer"&&!seen.has(other)&&v<d){target=other;d=v;}}}});
+    fire("acid",260,3.1,(e,lv)=>this.hazards.push({kind:"acid",x:e.x,y:e.y,r:52+lv*8,dmg:8+lv*5,life:4,tick:0}));
+    fire("mine",400,2.6,(e,lv)=>this.hazards.push({kind:"mine",x:p.x-Math.cos(p.face||0)*p.r*1.5,y:p.y-Math.sin(p.face||0)*p.r*1.5,r:65+lv*7,dmg:24+lv*15,life:9,tick:0}));
+    fire("parasite",480,2.5,(e,lv)=>shot(Math.atan2(e.y-p.y,e.x-p.x),480,12+9*lv,{homing:true,target:e,heal:2+lv+(p.leechCurrent?2:0),hue:335}));
+    fire("lance",620,4.2,(e,lv)=>shot(Math.atan2(e.y-p.y,e.x-p.x),840,45+23*lv+(p.ballisticSpine?20:0),{pierce:true,r:9,life:1.1,hue:55}));
+    if(ar.barbs){cd.barbs=Math.max(0,(cd.barbs||0)-dt);if(cd.barbs<=0){cd.barbs=.22;for(let i=0;i<Math.min(6,2+ar.barbs);i++){const a=this.time*2.8+i*TAU/Math.min(6,2+ar.barbs);this._areaDamage(p.x+Math.cos(a)*(p.r+24),p.y+Math.sin(a)*(p.r+24),12,3+ar.barbs*2);}}}
+    for(let i=this.hazards.length-1;i>=0;i--){const h=this.hazards[i];h.life-=dt;h.tick-=dt;if(h.life<=0){this.hazards.splice(i,1);continue;}if(h.kind==="acid"&&h.tick<=0){h.tick=.6;this._areaDamage(h.x,h.y,h.r,h.dmg);}if(h.kind==="mine"&&this.critters.some(e=>e.mass>0&&e.kind!=="grazer"&&dist2(h.x,h.y,e.x,e.y)<(h.r+e.r*.5)**2)){this._areaDamage(h.x,h.y,h.r,h.dmg);this.rings.push({x:h.x,y:h.y,r:10,grow:h.r*3,life:.35,max:.35,color:"#ffc67a"});this.hazards.splice(i,1);if(p.causticBloom)this.hazards.push({kind:"acid",x:h.x,y:h.y,r:h.r,dmg:h.dmg*.22,life:3,tick:0});}}
+    if(this.hazards.length>32)this.hazards.splice(0,this.hazards.length-32);
   }
   _damagePlayer(dmg,x,y) {
     const p=this.player;
     if(this.over||this.won||p.iframes>0)return false;
     const d=Math.hypot(p.x-x,p.y-y)||1;
     if(p.shieldT>0){this._floater(p.x,p.y-20,"BLOCK","#bdf3ff");p.vx+=(p.x-x)/d*100;p.vy+=(p.y-y)/d*100;return false;}
-    p.hp=Math.max(0,p.hp-dmg*(p.damageTaken||1));p.iframes=.85;
+    p.hp=Math.max(0,p.hp-dmg*(p.damageTaken||1));p.iframes=.85;p.lastHurt=this.time;
     p.vx+=(p.x-x)/d*220;p.vy+=(p.y-y)/d*220;
     this.combo=0;this.music.setCombo(0);this.music.hurt();this.ui.hurt();
     this._burst(p.x,p.y,"#ff6b81",16,270);this._floater(p.x,p.y-20,"-"+Math.round(dmg*(p.damageTaken||1))+" HP","#ff6b81");
@@ -403,6 +445,8 @@ export class Game {
 
   _damageCritter(e, dmg, kvx, kvy) {
     if(e.mass<=0)return;
+    if(this.player.choirUntil>this.time)dmg*=1+.12*(this.player.choir||0);
+    if(e.kind==='bulwark')dmg*=.68;
     if(e.boss){e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0)this._killCritter(e,true);return;}
     if(e.mass-dmg<=4){this._killCritter(e,true);return;}
     e.mass -= dmg;
@@ -415,6 +459,8 @@ export class Game {
   _killCritter(e, byWeapon) {
     if(e.mass<=0)return;
     e.mass = 0; // swept by the dead-filter in _ai
+    if(byWeapon&&this.player.choir)this.player.choirUntil=this.time+4;
+    if(e.kind==='burster'&&byWeapon){for(let i=0;i<8&&this.enemyShots.length<160;i++){const a=i*TAU/8;this.enemyShots.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175,r:5,life:2,dmg:7+this.zone});}}
     if(e.boss){this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!");this.music.chime("evolve");}
     this._burst(e.x, e.y, "#ffffff", 26, 420);
     this._burst(e.x, e.y, "#ffd479", 14, 300);
@@ -426,12 +472,12 @@ export class Game {
       this.music.eat({ hue01: e.hue ?? 0.4, size01: 0.7, combo: this.combo });
       this.eatenMass += 12;
       this._floater(e.x, e.y - 14, "SNIPE", "#ffe08a");
-      const orbs = e.boss ? 14 : e.kind === "leviathan" ? 6 : 3;
+      const orbs=(e.boss?14:e.kind==="leviathan"||e.kind==="brood"?6:3)+(this.player.extraDrops||0);
       for (let i = 0; i < orbs; i++) {
         this.foods.push({
           kind: "food", ambient:false, x: e.x + rand(-30, 30), y: e.y + rand(-30, 30),
           vx: rand(-60, 60), vy: rand(-60, 60),
-          mass: 6, energyScale:1+this.zone*.30, r: 5 + Math.sqrt(6) * 2.2,
+          mass: 6, energyScale:(1+this.zone*.30)*(this.player.killNutrition||1), r: 5 + Math.sqrt(6) * 2.2,
           hue: (e.hue ?? 0.4), pulse: rand(0, 9), wob: rand(0, 9), born: this.time,
         });
       }
@@ -445,6 +491,7 @@ export class Game {
       : z >= 3 ? ["hunter", "hunter", "lancer", "urchin", "mite"]
       : z >= 1 ? ["hunter", "hunter", "lancer"]
       : ["hunter", "hunter"];
+    pool.push(...['skitter','burster','leech','bulwark','harrier','brood','mimic'].filter((_,i)=>z>=Math.min(5,i)||this.pressure>=5));
     const kind = pool[Math.floor(Math.random() * pool.length)];
     const e = this._mkCritter(kind);
     const a=Math.random()*TAU,range=rand(400,650);
@@ -571,6 +618,7 @@ export class Game {
     this.frenzy=profile.frenzy;
     p.shieldT=Math.max(0,p.shieldT-dt);p.shieldCd=Math.max(0,p.shieldCd-dt);
     this._autoWeapons(dt);
+    if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(this.time-(p.lastHurt??-100)>4?1:.3));
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // pointer -> world target
     const w = this._screenToWorld(this.pointer.x, this.pointer.y);
@@ -588,7 +636,7 @@ export class Game {
     const speedBase = 295 * p.speedMul * clamp(26 / p.r, 0.55, 1.25);
     const arrive = clamp(ad / 220, 0.15, 1);
     const dashing = p.dashT > 0;
-    const spd = speedBase * (0.45 + 0.55 * arrive) + (dashing ? 560 : 0);
+    const spd = speedBase * (0.45 + 0.55 * arrive) + (dashing ? 560*(p.dashBoost||1) : 0);
     p.vx += (ax * spd - p.vx) * Math.min(1, dt * (dashing ? 10 : 4.2));
     p.vy += (ay * spd - p.vy) * Math.min(1, dt * (dashing ? 10 : 4.2));
     const prevX=p.x,prevY=p.y;
@@ -677,7 +725,7 @@ export class Game {
         const rr=e.r*(e.boss?.95:.78)+p.r*.65;
         if(dist2(p.x,p.y,e.x,e.y)<rr*rr){
           e.biteCd=.95;
-          const dmg=(e.boss?26+profile.damage*.6:9+this.zone*1.5+profile.damage)*(e.biteMul??1);
+          const dmg=(e.boss?26+profile.damage*.6:9+this.zone*1.5+profile.damage*(1-(p.gills||0)))*(e.biteMul??1);
           const hit=this._damagePlayer(dmg,e.x,e.y);
           if(p.spines>0&&(hit||p.shieldT>0))this._damageCritter(e,10+p.spines*9,0,0);
           if(this.over)return;
@@ -710,6 +758,7 @@ export class Game {
           const rr = e.r * 0.7 + s.r;
           if (dist2(s.x, s.y, e.x, e.y) < rr * rr) {
             this._damageCritter(e, s.dmg, s.vx, s.vy);
+            if(s.heal)p.hp=Math.min(p.maxHp,p.hp+s.heal);
             this._burst(s.x, s.y, "#ffe08a", 6, 160);
             if (s.pierce) { (s.hit = s.hit || new Set()).add(e); }
             else { dead = true; }
@@ -771,17 +820,30 @@ export class Game {
       const pool=[...MUTATIONS];
       for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
       this.pendingChoices=pool.slice(0,3);
-      if(!p.arsenal.pulse&&!p.arsenal.rail&&!p.needler&&!this.pendingChoices.some(m=>["pulse","rail","needle"].includes(m.id))){this.pendingChoices[2]=pool.find(m=>["pulse","rail","needle"].includes(m.id));}
+      if(!Object.keys(p.arsenal).length&&!p.needler&&!this.pendingChoices.some(m=>WEAPON_IDS.includes(m.id))){this.pendingChoices[2]=pool.find(m=>WEAPON_IDS.includes(m.id));}
       this.ui.evolve(this.pendingChoices,"mutation");
     }
   }
 
+  _exoticAI(e,dt){
+    const p=this.player,dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,z=this.zone;
+    const slow=d<100?1-(p.adhesion||0):1,base={skitter:240,burster:140,leech:190,bulwark:95,harrier:135,brood:85,mimic:190}[e.kind];
+    let speed=base*(this.frenzy||1)*slow,tx=dx/d,ty=dy/d;e.specialT=(e.specialT||0)-dt;
+    if(e.kind==="skitter")speed*=Math.sin(this.time*4+e.seed)>.5?1.7:.65;
+    if(e.kind==="mimic"&&d>230){speed=0;e.flash=.2;}
+    if(e.kind==="harrier"){if(d<270){tx=-dx/d;ty=-dy/d;}else if(d<440){tx=-dy/d;ty=dx/d;}if(d<550&&e.specialT<=0&&this.enemyShots.length<160){e.specialT=2.5;this.enemyShots.push({x:e.x,y:e.y,vx:dx/d*230,vy:dy/d*230,r:6,life:3,dmg:8+z});}}
+    if(e.kind==="brood"&&d<600&&e.specialT<=0){e.specialT=5;if(this.critters.length<pressureProfile(this.pressure,z).cap+12){const child=this._mkCritter("skitter");child.x=e.x+rand(-30,30);child.y=e.y+rand(-30,30);child.mass*=.65;this._syncR(child);this.critters.push(child);}}
+    if(e.kind==="leech"&&d<p.r+e.r+10&&e.specialT<=0){e.specialT=1.2;if(this._damagePlayer(6+z,e.x,e.y)){e.mass+=3;this._syncR(e);}}
+    e.vx+=(tx*speed-e.vx)*Math.min(1,dt*2.5);e.vy+=(ty*speed-e.vy)*Math.min(1,dt*2.5);
+  }
   _ai(e, dt) {
     const p = this.player;
     if(e.boss){this._bossAI(e,dt);return;}
+    if(e.stunT>0){e.stunT-=dt;e.vx*=Math.max(0,1-dt*6);e.vy*=Math.max(0,1-dt*6);return;}
+    if(['skitter','burster','leech','bulwark','harrier','brood','mimic'].includes(e.kind)){this._exoticAI(e,dt);return;}
     if(e.aggressive&&e.kind!=="grazer"){
       const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;
-      const sp=(e.kind==="lancer"?205:e.kind==="mite"?235:e.kind==="urchin"?85:175)*(this.frenzy||1)*clamp(32/e.r,.55,1.2)*(p.stealth?Math.max(.75,1-p.stealth*.07):1);
+      const sp=(e.kind==="lancer"?205:e.kind==="mite"?235:e.kind==="urchin"?85:175)*(this.frenzy||1)*clamp(32/e.r,.55,1.2)*(p.stealth?Math.max(.75,1-p.stealth*.07):1)*(d<100?1-(p.adhesion||0):1);
       if(d>p.r*.4){e.vx+=(dx/d*sp-e.vx)*Math.min(1,dt*2.6);e.vy+=(dy/d*sp-e.vy)*Math.min(1,dt*2.6);}
       return;
     }
@@ -1074,15 +1136,17 @@ export class Game {
     ctx.strokeRect(20, 20, this.world - 40, this.world - 40);
     ctx.globalAlpha = 1;
 
+    drawHabitat(ctx,this.habitat||[],this.time,this.cam,w/zx,h/zx);
     // gates
     for (const gt of this.gates) this._drawGate(ctx, gt);
 
     // foods
     ctx.globalCompositeOperation = "lighter";
     for (const f of this.foods) this._drawFood(ctx, f);
+    for(const h of this.hazards||[]){ctx.save();ctx.globalAlpha=Math.min(.45,h.life*.2);ctx.fillStyle=h.kind==='acid'?'#8bdb53':'#ffa75c';ctx.beginPath();ctx.arc(h.x,h.y,h.kind==='acid'?h.r:12,0,TAU);ctx.fill();ctx.strokeStyle=h.kind==='acid'?'#bbff78':'#ffce8a';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();}
     // needler spines
     for (const s of this.shots) {
-      const hue = 45;
+      const hue = s.hue??45;
       const grd = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 16);
       grd.addColorStop(0, `hsla(${hue} 100% 75% / 0.9)`);
       grd.addColorStop(1, `hsla(${hue} 100% 60% / 0)`);
@@ -1110,7 +1174,7 @@ export class Game {
     ctx.globalAlpha = 1;
     for (const b of this.beams) {
       ctx.globalAlpha = clamp(b.life / b.max, 0, 1);
-      ctx.strokeStyle = "#ffe08a"; ctx.lineWidth = 7; ctx.lineCap = "round";
+      ctx.strokeStyle = b.color||"#ffe08a"; ctx.lineWidth = 7; ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
       ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
@@ -1169,7 +1233,7 @@ export class Game {
   }
 
   _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.time,this.beatPulse);if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
-  _drawPlayer(ctx,p){drawOrganism(ctx,p,this.time,this.beatPulse);if(p.shieldT>0){ctx.save();ctx.strokeStyle="#adf6ff";ctx.fillStyle="rgba(130,220,255,.12)";ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x,p.y,p.r*1.25,0,TAU);ctx.fill();ctx.stroke();ctx.restore();}}
+  _drawPlayer(ctx,p){drawOrganism(ctx,p,this.time,this.beatPulse);if(p.arsenal.barbs){ctx.save();ctx.fillStyle='#a4e68a';const n=Math.min(6,2+p.arsenal.barbs);for(let i=0;i<n;i++){const a=this.time*2.8+i*TAU/n;ctx.beginPath();ctx.arc(p.x+Math.cos(a)*(p.r+24),p.y+Math.sin(a)*(p.r+24),5,0,TAU);ctx.fill();}ctx.restore();}if(p.shieldT>0){ctx.save();ctx.strokeStyle="#adf6ff";ctx.fillStyle="rgba(130,220,255,.12)";ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x,p.y,p.r*1.25,0,TAU);ctx.fill();ctx.stroke();ctx.restore();}}
 
   _drawGate(ctx, gt) {
     const t = this.time * 2 + gt.seed * 5;
