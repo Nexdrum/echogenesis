@@ -1,6 +1,6 @@
 # Echogenesis — Songs of the Deep
 
-Development build 0.6.3. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
+Development build 0.7.0. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
 
 Passive pulse, auto-aimed rail and seeking needles operate independently. Dash and temporary shield are active. Vitality is independent of mass; zero HP ends the run.
 
@@ -28,3 +28,6 @@ Guardian HP tripled relative to v0.6.1 (first guardian 1,089 HP). Higher initial
 
 ## v0.6.3
 Mobile bottom strip reserves space for pause and mute, shrinking visualizers first. Weapon effects have their own dry, limited post-drive bus (gain .025 versus previous .18, about -17 dB before limiting); no weapon delay/reverb spill, rapid needle ticks coalesce. DNA collection and mutation chimes are unchanged. Boss saw ostinato follows the pad's four-chord/eight-bar progression with alternate bar endings; original bass is ducked while the guardian is present. Guardian HP is fixed by depth at 650 / 1700 / 3500 / 6500 / 11000 / 19000 / 32000 / 52000. No adaptive health penalty for extra mutations. Difficulty and audible mix need phone testing.
+
+## v0.7.0
+All 25 mutations cap at 10; next duplicate becomes a distinct super evolution and is removed from future offers. A reserved specialization pick supports focused builds. Skip grants +15 max HP and full heal and counts toward depth growth, but cannot skip guardian metamorphosis. Final form triggers an animated ascension and run summary without requiring the final gate.

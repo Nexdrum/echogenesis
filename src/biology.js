@@ -1,7 +1,7 @@
 // Functional biological parts, body plans, and combinatorial adaptations.
 export const ROW_SIZE=4;
 export const dnaCost=p=>32+12*p.nodes+18*Math.floor(p.nodes/ROW_SIZE);
-const count=(p,id)=>p.muts.filter(m=>m.id===id).length;
+const count=(p,id)=>p.muts.filter(m=>m.id===id&&!m.super).length;
 const FORMS=[
 {id:"serpentine",name:"Serpentine",glyph:"〰",desc:"Segmented swimmer · +18% speed",tags:["fins","ghost"],apply(p){p.speedMul*=1.18;}},
 {id:"carapace",name:"Carapace",glyph:"⬡",desc:"Armored membrane · 20% less bite damage",tags:["spines","heart"],apply(p){p.damageTaken=(p.damageTaken||1)*.8;}},
@@ -55,6 +55,7 @@ export function drawOrganism(c,p,t,beat=0){
  if(n("over"))for(let i=0;i<5;i++){const x=-.6+i*.24;line([[x,-.3],[x+.1,0],[x-.04,.3]],color(85,.9,48),.027);}
  if(n("ghost")){c.beginPath();c.ellipse(0,0,1.03,width*1.16,0,0,TAU);c.strokeStyle=color(80,.35,205);c.lineWidth=.018;c.stroke();}
  if(p.boss){for(let i=0;i<8;i++){const a=i*TAU/8;cell(Math.cos(a)*.55,Math.sin(a)*.55,.14,.20,a,350);}}
+ if(player&&p.muts.some(m=>m.super)){const n=p.muts.filter(m=>m.super).length;for(let i=0;i<Math.min(12,n*2);i++){const a=i*TAU/Math.min(12,n*2)+t*.3;cell(Math.cos(a)*.77,Math.sin(a)*width,.09,.12,a,45);}}
  const jaw=.24+Math.min(.48,n("maw")*.10)+(form==="Raptorial"?.13:0);c.beginPath();c.ellipse(.74,0,.20,jaw,0,-Math.PI/2,Math.PI/2);c.strokeStyle=color(85,.9);c.lineWidth=.045;c.stroke();
  c.restore();
 }

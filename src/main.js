@@ -41,8 +41,8 @@ const ui = {
     $("bossWrap").hidden=!s.bossName;
     $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";
     $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
-    const key=s.mutationIcons.map(x=>x.id+":"+x.level).join("|");
-    if(key!==lastInventory){lastInventory=key;const strip=$("mutationStrip");strip.replaceChildren();strip.hidden=!s.mutationIcons.length;for(const item of s.mutationIcons){const chip=document.createElement("span");chip.className="mutation-chip";chip.title=item.name+" Lv "+item.level+" — "+item.desc;chip.setAttribute("aria-label",item.name+" level "+item.level);const icon=document.createElement("span"),level=document.createElement("b");icon.textContent=item.glyph;level.textContent=item.level;chip.append(icon,level);strip.append(chip);}}
+    const key=s.mutationIcons.map(x=>x.id+":"+x.level+":"+x.super).join("|");
+    if(key!==lastInventory){lastInventory=key;const strip=$("mutationStrip");strip.replaceChildren();strip.hidden=!s.mutationIcons.length;for(const item of s.mutationIcons){const chip=document.createElement("span");chip.className="mutation-chip"+(item.super?" super-chip":"");chip.title=item.name+" Lv "+item.level+" — "+item.desc;chip.setAttribute("aria-label",item.name+" level "+item.level);const icon=document.createElement("span"),level=document.createElement("b");icon.textContent=item.glyph;level.textContent=item.super?'★':item.level;chip.append(icon,level);strip.append(chip);}}
     const shield=$("zapBtn"),dash=$("dashBtn");
     shield.disabled=s.shieldCd>0;shield.textContent=s.shieldT>0?"BLOCK":s.shieldCd>0?s.shieldCd.toFixed(1):"SHIELD";
     dash.disabled=s.dashCd>0;dash.textContent=s.dashCd>0?s.dashCd.toFixed(1):"DASH";
@@ -66,11 +66,12 @@ const ui = {
     box.innerHTML = "";
     picks.forEach((m) => {
       const d = document.createElement("button");
-      d.className = "mut-card";
-      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4><p>${m.desc}</p>`;
+      d.className = "mut-card"+(m.super?" super-card":"");
+      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?"":`<small>${m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
       d.onclick = () => { ov.hidden = true; game.chooseMutation(m); };
       box.appendChild(d);
     });
+    $("skipMutationBtn").hidden=type==="form";
     ov.hidden = false;
   },
   over(score, maxCombo, zone) {
@@ -78,8 +79,9 @@ const ui = {
     $("finalStats").textContent = `Max melody x${maxCombo} · reached depth ${zone + 1} of ${ZONE_SCORES.length}`;
     $("overOverlay").hidden = false;
   },
-  win(score) {
-    $("winScore").textContent = score.toLocaleString();
+  win(score,stats) {
+    $("winScore").textContent = "Score "+score.toLocaleString();
+    $("winStats").textContent=stats.form+" · "+stats.nodes+" DNA levels · "+stats.mastered+" super forms · "+stats.synergies+" synergies · Max melody ×"+stats.combo;
     $("winOverlay").hidden = false;
   },
 };
@@ -139,7 +141,7 @@ function toggleMute() {
   if (!m) ui.toast("Everyday-shooter rule: <b>eating = guitar</b>. Feast to build the track.");
 }
 function togglePause() {
-  if (!game.running || game.over || game.pendingEvolve) return;
+  if (!game.running || game.over || game.won || game.pendingEvolve) return;
   game.paused = !game.paused;
   $("pauseOverlay").hidden = !game.paused;
   $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";
@@ -159,6 +161,7 @@ function beginGame() {
   ui.toast("Eat to evolve. Ram enemies with dash; shield before impact. Evolve weapons for automatic attacks.");
 }
 
+$("skipMutationBtn").onclick=()=>{if(game.skipMutation())$("evolveOverlay").hidden=true;};
 $("playBtn").onclick = beginGame;
 $("retryBtn").onclick = beginGame;
 $("retryBtn2").onclick = beginGame;

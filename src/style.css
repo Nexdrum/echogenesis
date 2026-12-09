@@ -253,3 +253,5 @@ body {
 #musicStrip .icon-btn{flex:0 0 auto;min-width:76px;min-height:34px;padding:6px 8px;white-space:nowrap;font-size:12px;line-height:1.2;text-align:center}
 @media(max-width:560px){#musicStrip{width:calc(100vw - 16px);max-width:calc(100vw - 16px);display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) max-content max-content;gap:5px}#musicStrip #noteTrail{display:none}#musicStrip #keyEl{font-size:10px}#musicStrip .icon-btn{min-width:68px;font-size:11px;padding:6px}}
 @media(max-width:360px){#musicStrip{grid-template-columns:minmax(0,1fr) max-content max-content}#musicStrip #beatDots{display:none}}
+
+#skipMutationBtn{margin:8px 0 0;width:100%;font-size:12px;padding:9px;border:1px solid #76dcb5;color:#b8ffe0}#skipMutationBtn[hidden]{display:none}.mutation-chip.super-chip,.mut-card.super-card{border-color:#ffd479;background:#453725;box-shadow:0 0 9px #ffd47955}.mutation-chip.super-chip b{color:#ffd479}.mut-card small{font-size:10px;color:#9ad8c9}.mut-card.super-card small{color:#ffd479}#winOverlay .panel{border-color:#ffd47988;box-shadow:0 0 50px #ffd47933}#winStats{color:#b7e9d5;font-size:13px}.ending-text{line-height:1.7;color:#e4f7eb}

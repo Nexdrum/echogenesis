@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Game,MUTATIONS,pressureProfile,sonarProfile,ambientFoodTarget,mutationInventory,guardianHP} from "../src/game.js";
+import {Game,MUTATIONS,pressureProfile,sonarProfile,ambientFoodTarget,mutationInventory,guardianHP,mutationLevel,mutationOffer,SUPER_MUTATIONS} from "../src/game.js";
 function fixture(){
  globalThis.innerWidth=800;globalThis.innerHeight=600;
  const music=new Proxy({},{get:()=>()=>{}});
@@ -44,3 +44,7 @@ test("new organs stack independently and unlock pair synergies",()=>{const g=fix
 test("new predators use their own stats",()=>{const g=fixture();for(const kind of ["skitter","burster","leech","bulwark","harrier","brood","mimic"]){const e=g._mkCritter(kind);assert.ok(e.mass>0);assert.ok(Number.isFinite(e.specialT));}assert.ok(g._mkCritter("bulwark").thorned);});
 test("nearby enemy density is maintained even at the global cap",()=>{const g=fixture(),p=g.player;g.critters=[];for(let i=0;i<18;i++){const e=g._mkCritter("hunter");e.x=p.x+1700;e.y=p.y;g.critters.push(e);}g.spawnClock=0;const profile=pressureProfile(0,0);g._maintainEnemyDensity(profile.interval,profile);assert.equal(g.critters.length,18);assert.ok(g.critters.filter(e=>Math.hypot(e.x-p.x,e.y-p.y)<650).length>=2);});
 test("guardian health rises steeply by depth without scaling to player mutations",()=>{const hp=Array.from({length:8},(_,z)=>guardianHP(z));assert.equal(hp[0],650);assert.equal(hp[7],52000);assert.ok(hp.slice(1).every((v,i)=>v>hp[i]*1.5));const g=fixture();g.zone=7;g.player.nodes=80;g.player.stage=8;g._buildWorld();for(let i=0;i<4;i++)g._recordDepthNode();assert.equal(g.boss.maxHp,52000);});
+
+test("level ten becomes super on next duplicate and disappears from offers",()=>{const g=fixture(),p=g.player;for(let i=0;i<10;i++){const m=MUTATIONS.find(x=>x.id==="pulse");g.pendingEvolve=true;g.pendingChoices=[m];g.chooseMutation(m);}assert.equal(mutationLevel(p,"pulse"),10);const pick=mutationOffer(p,()=>.5).find(m=>m.id==="pulse");assert.ok(pick.super);g.pendingEvolve=true;g.pendingChoices=[pick];g.chooseMutation(pick);assert.equal(p.arsenal.pulse,10);assert.equal(mutationInventory(p.muts)[0].super,true);assert.ok(!mutationOffer(p,()=>.5).some(m=>m.id==="pulse"));assert.equal(Object.keys(SUPER_MUTATIONS).length,MUTATIONS.length);});
+test("skip heals and advances local growth but cannot skip metamorphosis",()=>{const g=fixture(),p=g.player;p.hp=5;g.pendingEvolve=true;g.pendingChoices=[];assert.equal(g.skipMutation(),true);assert.equal(p.hp,115);assert.equal(p.maxHp,115);assert.equal(p.nodes,1);assert.equal(g.depthNodes,1);g.pendingEvolve=true;g.formRewardPending=true;assert.equal(g.skipMutation(),false);});
+test("final form automatically starts and completes ascension exactly once",()=>{const g=fixture();g.zone=7;g._buildWorld();let wins=0;g.ui.win=()=>wins++;for(let i=0;i<4;i++)g._recordDepthNode();g._damageCritter(g.boss,1e8,0,0);g._offerFormReward();g.chooseMutation(g.pendingChoices[0]);assert.equal(g.won,true);g._advanceAscension(3);g._advanceAscension(3);assert.equal(wins,1);});
