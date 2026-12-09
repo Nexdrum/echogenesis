@@ -1,5 +1,6 @@
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
+import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism } from "./biology.js";
 
 export const ZONE_ART = [
   { sky: ["#0b3b5e", "#061a30", "#02060f"], fog: "rgba(90,200,255,0.05)", mote: "#9fdcff", food: [0.42, 0.5, 0.13], gate: "#5df2c8" },
@@ -61,7 +62,7 @@ export class Game {
     this.floaters = []; this.motes = []; this.gates = [];
     this.shots = []; this.rings = []; this.beams = [];
     this.world = 2800;
-    this.evolveAt = [60, 140, 260, 420, 620, 850, 1150];
+    this.evolveAt = []; // DNA replaces mass thresholds
     this.apexMass = 800;
     this.pendingEvolve = false;
     // depth pressure: lingering draws teeth. Diving resets the clock.
@@ -85,6 +86,7 @@ export class Game {
   start(zone = 0) {
     this.resize();
     this.zone = zone;
+    this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
     this.score = 0; this.eatenMass = 0;
     this.combo = 0; this.maxCombo = 0;
     this.over = false; this.won = false; this.ascendT = 0;
@@ -97,14 +99,14 @@ export class Game {
       mass: 28, r: massToR(28), face: 0, trail: [],
       dashT: 0, dashCd: 0, iframes: 0,
       speedMul: 1, mawMul: 1, dashCdMul: 1, spines: 0, lure: 0, stealth: 0,
-      stage: 1, muts: [], wob: Math.random() * 10,
+      stage: 1, dnaXP: 0, nodes: 0, form: "Primitive", forms: [], synergies: [], muts: [], wob: Math.random() * 10,
       dashing: 0,
       arsenal: {}, weapon: null, weaponCd: 0, coolMul: 1, needler: 0, needleT: 1,
     };
     this._syncR(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
     this._buildWorld();
-    this.music.setZone(zone);
+    this.music.setZone(zone); this.music.setPressure(0);
     this.running = true; this.paused = false;
     this._runId = (this._runId || 0) + 1;
     const myRun = this._runId;
@@ -223,7 +225,7 @@ export class Game {
     const p = this.player;
     if (!p || this.paused || this.over || this.pendingEvolve) return;
     if (p.dashCd > 0) return;
-    p.dashT = 0.22; p.dashCd = 2.6 * p.dashCdMul; p.dashing = 1;
+    p.ramHits=new Set();p.dashT = 0.22; p.dashCd = 2.6 * p.dashCdMul; p.dashing = 1;
     p.iframes = Math.max(p.iframes, 0.3);
     const s = 620;
     p.vx += Math.cos(p.face) * s; p.vy += Math.sin(p.face) * s;
@@ -244,7 +246,7 @@ export class Game {
     const cdMul = p.coolMul || 1;
     if (p.weapon === "pulse") {
       const lvl = p.arsenal.pulse || 1;
-      const R = 200 + 45 * lvl, dmg = 30 + 25 * lvl;
+      const R = (200 + 45 * lvl)*(p.pulseRange||1), dmg = (30 + 25 * lvl)*(p.pulseDamage||1);
       p.weaponCd = Math.max(2.5, (9 - 1.2 * lvl)) * cdMul;
       this.music.blast();
       this.rings.push({ x: p.x, y: p.y, r: p.r, grow: R * 3.2, life: 0.45, max: 0.45, color: "#9ff5ff" });
@@ -366,7 +368,7 @@ export class Game {
     p.mass += 25; this._syncR(p);
     this.cam.x = p.x; this.cam.y = p.y;
     this._buildWorldKeepPlayer();
-    this.music.setZone(this.zone);
+    this.music.setZone(this.zone); this.music.setPressure(0); p.trail=[]; this.shots=[];this.rings=[];this.beams=[];
     this.music.chime("dive");
     this.ui.toast(`${ZONE_SCORES[from].name} → ${ZONE_SCORES[this.zone].name}<br><span style="opacity:.7">${ZONE_SCORES[this.zone].sub}</span>`);
     this.ui.hud(this._hudState());
@@ -389,15 +391,13 @@ export class Game {
   }
   _hudState() {
     const p = this.player;
-    const next = this.evolveAt.find((m) => m > p.mass) ?? this.evolveAt[this.evolveAt.length - 1] * 1.5;
-    const prev = [...this.evolveAt].reverse().find((m) => m <= p.mass) ?? 0;
-    const dna = clamp((p.mass - prev) / Math.max(1, next - prev), 0, 1);
+    const dna = clamp(p.dnaXP / dnaCost(p), 0, 1);
     const wname = !p.weapon ? null : p.weapon === "pulse"
       ? `🫧 Pulse Lv${p.arsenal.pulse}` : `🔱 Rail Lv${p.arsenal.rail}`;
     const wcd = p.coolMul * (p.weapon === "pulse" ? Math.max(0, 9 - 1.2 * p.arsenal.pulse) : 5.5);
     return {
       zone: this.zone, zoneName: ZONE_SCORES[this.zone].name, zoneSub: ZONE_SCORES[this.zone].sub,
-      mass: p.mass, stage: p.stage, stages: this.evolveAt.length + 1, dna, combo: this.combo,
+      mass: p.mass, stage: p.nodes % ROW_SIZE, stages: ROW_SIZE, form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
       score: this._scoreTotal(), muts: p.muts.map((m) => m.glyph).join(" "),
       dashFrac: 1 - clamp(p.dashCd / (2.6 * p.dashCdMul), 0, 1),
       key: this.music.keyLabel(),
@@ -418,7 +418,7 @@ export class Game {
     if (!this.paused && !this.pendingEvolve) {
       // fixed-ish substeps for stable collisions
       const steps = dt > 0.02 ? 2 : 1;
-      for (let i = 0; i < steps; i++) this._step(dt / steps);
+      for (let i = 0; i < steps && !this.pendingEvolve; i++) this._step(dt / steps);
     }
     this._render();
     if (this.running) {
@@ -447,7 +447,7 @@ export class Game {
     const over = Math.max(0, this.depthTime - this.pressGraceSec);
     const newPress = Math.min(this.maxPressure, Math.floor(over / this.pressTickSec));
     if (newPress > this.pressure) {
-      this.pressure = newPress;
+      this.pressure = newPress; this.music.setPressure(newPress);
       this.music.alarm();
       this.ui.hurt();
       this._burst(p.x, p.y, "#ff4d6d", 30, 420);
@@ -508,7 +508,7 @@ export class Game {
 
     // lure: gentle attract
     if (p.lure > 0) {
-      const R = 170 + p.lure * 60;
+      const R = (170 + p.lure * 60)*(p.lureRange||1);
       for (const f of this.foods) {
         const d2 = dist2(f.x, f.y, p.x, p.y);
         if (d2 < R * R && d2 > 1) {
@@ -553,6 +553,8 @@ export class Game {
     }
     for (let i = this.critters.length - 1; i >= 0; i--) {
       const e = this.critters[i];
+      if(e.mass<=0){this.critters.splice(i,1);continue;}
+      if(dashing&&p.ram&&e.mass>p.mass*.92&&!p.ramHits?.has(e)&&dist2(p.x,p.y,e.x,e.y)<(p.r+e.r)**2){p.ramHits?.add(e);this._damageCritter(e,18+p.spines*12,p.vx,p.vy);if(e.mass<=0)continue;}
       // player eats critter
       if (e.mass < p.mass * eatMul) {
         const rr = maw * 0.6 + e.r * 0.6;
@@ -569,7 +571,7 @@ export class Game {
         if (dist2(p.x, p.y, e.x, e.y) < rr * rr) {
           e.biteCd = 1.1;
           const dmg = (e.mass * 0.07 + 6) * (e.biteMul ?? 1);
-          p.mass = Math.max(5, p.mass - dmg);
+          p.mass = Math.max(5, p.mass - dmg*(p.damageTaken||1));
           this._syncR(p);
           p.iframes = 1.2;
           const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
@@ -683,16 +685,13 @@ export class Game {
     this.score = this._scoreTotal();
     this.ui.hud(this._hudState());
 
-    // evolution trigger
-    const nextEvo = this.evolveAt[p.stage - 1];
-    if (nextEvo !== undefined && p.mass >= nextEvo && !this.pendingEvolve) {
-      this.pendingEvolve = true;
-      p.stage++;
-      this.music.chime("evolve");
-      this._burst(p.x, p.y, "#5df2c8", 60, 520);
-      this._burst(p.x, p.y, "#ffffff", 30, 300);
-      const picks = [...MUTATIONS].sort(() => Math.random() - 0.5).slice(0, 3);
-      setTimeout(() => this.ui.evolve(picks), 450);
+    // Feed to earn a node; select one of three random adaptations.
+    if (p.dnaXP >= dnaCost(p) && !this.pendingEvolve && !this.won) {
+      p.dnaXP -= dnaCost(p); this.pendingEvolve = true; this.music.chime("evolve");
+      const pool=[...MUTATIONS];
+      for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+      this.pendingChoices=pool.slice(0,3);
+      this.ui.evolve(this.pendingChoices,"mutation");
     }
   }
 
@@ -881,7 +880,7 @@ export class Game {
     const p = this.player;
     p.mass += f.mass * 0.9;
     this._syncR(p);
-    this.eatenMass += f.mass * 0.9;
+    this.eatenMass += f.mass * 0.9; p.dnaXP += f.mass * 0.9;
     this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboT = 2.4;
     this.music.setCombo(this.combo);
@@ -895,7 +894,7 @@ export class Game {
     const gain = e.mass * 0.8;
     p.mass += gain;
     this._syncR(p);
-    this.eatenMass += gain;
+    this.eatenMass += gain; p.dnaXP += gain;
     this.combo += 2; this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboT = 2.4;
     this.music.setCombo(this.combo);
@@ -907,13 +906,16 @@ export class Game {
   }
 
   chooseMutation(m) {
-    m.apply(this.player);
-    this.player.muts.push(m);
-    this.player.mass += 6;
-    this._syncR(this.player);
-    this.pendingEvolve = false;
-    this.ui.toast(`${m.glyph} <b>${m.name}</b> adapted`);
-    this.ui.hud(this._hudState());
+    if(!this.pendingEvolve || !this.pendingChoices?.includes(m))return;
+    const p=this.player;m.apply(p);
+    if(m.form){p.form=m.name;p.forms.push(m.id);p.stage++;this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this.ui.toast("Metamorphosis: "+m.name);}
+    else {
+      p.muts.push(m);p.nodes++;p.mass+=6;
+      const newSynergies=synergies(p);
+      this.ui.toast(m.glyph+" "+m.name+(newSynergies.length?" · "+newSynergies.join(" · "):""));
+      if(p.nodes%ROW_SIZE===0){this.pendingChoices=formsFor(p);this.ui.evolve(this.pendingChoices,"form");this._syncR(p);this.ui.hud(this._hudState());return;}
+    }
+    this._syncR(p);this.pendingEvolve=false;this.pendingChoices=null;this.ui.hud(this._hudState());
   }
 
   _die() {
@@ -1069,150 +1071,8 @@ export class Game {
     ctx.closePath();
   }
 
-  _drawCritter(ctx, e, isPlayer) {
-    const hue = Math.floor(((e.hue ?? 0.4) % 1) * 360);
-    const danger = e.kind === "hunter" || e.kind === "lancer", apex = e.kind === "leviathan";
-    const spiky = e.kind === "urchin";
-    // shadow glow
-    const grd = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, e.r * 2.4);
-    grd.addColorStop(0, `hsla(${hue} 85% 60% / ${apex ? 0.5 : 0.4})`);
-    grd.addColorStop(1, `hsla(${hue} 85% 55% / 0)`);
-    ctx.fillStyle = grd;
-    ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 2.4, 0, TAU); ctx.fill();
-    // body
-    this._blobPath(ctx, e.x, e.y, e.r, e.wob, this.time, 0);
-    const bg = ctx.createRadialGradient(e.x - e.r * 0.3, e.y - e.r * 0.3, e.r * 0.1, e.x, e.y, e.r);
-    bg.addColorStop(0, `hsl(${hue} 70% ${apex ? 62 : 68}%)`);
-    bg.addColorStop(1, `hsl(${(hue + 30) % 360} 80% ${apex ? 30 : 38}%)`);
-    ctx.fillStyle = bg;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = e.flash > 0.2 ? "#fff" : `hsla(${hue} 90% 75% / 0.8)`;
-    ctx.stroke();
-    // mouth direction
-    ctx.strokeStyle = "rgba(0,0,0,0.45)"; ctx.lineWidth = Math.max(2, e.r * 0.12);
-    ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 0.55, e.face - 0.5, e.face + 0.5); ctx.stroke();
-    if (spiky) {
-      // urchin: long venom spines + one baleful eye
-      ctx.strokeStyle = e.flash > 0.2 ? "#fff" : `hsla(${hue} 90% 65% / 0.95)`;
-      ctx.lineWidth = 2.5;
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * TAU + e.seed;
-        ctx.beginPath();
-        ctx.moveTo(e.x + Math.cos(a) * e.r * 0.9, e.y + Math.sin(a) * e.r * 0.9);
-        ctx.lineTo(e.x + Math.cos(a) * (e.r + 12), e.y + Math.sin(a) * (e.r + 12));
-        ctx.stroke();
-      }
-      ctx.fillStyle = "#fff";
-      ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 0.3, 0, TAU); ctx.fill();
-      ctx.fillStyle = "#7a0c1e";
-      ctx.beginPath(); ctx.arc(e.x + Math.cos(e.face) * 2, e.y + Math.sin(e.face) * 2, e.r * 0.15, 0, TAU); ctx.fill();
-    } else if (danger || apex) {
-      // eyes
-      const ex = Math.cos(e.face), ey = Math.sin(e.face);
-      const px = -ey, py = ex;
-      for (const s of [-1, 1]) {
-        const eyeX = e.x + ex * e.r * 0.35 + px * s * e.r * 0.34;
-        const eyeY = e.y + ey * e.r * 0.35 + py * s * e.r * 0.34;
-        ctx.fillStyle = "#fff";
-        ctx.beginPath(); ctx.arc(eyeX, eyeY, Math.max(2.5, e.r * 0.13), 0, TAU); ctx.fill();
-        ctx.fillStyle = e.kind === "lancer" ? "#0a84ff" : "#e11d48";
-        ctx.beginPath(); ctx.arc(eyeX + ex * 1.5, eyeY + ey * 1.5, Math.max(1.2, e.r * 0.06), 0, TAU); ctx.fill();
-      }
-      if (e.kind === "lancer") {
-        // tail dart
-        ctx.fillStyle = `hsl(${hue} 70% 55%)`;
-        const bx = e.x - Math.cos(e.face) * e.r, by = e.y - Math.sin(e.face) * e.r;
-        const px2 = -Math.sin(e.face), py2 = Math.cos(e.face);
-        ctx.beginPath();
-        ctx.moveTo(bx + Math.cos(e.face) * -e.r * 0.7, by + Math.sin(e.face) * -e.r * 0.7);
-        ctx.lineTo(bx + px2 * e.r * 0.35, by + py2 * e.r * 0.35);
-        ctx.lineTo(bx - px2 * e.r * 0.35, by - py2 * e.r * 0.35);
-        ctx.closePath(); ctx.fill();
-        // telegraphed aim line
-        if (e.mode === "aim") {
-          ctx.save();
-          ctx.strokeStyle = "rgba(255,80,100,0.45)"; ctx.lineWidth = 2;
-          ctx.setLineDash([8, 8]);
-          ctx.beginPath();
-          ctx.moveTo(e.x + Math.cos(e.face) * e.r, e.y + Math.sin(e.face) * e.r);
-          ctx.lineTo(e.x + Math.cos(e.face) * (e.r + 260), e.y + Math.sin(e.face) * (e.r + 260));
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
-    } else {
-      // grazer nucleus
-      ctx.fillStyle = `hsla(${(hue + 60) % 360} 90% 80% / 0.9)`;
-      ctx.beginPath(); ctx.arc(e.x + Math.cos(e.wob) * 2, e.y + Math.sin(e.wob * 1.3) * 2, e.r * 0.28, 0, TAU); ctx.fill();
-    }
-  }
-
-  _drawPlayer(ctx, p) {
-    // trail ribbon
-    for (let i = p.trail.length - 1; i >= 1; i--) {
-      const t = p.trail[i], f = 1 - i / p.trail.length;
-      ctx.fillStyle = `rgba(93,242,200,${(f * 0.28).toFixed(3)})`;
-      ctx.beginPath(); ctx.arc(t.x, t.y, p.r * (0.25 + f * 0.55), 0, TAU); ctx.fill();
-    }
-    const hue = 165;
-    const grd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 2.6);
-    grd.addColorStop(0, "rgba(160,255,225,0.55)");
-    grd.addColorStop(1, "rgba(93,242,200,0)");
-    ctx.fillStyle = grd;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 2.6, 0, TAU); ctx.fill();
-
-    this._blobPath(ctx, p.x, p.y, p.r, p.wob + this.time, this.time, p.spines);
-    const bg = ctx.createRadialGradient(p.x - p.r * 0.35, p.y - p.r * 0.35, p.r * 0.1, p.x, p.y, p.r * 1.1);
-    bg.addColorStop(0, "#eafff6");
-    bg.addColorStop(0.45, "#7df0cd");
-    bg.addColorStop(1, "#1d7f8f");
-    ctx.fillStyle = bg;
-    ctx.fill();
-    if (p.iframes > 0 && Math.floor(this.time * 14) % 2 === 0) {
-      ctx.globalAlpha = 0.45;
-    }
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = p.dashT > 0 ? "#fff" : "rgba(220,255,245,0.9)";
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    if (p.spines > 0) {
-      ctx.strokeStyle = "rgba(255,212,121,0.9)"; ctx.lineWidth = 2;
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * TAU + this.time * 0.6;
-        ctx.beginPath();
-        ctx.moveTo(p.x + Math.cos(a) * p.r * 1.05, p.y + Math.sin(a) * p.r * 1.05);
-        ctx.lineTo(p.x + Math.cos(a) * (p.r * 1.05 + 7 + p.spines * 3), p.y + Math.sin(a) * (p.r * 1.05 + 7 + p.spines * 3));
-        ctx.stroke();
-      }
-    }
-    // face: eyes look toward movement
-    const ex = Math.cos(p.face), ey = Math.sin(p.face);
-    const px = -ey, py = ex;
-    for (const s of [-1, 1]) {
-      const eyeX = p.x + ex * p.r * 0.3 + px * s * p.r * 0.3;
-      const eyeY = p.y + ey * p.r * 0.3 + py * s * p.r * 0.3;
-      ctx.fillStyle = "#06281f";
-      ctx.beginPath(); ctx.arc(eyeX, eyeY, Math.max(2.5, p.r * 0.12), 0, TAU); ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.beginPath(); ctx.arc(eyeX - ex * 1 + 1, eyeY - ey * 1, Math.max(1, p.r * 0.045), 0, TAU); ctx.fill();
-    }
-    // mouth
-    ctx.strokeStyle = "rgba(4,60,50,0.8)"; ctx.lineWidth = Math.max(2, p.r * 0.1);
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.5, p.face - 0.45, p.face + 0.45); ctx.stroke();
-    // needler symbiotes orbit the body
-    if ((p.needler || 0) > 0) {
-      const n = Math.min(4, p.needler);
-      for (let i = 0; i < n; i++) {
-        const a = this.time * 2.4 + (i / n) * TAU;
-        const nx = p.x + Math.cos(a) * (p.r + 15), ny = p.y + Math.sin(a) * (p.r + 15);
-        ctx.fillStyle = "rgba(255,224,138,0.35)";
-        ctx.beginPath(); ctx.arc(nx, ny, 8, 0, TAU); ctx.fill();
-        ctx.fillStyle = "#ffe08a";
-        ctx.beginPath(); ctx.arc(nx, ny, 3.5, 0, TAU); ctx.fill();
-      }
-    }
-  }
+  _drawCritter(ctx,e){if(e.mass>0)drawOrganism(ctx,e,this.time,this.beatPulse);}
+  _drawPlayer(ctx,p){drawOrganism(ctx,p,this.time,this.beatPulse);}
 
   _drawGate(ctx, gt) {
     const t = this.time * 2 + gt.seed * 5;

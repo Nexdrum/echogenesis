@@ -209,3 +209,5 @@ body {
   position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
   background: #02060f; transition: opacity 0.6s; font-weight: 800; letter-spacing: 0.2em; font-size: 13px; color: var(--dim);
 }
+
+#evoStatus{font-size:11px;color:var(--accent);margin-top:7px}.mut-card{color:var(--ink)}@media(max-width:560px){#keyEl{display:block;font-size:10px}#noteTrail{display:none}#hud .hud-card{max-width:90vw}#musicStrip{max-width:96vw}#evolveCards{gap:6px}.mut-card{padding:8px}.mut-card .glyph{font-size:20px}}

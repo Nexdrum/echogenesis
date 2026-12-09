@@ -17,7 +17,8 @@ const ui = {
     $("dnaBar").style.width = `${Math.round(s.dna * 100)}%`;
     $("scoreEl").textContent = s.score.toLocaleString();
     $("comboEl").textContent = s.combo >= 2 ? `♪ x${s.combo} MELODY` : "";
-    $("mutEl").textContent = s.muts ? `Mutations ${s.muts}` : "Eat to evolve — everything you eat plays guitar";
+    $("mutEl").textContent = s.form+" · Gen "+s.generation+" · "+s.synergyNames;
+    $("evoStatus").textContent = "DNA · "+s.stage+"/"+s.stages+" · "+s.form+" · Gen "+s.generation;
     // stage pips grow with the expanded evolution track
     const pips = $("stagePips");
     if (pips.children.length !== s.stages) {
@@ -57,7 +58,9 @@ const ui = {
     f.style.transition = "none"; f.style.opacity = "1";
     requestAnimationFrame(() => { f.style.transition = "opacity .5s"; f.style.opacity = "0"; });
   },
-  evolve(picks) {
+  evolve(picks, type="mutation") {
+    $("evoHeading").textContent=type==="form"?"Metamorphosis":"New adaptation";
+    $("evoPrompt").textContent=type==="form"?"A complete DNA row unlocks a new body plan.":"Choose one biological component.";
     const ov = $("evolveOverlay"), box = $("evolveCards");
     box.innerHTML = "";
     picks.forEach((m) => {
@@ -131,7 +134,7 @@ function toggleMute() {
   if (!m) ui.toast("Everyday-shooter rule: <b>eating = guitar</b>. Feast to build the track.");
 }
 function togglePause() {
-  if (!game.running || game.over) return;
+  if (!game.running || game.over || game.pendingEvolve) return;
   game.paused = !game.paused;
   $("pauseOverlay").hidden = !game.paused;
   $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";
@@ -145,6 +148,7 @@ function beginGame() {
   $("winOverlay").hidden = true;
   $("pauseOverlay").hidden = true;
   game.paused = false;
+  $("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
   game.start(0);
   ui.toast("Follow your cursor. <b>Eat the small. Dodge the big.</b> Find the dive gate ▼");
 }
@@ -164,3 +168,5 @@ document.addEventListener("visibilitychange", () => {
 
 // idle menu backdrop: slow canvas drift before play
 game.resize();
+
+if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(console.warn);
