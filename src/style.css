@@ -241,3 +241,5 @@ body {
 #evolveOverlay .mut-card .glyph{font-size:19px}
 #evolveOverlay .mut-card h4{font-size:12px;line-height:1.15;margin:3px 0}
 #evolveOverlay .mut-card p{font-size:10px;line-height:1.25;overflow-wrap:anywhere}
+
+#mutationStrip{display:flex;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;pointer-events:auto;touch-action:pan-x;min-height:25px;padding:1px 0 2px}#mutationStrip[hidden]{display:none}#mutationStrip::-webkit-scrollbar{display:none}.mutation-chip{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 27px;height:24px;border-radius:6px;background:#0d2033;border:1px solid #7bd6dc55;font-size:15px;line-height:1}.mutation-chip b{position:absolute;bottom:-1px;right:-1px;background:#15354b;border-radius:4px;padding:1px 2px;color:#d4ffeb;font-size:9px;line-height:1;min-width:10px;text-align:center;border:1px solid #7bd6dc66}

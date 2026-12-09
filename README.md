@@ -1,6 +1,6 @@
 # Echogenesis — Songs of the Deep
 
-Development build 0.5.1. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
+Development build 0.6.0. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
 
 Passive pulse, auto-aimed rail and seeking needles operate independently. Dash and temporary shield are active. Vitality is independent of mass; zero HP ends the run.
 
@@ -16,3 +16,6 @@ Pressure levels begin at 110, 160, 210, 260, 310 and 360 seconds of active time 
 
 ## v0.5.1 mobile onboarding
 Landing-page instructions explain touch steering, DASH, SHIELD, feeding, automatic weapons, mutation selection and diving. Keyboard controls remain available for desktop development testing only and are not advertised in the app.
+
+## v0.6 phase one
+Mutation inventory strip groups duplicate organs by level. Ambient food drops progressively with depth and is absent at the Maw Beyond, where prey cannot be swallowed and all energy comes from kills. Kill drops gain additional energy at depth. Guardian HP is increased 65–110%, contact damage increased, and six attack modules are arranged into eight depth kits; low health accelerates attacks. Each depth adds a distinct synchronized boss ostinato that fades in/out. Eating and weapon sounds have separate post-distortion gain staging (18% dry, 12% wet input); backing music stays unchanged. Visual environment and expanded weapon/enemy roster are the next pass. Balance and audio require device testing.

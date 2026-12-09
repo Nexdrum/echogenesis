@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Game,MUTATIONS,pressureProfile,sonarProfile} from "../src/game.js";
+import {Game,MUTATIONS,pressureProfile,sonarProfile,ambientFoodTarget,mutationInventory} from "../src/game.js";
 function fixture(){
  globalThis.innerWidth=800;globalThis.innerHeight=600;
  const music=new Proxy({},{get:()=>()=>{}});
@@ -36,3 +36,7 @@ test("ram strikes once and shield blocks thorn counterattack even on lethal stri
 
 test("slower pressure clock and sharply escalating late threats",()=>{const g=fixture();assert.equal(g.pressGraceSec+g.maxPressure*g.pressTickSec,360);const early=pressureProfile(0,0),late=pressureProfile(6,0);assert.ok(late.frenzy>early.frenzy*2);assert.ok(late.cap>early.cap*7);assert.ok(late.interval<early.interval/10);assert.ok(late.damage>pressureProfile(5,0).damage);assert.ok(pressureProfile(0,7).cap>early.cap);});
 test("sonar has gentle, bounded attraction even with stacked synergies",()=>{const one=sonarProfile({lure:1}),many=sonarProfile({lure:100,lureRange:100});assert.equal(one.range,100);assert.equal(one.speed,24);assert.equal(many.range,155);assert.equal(many.speed,54);assert.equal(sonarProfile({lure:0}).range,0);});
+
+test("ambient DNA declines and final depth starts with zero food and no grazers",()=>{const g=fixture();for(let z=1;z<8;z++)assert.ok(ambientFoodTarget(z)<ambientFoodTarget(z-1));g.zone=7;g._buildWorld();assert.equal(g.foods.length,0);assert.equal(g.critters.filter(e=>e.kind==="grazer").length,0);});
+test("mutation icons group duplicate selections and retain levels",()=>{const a=MUTATIONS[0],b=MUTATIONS[1],inv=mutationInventory([a,b,a]);assert.equal(inv.length,2);assert.equal(inv[0].level,2);assert.equal(inv[1].level,1);});
+test("guardian has increased HP and more than one attack",()=>{const g=fixture();for(let i=0;i<4;i++)g._recordDepthNode();assert.ok(g.boss.maxHp>=360);const e=g.boss;e.attackAngle=0;e.pattern="ring";g._bossAttack(e);assert.equal(g.enemyShots.length,12);e.pattern="fan";g._bossAttack(e);assert.equal(g.enemyShots.length,19);});

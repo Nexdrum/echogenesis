@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
 const music = new FluxMusic();
 
-let lastHud = 0;
+let lastHud = 0, lastInventory="";
 const ui = {
   hud(s) {
     const now = performance.now();
@@ -41,6 +41,8 @@ const ui = {
     $("bossWrap").hidden=!s.bossName;
     $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";
     $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
+    const key=s.mutationIcons.map(x=>x.id+":"+x.level).join("|");
+    if(key!==lastInventory){lastInventory=key;const strip=$("mutationStrip");strip.replaceChildren();strip.hidden=!s.mutationIcons.length;for(const item of s.mutationIcons){const chip=document.createElement("span");chip.className="mutation-chip";chip.title=item.name+" Lv "+item.level+" — "+item.desc;chip.setAttribute("aria-label",item.name+" level "+item.level);const icon=document.createElement("span"),level=document.createElement("b");icon.textContent=item.glyph;level.textContent=item.level;chip.append(icon,level);strip.append(chip);}}
     const shield=$("zapBtn"),dash=$("dashBtn");
     shield.disabled=s.shieldCd>0;shield.textContent=s.shieldT>0?"BLOCK":s.shieldCd>0?s.shieldCd.toFixed(1):"SHIELD";
     dash.disabled=s.dashCd>0;dash.textContent=s.dashCd>0?s.dashCd.toFixed(1):"DASH";
@@ -144,6 +146,7 @@ function togglePause() {
 }
 
 function beginGame() {
+  lastInventory="";$("mutationStrip").replaceChildren();$("mutationStrip").hidden=true;
   music.ensure();
   if (music.ctx.state === "suspended") music.ctx.resume();
   $("menuOverlay").hidden = true;
@@ -163,7 +166,7 @@ $("howBtn").onclick = () => { $("howPanel").hidden = !$("howPanel").hidden; };
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-$("quitBtn").onclick = () => { game.running = false; $("pauseOverlay").hidden = true; $("menuOverlay").hidden = false; };
+$("quitBtn").onclick = () => { game.running = false; music.setBoss(false); $("pauseOverlay").hidden = true; $("menuOverlay").hidden = false; };
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && game.running && !game.over && !game.paused) togglePause();
