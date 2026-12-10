@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {WEAPON_PALETTES,initWeaponVisual,advanceWeaponVisual,triggerWeaponVisual,weaponPose,weaponTip,scytheArms,drawWeaponOrgan,drawWeaponSweep,drawOrganism,drawHabitatBoundary,buildHabitat} from "../src/biology.js";
 function p(id){return {kind:"player",weaponId:id,x:100,y:100,r:20,aimFace:0,face:0,muts:[],arsenal:{},stage:1,form:"Primitive"};}
-test("all six weapon palettes initialize and replacement hue follows the shortest circular path",()=>{for(const id of Object.keys(WEAPON_PALETTES)){const v=p(id);initWeaponVisual(v,true);assert.equal(v.visual.hue,WEAPON_PALETTES[id][0]);}const v=p("rail");initWeaponVisual(v,true);v.weaponId="lance";initWeaponVisual(v);advanceWeaponVisual(v,.3);assert.ok(v.visual.hue<42||v.visual.hue>350);advanceWeaponVisual(v,1);assert.ok(Math.abs(v.visual.hue-42)<.01);});
+test("all weapon palettes initialize and replacement hue follows the shortest circular path",()=>{for(const id of Object.keys(WEAPON_PALETTES)){const v=p(id);initWeaponVisual(v,true);assert.equal(v.visual.hue,WEAPON_PALETTES[id][0]);}const v=p("rail");initWeaponVisual(v,true);v.weaponId="lance";initWeaponVisual(v);advanceWeaponVisual(v,.3);assert.ok(v.visual.hue<42||v.visual.hue>350);advanceWeaponVisual(v,1);assert.ok(Math.abs(v.visual.hue-42)<.01);});
 test("both scythe arms sweep inward from opposite sides, meet at the center, then reopen",()=>{
  const v=p("scythe");initWeaponVisual(v,true);triggerWeaponVisual(v,{interval:.63,reach:135},.6);
  const start=weaponPose(v),arms=scytheArms(start);assert.ok(arms[0].tipY<0&&arms[1].tipY>0);assert.equal(arms[0].tipX,arms[1].tipX);

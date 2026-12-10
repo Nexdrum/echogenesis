@@ -25,7 +25,7 @@ const COMBOS=[
 export function synergies(p){const added=[];for(const [name,a,b,apply] of COMBOS)if(count(p,a)&&count(p,b)&&!p.synergies.includes(name)){apply(p);p.synergies.push(name);added.push(name);}return added;}
 const TAU=Math.PI*2;
 // Pure visual state and geometry: animation does not alter attack timing or stats.
-export const WEAPON_PALETTES={scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316]};
+export const WEAPON_PALETTES={scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316],whip:[312,340],broodshot:[222,194],crown:[352,16],mortar:[30,48],prism:[188,215],gravity:[268,310]};
 const sat=v=>Math.max(0,Math.min(1,v));
 const ease=v=>{v=sat(v);return v*v*(3-2*v);};
 // Both arms close simultaneously, then reopen gently for the next strike.
@@ -66,6 +66,12 @@ export function weaponPose(p,t=0,beat=0){
  else if(id==="acid"){x=1.95+.24*f;bulge*=1+.24*Math.sin(Math.PI*u)-.24*hot;}
  else if(id==="lance"){a=active?v.fireAngle:base;x=2.25+2.25*Math.pow(f,.65);bulge*=1+.24*hot;}
  else if(id==="rail"){x=2.7-.55*hot;bulge*=1+.22*charge+.12*hot;}
+ else if(id==="whip"){x=2.4+1.65*f;y=.30*Math.sin(t*8)*f;bend=.45*idle+.65*f;}
+ else if(id==="broodshot"){x=1.9+.25*f;bulge*=1+.25*hot;}
+ else if(id==="crown"){x=1.65+.35*f;bulge*=1+.42*hot;}
+ else if(id==="mortar"){x=2.2-.45*hot;bulge*=1+.35*hot;}
+ else if(id==="prism"){x=2.1+.35*f;bulge*=1+.18*hot;}
+ else if(id==="gravity"){x=1.85+.22*f;bulge*=1+.28*charge;}
  return {id,a,x,y,bend,bulge,hot,charge,u,active,side,sweep,hue:(WEAPON_PALETTES[id]||WEAPON_PALETTES.scythe)[0],accent:(WEAPON_PALETTES[id]||WEAPON_PALETTES.scythe)[1]};
 }
 export function weaponTip(p,t=0,beat=0,aim=null){
@@ -123,6 +129,27 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
   for(let j=0;j<4;j++){const start=.50+j*(x-.75)/4,end=start+(x-.55)/3;path(()=>{c.moveTo(start,-.26+j*.035);c.lineTo(end,-.16+j*.023);c.lineTo(end,.16-j*.023);c.lineTo(start,.26-j*.035);},hue,.04);}
   path(()=>{c.moveTo(x*.62,-.16);c.quadraticCurveTo(x*.85,-.13,x,0);c.quadraticCurveTo(x*.85,.13,x*.62,.16);},accent,.045);
   vein([[.55,0],[x*.68,-.035],[x,0]],accent,.05,.88);glow(x-.10,0,.36,accent,.15+hot*.3);
+ }else if(id==="whip"){
+  path(()=>{c.moveTo(.24,-.24);c.bezierCurveTo(.85,q.bend-.55,x*.66,y-.40,x,y);c.bezierCurveTo(x*.65,y+.26,.8,q.bend+.32,.24,.24);},hue);
+  for(let j=0;j<7;j++){const u=j/7,xx=.56+u*(x-.62),yy=Math.sin(u*Math.PI)*q.bend+y*u;sac(xx,yy,.14*(1-u*.6),.15*(1-u*.6),accent);}
+  glow(x,y,.45,accent,.15+hot*.24);
+ }else if(id==="broodshot"){
+  for(const s of [-1,1])for(let j=0;j<3;j++){sac(.65+j*.3,s*(.5-j*.075),.26,.25*bulge,accent);}
+  path(()=>{c.moveTo(.38,-.29);c.quadraticCurveTo(x*.7,-.42,x,-.14);c.lineTo(x,.14);c.quadraticCurveTo(x*.7,.42,.38,.29);},hue);
+  sac(x-.12,0,.16+.08*hot,.17,accent);
+ }else if(id==="crown"){
+  for(let j=-2;j<=2;j++){const a=j*.45,xx=x*Math.cos(a),yy=x*Math.sin(a);path(()=>{c.moveTo(.30,-.18);c.quadraticCurveTo(xx*.65,yy+.24,xx,yy);c.quadraticCurveTo(xx*.63,yy-.24,.30,.18);},j%2?accent:hue);sac(xx,yy,.12*bulge,.16*bulge,accent);}
+  glow(x,0,.6,accent,.16+hot*.32);
+ }else if(id==="mortar"){
+  for(const s of [-1,1])sac(.7,s*.43,.52,.38*bulge,accent);
+  path(()=>{c.moveTo(.35,-.38);c.quadraticCurveTo(x*.65,-.53,x,-.23);c.lineTo(x,.23);c.quadraticCurveTo(x*.65,.53,.35,.38);},hue);
+  sac(x,0,.18,.24,accent);glow(x,0,.55,accent,.2+hot*.3);
+ }else if(id==="prism"){
+  for(const s of [-1,1]){path(()=>{c.moveTo(.3,s*.34);c.lineTo(1.12,s*.58);c.lineTo(x,s*.04);c.lineTo(.65,s*.12);},accent);vein([[.55,s*.3],[1.2,s*.27],[x,0]],hue,.045,.6);}
+  sac(x-.12,0,.15,.19,accent);glow(x,0,.55,accent,.2+hot*.4);
+ }else if(id==="gravity"){
+  for(const s of [-1,1]){path(()=>{c.moveTo(.3,s*.24);c.bezierCurveTo(.65,s*.80,x*.9,s*.7,x,s*.12);c.quadraticCurveTo(x*.65,s*.13,.3,s*.24);},accent);}
+  sac(x-.24,0,.42*bulge,.42*bulge,hue);c.beginPath();c.arc(x-.24,0,.22,0,TAU);c.strokeStyle=h(72,.65,accent);c.stroke();glow(x,0,.62,accent,.15+charge*.3);
  }else if(id==="rail"){
   for(const s of [-1,1]){sac(.66,s*.42,.55,.27*bulge,accent);path(()=>{c.moveTo(.42,s*.31);c.bezierCurveTo(1.09,s*(.90+charge*.18),x*.75,s*.50,x,s*.16);c.lineTo(x*.70,s*.15);c.quadraticCurveTo(1.02,s*.30,.42,s*.31);},hue);
    for(let j=0;j<4;j++){const xx=.65+j*.34;vein([[xx,s*.42],[xx+.15,s*(.63+charge*.1)],[xx+.25,s*.32]],accent,.055,.5+charge*.4);}}

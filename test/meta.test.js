@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {META_KEY,META_CATALOG,normalizeProfile,availableContent,MetaProgress} from "../src/meta.js";
+function storage(){const values=new Map();return {getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};}
+test("Super DNA persists independently of runs and unlocks survive reload",()=>{const s=storage(),m=new MetaProgress(s);for(let i=0;i<3;i++)m.guardian();assert.equal(m.profile.superDNA,3);assert.ok(m.purchase("whip"));assert.equal(m.profile.superDNA,0);m.victory();const n=new MetaProgress(s);assert.equal(n.profile.wins,1);assert.equal(n.profile.guardians,3);assert.ok(availableContent("whip",n.profile));assert.equal(n.purchase("whip"),false);assert.equal(n.purchase("crown"),false);});
+test("secret unlocks cannot be purchased",()=>{const m=new MetaProgress(storage());for(let i=0;i<20;i++)m.guardian();assert.equal(m.purchase("prism"),false);assert.equal(m.purchase("gravity"),false);assert.ok(m.discover("prism"));assert.equal(m.discover("prism"),false);assert.equal(m.profile.superDNA,20);});
+test("invalid profiles recover and failed purchases preserve currency",()=>{assert.equal(normalizeProfile({superDNA:-1,wins:3.5,unlocked:["no","whip","whip"]}).unlocked.length,1);const s=storage(),m=new MetaProgress(s);for(let i=0;i<4;i++)m.guardian();s.setItem=()=>{throw Error("disk");};assert.equal(m.purchase("whip"),false);assert.equal(m.profile.superDNA,4);assert.equal(m.profile.unlocked.length,0);});

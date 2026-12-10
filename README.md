@@ -70,3 +70,6 @@ Landing screen has Start Game and Tutorial. A separate seven-step practice sessi
 
 ## v1.4.1 — Growth melody mix correction
 High-combo accompaniment now uses the same controlled feedback guitar channel as collection and mutation melodies. Growth fanfares cannot stack, and their velocity is .42; guardian spawn/pressure stings use the limited musical instrument bus. Weapon, pad, drum and DNA collection settings remain unchanged. Device listening is still needed.
+
+## v1.5.0 — Evolution Archive (round 2, phase 1)
+Each real guardian awards one persistent Super DNA. Purchases expand the random weapon and universal mutation pools, with no permanent stat bonuses. Six new weapons are implemented; four can be purchased, while Prismatic Organ and Gravity Maw are reserved for future Labyrinth discoveries. Six new unlockable passives include kick damage, swimming damage, hit protection, DNA yield, kill healing and critical damage. First completed campaign is recorded in localStorage; a run started after a prior victory qualifies for the future Labyrinth. No Labyrinth rooms are present in this phase. Tutorial gives no meta rewards. Existing beta wins were not saved by older builds.

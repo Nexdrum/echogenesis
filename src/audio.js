@@ -46,7 +46,13 @@ export const WEAPON_VOICES={
  arc:{degree:3,octave:24,types:["triangle","square"],weights:[.62,.38],attack:.014,decay:.20,cutoff:3200,end:1900,q:1.2,peak:.44},
  acid:{degree:0,octave:24,types:["sawtooth","triangle"],weights:[.65,.35],attack:.016,decay:.24,cutoff:2250,end:380,q:3,peak:.39},
  lance:{degree:0,octave:12,types:["triangle","sine"],weights:[.64,.36],attack:.005,decay:.21,cutoff:1700,end:500,q:.8,peak:.46},
- rail:{degree:4,octave:24,types:["sawtooth","square"],weights:[.72,.28],attack:.006,decay:.30,cutoff:4500,end:900,q:1.4,peak:.33}
+ rail:{degree:4,octave:24,types:["sawtooth","square"],weights:[.72,.28],attack:.006,decay:.30,cutoff:4500,end:900,q:1.4,peak:.33},
+ whip:{degree:2,octave:24,types:["triangle","sine"],weights:[.7,.3],attack:.015,decay:.25,cutoff:2800,end:1200,q:1.4,peak:.38},
+ broodshot:{degree:1,octave:24,types:["sine","triangle","sine"],weights:[.45,.32,.23],attack:.008,decay:.18,cutoff:3600,end:1800,q:.7,peak:.39},
+ crown:{degree:3,octave:24,types:["sine","triangle"],weights:[.67,.33],attack:.025,decay:.32,cutoff:2500,end:1300,q:2.8,peak:.40},
+ mortar:{degree:0,octave:12,types:["sine","square"],weights:[.8,.2],attack:.004,decay:.21,cutoff:1400,end:220,q:.6,peak:.45},
+ prism:{degree:4,octave:24,types:["sine","triangle","sine"],weights:[.5,.3,.2],attack:.008,decay:.14,cutoff:3900,end:2700,q:.7,peak:.38},
+ gravity:{degree:0,octave:12,types:["sawtooth","triangle"],weights:[.63,.37],attack:.025,decay:.40,cutoff:1100,end:320,q:3,peak:.44}
 };
 export function outputCeilingCurve(){const curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1,m=Math.abs(x);curve[i]=Math.sign(x)*(m<=.65?m:.65+.24*Math.tanh((m-.65)/.24));}return curve;}
 export class FluxMusic {
@@ -525,7 +531,13 @@ export class FluxMusic {
       if(id==="lance"&&j===1)midi+=12;
       if(id==="rail"&&j===1)midi+=12;
       const freq=midiToFreq(midi)*detune;
-      if(id==="acid"){o.frequency.setValueAtTime(freq*2,t);o.frequency.exponentialRampToValueAtTime(freq,t+.075);}
+      if(id==="whip"){o.frequency.setValueAtTime(freq*.92,t);o.frequency.exponentialRampToValueAtTime(freq,t+.075);}
+      else if(id==="mortar"){o.frequency.setValueAtTime(freq*2,t);o.frequency.exponentialRampToValueAtTime(freq,t+.045);}
+      else if(id==="broodshot"){o.frequency.value=midiToFreq(base+z.scale[(degree+j)%z.scale.length]);}
+      else if(id==="gravity"){o.frequency.setValueAtTime(freq*1.25,t);o.frequency.exponentialRampToValueAtTime(freq,t+.13);}
+      else if(id==="prism"){o.frequency.value=freq*(j+1);}
+      else if(id==="crown"){o.frequency.value=freq*(j?2:1);}
+      else if(id==="acid"){o.frequency.setValueAtTime(freq*2,t);o.frequency.exponentialRampToValueAtTime(freq,t+.075);}
       else{o.frequency.value=freq;}
       o.connect(mix);mix.connect(f);o.start(t);o.stop(t+v.decay+.025);
     }

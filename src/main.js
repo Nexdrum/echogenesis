@@ -1,11 +1,13 @@
 /* FLUX wiring — menus, HUD, input, music visualizer. */
 import { FluxMusic, ZONE_SCORES } from "./audio.js";
 import { Game } from "./game.js";
+import { MetaProgress, META_CATALOG } from "./meta.js";
 import { TwinStickControls, bindChoiceButton } from "./input.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
 const music = new FluxMusic();
+let storage=null;try{storage=window.localStorage;}catch{}const meta=new MetaProgress(storage);
 
 let lastHud = 0, lastInventory="";
 const ui = {
@@ -74,21 +76,23 @@ const ui = {
     $("skipMutationBtn").hidden=type==="form";
     ov.hidden = false;
   },
-  over(score, maxCombo, zone) {
+  metaChanged(){refreshMeta();},
+  over(score, maxCombo, zone,superDNA=0) {
     resetSteering();
     $("finalScore").textContent = score.toLocaleString();
-    $("finalStats").textContent = `Max melody x${maxCombo} · reached depth ${zone + 1} of ${ZONE_SCORES.length}`;
+    $("finalStats").textContent = `Max melody x${maxCombo} · reached depth ${zone + 1} of ${ZONE_SCORES.length} · +${superDNA} Super DNA`;
     $("overOverlay").hidden = false;
   },
   win(score,stats) {
     resetSteering();
     $("winScore").textContent = "Score "+score.toLocaleString();
+    $("winMeta").textContent=`+${stats.superDNA||0} Super DNA · ${meta.profile.superDNA} available. ${stats.labyrinthEligible?"Labyrinth eligibility earned. The chamber expansion is not yet available.":"First recorded victory! Future completed dives qualify for the Labyrinth expansion."}`;
     $("winStats").textContent=stats.form+" · "+stats.nodes+" DNA levels · "+stats.mastered+" super forms · "+stats.synergies+" synergies · Max melody ×"+stats.combo;
     $("winOverlay").hidden = false;
   },
 };
 
-const game = new Game(canvas, music, ui);
+const game = new Game(canvas, music, ui, meta);
 window.__game = game; window.__music = music;
 game.resize();
 addEventListener("resize", () => game.resize());
@@ -141,13 +145,20 @@ function togglePause() {
   $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";
 }
 
+function refreshMeta(){
+ const p=meta.profile;$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
+ $("metaStatus").textContent=meta.saved?"Unlocks are saved on this device.": "Storage unavailable — progress may not persist.";
+ const box=$("metaCards");box.replaceChildren();
+ for(const item of META_CATALOG){const unlocked=p.unlocked.includes(item.id),card=document.createElement("div");card.className="meta-card";const title=document.createElement("strong");title.textContent=item.name;const desc=document.createElement("p");desc.textContent=item.desc;const btn=document.createElement("button");btn.className="ghost-btn";btn.textContent=unlocked?"Unlocked":item.secret?"Hidden in Labyrinth":item.cost+" Super DNA";btn.disabled=unlocked||item.secret||p.superDNA<item.cost;btn.onclick=()=>{if(meta.purchase(item.id))refreshMeta();else{$("metaStatus").textContent="Unable to save this unlock. Your Super DNA was not spent.";}};card.append(title,desc,btn);box.append(card);}
+}
+function openMeta(){refreshMeta();$("menuOverlay").hidden=true;$("metaOverlay").hidden=false;}
 function beginGame(tutorial=false) {
   tutorial=tutorial===true;
   resetSteering();
   lastInventory="";$("mutationStrip").replaceChildren();$("mutationStrip").hidden=true;
   music.ensure();
   if (music.ctx.state === "suspended") music.ctx.resume();
-  $("menuOverlay").hidden = true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;
+  $("menuOverlay").hidden = true;$("metaOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;
   $("overOverlay").hidden = true;
   $("winOverlay").hidden = true;
   $("pauseOverlay").hidden = true;
@@ -167,8 +178,9 @@ $("tutorialMenuBtn").onclick=returnToMenu;
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){game.running=false;game.tutorial=null;resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("menuOverlay").hidden=false;}
+function returnToMenu(){game.running=false;game.tutorial=null;resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
+$("metaBtn").onclick=openMeta;$("metaBack").onclick=()=>{$("metaOverlay").hidden=true;returnToMenu();};$("winMenuBtn").onclick=returnToMenu;$("overMenuBtn").onclick=returnToMenu;refreshMeta();
 
 document.addEventListener("visibilitychange", () => {
   if(document.hidden)resetSteering();
