@@ -264,3 +264,8 @@ body {
 
 /* Twin-stick overlays remain non-interactive: the canvas owns both pointer IDs. */
 .floating-stick{position:absolute;z-index:4;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;border:1px solid #87e6d888;background:#09233244;pointer-events:none;display:grid;place-items:center}.floating-stick[hidden]{display:none}.floating-stick i{width:30px;height:30px;border-radius:50%;background:#7fffd488;border:1px solid #b8ffed}.floating-stick.aim{border-color:#ffd47999}.floating-stick.aim i{background:#ffd47988;border-color:#ffe3ad}#wpnEl{color:#c6ffe6;font-size:10px;font-weight:700;line-height:1.2;text-align:center;white-space:nowrap}#wpnEl:empty{display:none}
+
+/* Nonblocking interactive tutorial objectives inside the top HUD. */
+#tutorialGuide{margin:1px auto 0;width:min(100%,560px);padding:6px 9px;border:1px solid #8ae8c85c;border-radius:8px;background:#071b27d9;text-align:center;pointer-events:none;box-sizing:border-box}
+#tutorialGuide[hidden]{display:none}#tutorialStep{font-size:9px;letter-spacing:.12em;color:#91d6c1;font-weight:800}#tutorialTitle{font-size:13px;color:#d6fff0}#tutorialBody{margin:2px 0 0;font-size:11px;line-height:1.3;color:#b9d9e6}#tutorialCompleteOverlay .panel{border-color:#a6ffe188}
+@media(max-height:440px){#tutorialGuide{padding:3px 6px}#tutorialBody{font-size:10px}#tutorialTitle{font-size:11px}}

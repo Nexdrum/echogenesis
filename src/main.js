@@ -30,7 +30,7 @@ const ui = {
     [...pips.children].forEach((el, i) => el.classList.toggle("on", i < s.stage));
     // depth pressure readout
     const mm = Math.floor(s.depthTime / 60), ss = Math.floor(s.depthTime % 60).toString().padStart(2, "0");
-    $("pressLv").textContent = s.overpressure>0?`CRITICAL ${mm}:${ss}`:s.pressure > 0 ? `P ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `P 0 · ${mm}:${ss}`;
+    $("pressLv").textContent = s.tutorial?"PRACTICE":s.overpressure>0?`CRITICAL ${mm}:${ss}`:s.pressure > 0 ? `P ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `P 0 · ${mm}:${ss}`;
     $("pressBar").style.width = `${Math.min(100, (s.pressure / s.maxPressure) * 100)}%`;
     $("pressBar").classList.toggle("hot", s.pressure >= 3);
     $("keyEl").textContent = `♪ ${s.key}`;
@@ -56,17 +56,19 @@ const ui = {
     f.style.transition = "none"; f.style.opacity = "1";
     requestAnimationFrame(() => { f.style.transition = "opacity .5s"; f.style.opacity = "0"; });
   },
+  tutorial(s){$("tutorialGuide").hidden=false;$("tutorialStep").textContent=`TUTORIAL ${s.step} / ${s.total}`;$("tutorialTitle").textContent=s.title;$("tutorialBody").textContent=s.body;},
+  tutorialComplete(){resetSteering();$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=false;},
   evolve(picks, type="mutation") {
-    music.setBossTell(0);
+    music.setBossTell(0);if(game.tutorial)$("tutorialGuide").hidden=true;
     $("evoHeading").textContent=type==="form"?"Metamorphosis":"New adaptation";
-    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Choose your new body plan and unlock the dive.":"Choose a passive adaptation or replace your weapon." ;
+    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Choose your new body plan and unlock the dive.":game.tutorial?"DNA upgrades fill growth nodes. Passive upgrades stay with you even when changing weapons. At level 10, another duplicate unlocks a super form.":"Choose a passive adaptation or replace your weapon.";
     const ov = $("evolveOverlay"), box = $("evolveCards");
     box.innerHTML = "";
     picks.forEach((m) => {
       const d = document.createElement("button");
       d.className = "mut-card"+(m.super?" super-card":"");
       d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?"":`<small>${m.weapon?"WEAPON REPLACEMENT":m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
-      bindChoiceButton(d,()=>{if(!game.pendingEvolve||!game.pendingChoices?.includes(m))return;game.chooseMutation(m);if(!game.pendingEvolve)ov.hidden=true;});
+      bindChoiceButton(d,()=>{if(!game.pendingEvolve||!game.pendingChoices?.includes(m))return;game.chooseMutation(m);if(!game.pendingEvolve){ov.hidden=true;if(game.tutorial)$("tutorialGuide").hidden=false;}});
       box.appendChild(d);
     });
     $("skipMutationBtn").hidden=type==="form";
@@ -139,30 +141,34 @@ function togglePause() {
   $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";
 }
 
-function beginGame() {
+function beginGame(tutorial=false) {
+  tutorial=tutorial===true;
   resetSteering();
   lastInventory="";$("mutationStrip").replaceChildren();$("mutationStrip").hidden=true;
   music.ensure();
   if (music.ctx.state === "suspended") music.ctx.resume();
-  $("menuOverlay").hidden = true;
+  $("menuOverlay").hidden = true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;
   $("overOverlay").hidden = true;
   $("winOverlay").hidden = true;
   $("pauseOverlay").hidden = true;
   game.paused = false;
   $("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
-  game.start(0);
-  ui.toast("Left stick: swim · Right stick: aim and attack");
+  game.start(0,tutorial);
+  if(!tutorial)ui.toast("Left stick: swim · Right stick: aim and attack");
 }
 
-bindChoiceButton($("skipMutationBtn"),()=>{if(game.skipMutation())$("evolveOverlay").hidden=true;});
+bindChoiceButton($("skipMutationBtn"),()=>{if(game.skipMutation()){$("evolveOverlay").hidden=true;if(game.tutorial)$("tutorialGuide").hidden=false;}});
 $("playBtn").onclick = beginGame;
 $("retryBtn").onclick = beginGame;
 $("retryBtn2").onclick = beginGame;
-$("howBtn").onclick = () => { $("howPanel").hidden = !$("howPanel").hidden; };
+$("tutorialBtn").onclick=()=>beginGame(true);
+$("tutorialStartBtn").onclick=()=>beginGame(false);
+$("tutorialMenuBtn").onclick=returnToMenu;
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-$("quitBtn").onclick = () => { game.running = false; resetSteering();music.setBoss(false); $("pauseOverlay").hidden = true; $("menuOverlay").hidden = false; };
+function returnToMenu(){game.running=false;game.tutorial=null;resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("menuOverlay").hidden=false;}
+$("quitBtn").onclick=returnToMenu;
 
 document.addEventListener("visibilitychange", () => {
   if(document.hidden)resetSteering();

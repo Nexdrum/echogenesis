@@ -185,8 +185,8 @@ export class Game {
     this.dpr = dpr;
   }
 
-  start(zone = 0) {
-    this.resize();
+  start(zone = 0, tutorial=false) {
+    this.tutorial=null;this.resize();
     this.zone = zone;
     this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
     this.score = 0; this.eatenMass = 0;
@@ -209,6 +209,7 @@ export class Game {
     this._syncR(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
     this._buildWorld();
+    if(tutorial)this._startTutorial();
     this.music.setZone(zone); this.music.setPressure(0);this.music.setBoss(false);
     this.running = true; this.paused = false;
     this._runId = (this._runId || 0) + 1;
@@ -216,6 +217,82 @@ export class Game {
     this.loopT = performance.now();
     const tick = (t) => { if (myRun === this._runId) this._frame(t); };
     requestAnimationFrame(tick);
+  }
+
+  // A self-contained practice session uses the same collision, weapon, DNA,
+  // mutation, guardian, and gate systems as the campaign.
+  _startTutorial(){
+    this.tutorial={phase:"move",step:1,total:7,anchor:{x:this.player.x,y:this.player.y},target:null,foodNode:-1};
+    this.foods=[];this.critters=[];this.gates=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.beams=[];this.swings=[];
+    this.equipWeapon("needle");initWeaponVisual(this.player,true);
+    this._tutorialMessage("Swim","Touch the left half and drag. Swim away from your starting point. The stick moves you relative to its center; release to glide.");
+  }
+  _tutorialMessage(title,body){
+    if(this.ui.tutorial)this.ui.tutorial({step:this.tutorial.step,total:this.tutorial.total,title,body});
+  }
+  _tutorialPoint(distance=120,angle=0){
+    const p=this.player;let q=arenaPoint(this.world,p.x+Math.cos(angle)*distance,p.y+Math.sin(angle)*distance,100);
+    if(Math.hypot(q.x-p.x,q.y-p.y)<distance*.65){const a=Math.atan2(this.world*.5-p.y,this.world*.5-p.x);q=arenaPoint(this.world,p.x+Math.cos(a)*distance,p.y+Math.sin(a)*distance,100);}
+    return q;
+  }
+  _tutorialFood(){
+    const p=this.player,need=Math.max(1,dnaCost(p)-p.dnaXP),q=this._tutorialPoint(105,-.4);
+    const f=this._mkFood();Object.assign(f,q,{vx:0,vy:0,mass:6,r:12,energyScale:(need+.1)/(6*.9),ambient:false,training:true});
+    this.foods.push(f);this.tutorial.foodNode=p.nodes;
+  }
+  _tutorialOffers(){
+    const p=this.player,ids=p.nodes===0?["damage","fins","heart"]:p.nodes===1?["over","reach","membrane"]:p.nodes===2?["multi","venom","resonance"]:["damage","crit","regen"];
+    const picks=ids.map(id=>{const m=MUTATIONS.find(m=>m.id===id);return {...m,level:mutationLevel(p,id)+1};});
+    if(p.nodes===1){const w=WEAPONS.find(w=>w.id==="scythe");picks[2]={...w,weapon:true,desc:"Replace the needle cannon. Your passive mutations carry over."};}
+    return picks;
+  }
+  _tutorialTick(){
+    const q=this.tutorial,p=this.player;if(!q||q.phase==="complete"||this.pendingEvolve)return;
+    if(q.phase==="move"&&Math.hypot(p.x-q.anchor.x,p.y-q.anchor.y)>=75){
+      q.phase="aim";q.step=2;
+      const e=this._mkCritter("hunter");Object.assign(e,this._tutorialPoint(145,0),{mass:65,training:true,vx:0,vy:0});this._syncR(e);this.critters=[e];q.target=e;
+      this._tutorialMessage("Aim and attack","Drag on the right half toward the marked target. Hold the stick deflected to fire. You can swim and aim independently; the sticks also shape the music.");
+    }else if(q.phase==="aim"&&q.target.mass<=0){
+      q.phase="collect";q.step=3;
+      if(!this.foods.length)this._tutorialFood();
+      else{const total=this.foods.reduce((n,f)=>n+f.mass*.9,0),scale=(dnaCost(p)-p.dnaXP+.2)/Math.max(1,total);for(const f of this.foods){f.energyScale=Math.max(1,scale);f.training=true;}}
+      this._tutorialMessage("Collect DNA","Swim into the glowing DNA dropped by the target. Each collection plays a note. Fill the DNA bar to unlock your first adaptation.");
+    }else if(q.phase==="collect"&&p.nodes>=1){
+      q.phase="grow";q.step=4;this.foods=[];this._tutorialFood();
+      this._tutorialMessage("Grow and adapt","Collect the marked practice DNA and choose adaptations until all four growth nodes are full. Passives carry over to new weapons. Skip a choice for +15 max HP and a full heal.");
+    }else if(q.phase==="grow"){
+      if(this.depthNodes>=4&&this.boss){
+        q.phase="guardian";q.step=5;this.foods=[];this.shots=[];this.hazards=[];p.hp=p.maxHp;
+        this._tutorialMessage("Defeat the guardian","Aim at the practice guardian while moving away from its attacks. Watch its warning shapes and listen for the changing drone. Real guardians are much tougher.");
+      }else if(q.foodNode!==p.nodes&&!this.boss&&p.dnaXP<dnaCost(p)){this.foods=[];this._tutorialFood();}
+    }else if(q.phase==="guardian"&&this.bossesDefeated>0){
+      q.phase="form";q.step=6;this._tutorialMessage("Metamorphosis","Choose a new body plan. Defeating a guardian and claiming its form unlocks the next depth.");
+    }
+    if((q.phase==="form"||q.phase==="guardian")&&this.formRewardClaimed){
+      q.phase="dive";q.step=7;this.foods=[];this.critters=[];this.shots=[];this.enemyShots=[];this.hazards=[];
+      this.gates=[{...this._tutorialPoint(170,.45),r:52,chan:0,seed:1}];
+      this._tutorialMessage("Descend","Follow the golden DIVE arrow and stay inside the gate until it opens. In the real game, pressure rises if you linger, increasing tempo and danger.");
+    }
+  }
+  _tutorialGuide(){
+    const q=this.tutorial;if(!q||q.phase==="complete"||q.phase==="move"||q.phase==="dive"||q.phase==="form")return null;
+    if(q.phase==="aim"&&q.target?.mass>0)return {entity:q.target,label:"TARGET"};
+    if(q.phase==="guardian"&&this.boss)return {entity:this.boss,label:"GUARDIAN"};
+    if(q.phase==="collect"||q.phase==="grow"){const p=this.player,e=this.foods.reduce((best,f)=>!best||dist2(p.x,p.y,f.x,f.y)<dist2(p.x,p.y,best.x,best.y)?f:best,null);if(e)return {entity:e,label:"DNA"};}
+    return null;
+  }
+  _drawTutorialGuide(ctx,w,h){
+    if(this.pendingEvolve)return;const guide=this._tutorialGuide();if(!guide)return;
+    const e=guide.entity,s=this._worldToScreen(e.x,e.y),p=this._worldToScreen(this.player.x,this.player.y);
+    const rr=Math.max(15,e.r*this.cam.zoom+10),visible=s.x>=24&&s.x<=w-24&&s.y>=90&&s.y<=h-55;
+    ctx.save();ctx.strokeStyle="#a6ffe1";ctx.fillStyle="#a6ffe1";ctx.lineWidth=1.6;ctx.font="700 10px system-ui";ctx.textAlign="center";
+    if(visible){ctx.setLineDash([4,5]);ctx.beginPath();ctx.arc(s.x,s.y,rr+3*Math.sin(this.motionTime*5),0,TAU);ctx.stroke();ctx.setLineDash([]);ctx.fillText(guide.label,s.x,s.y-rr-9);}
+    else{const a=Math.atan2(s.y-p.y,s.x-p.x),x=p.x+Math.cos(a)*62,y=p.y+Math.sin(a)*62;ctx.translate(x,y);ctx.rotate(a);ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-6,-6);ctx.lineTo(-6,6);ctx.closePath();ctx.fill();}
+    ctx.restore();
+  }
+  _completeTutorial(){
+    this.tutorial.phase="complete";this.running=false;this.paused=false;this.releaseSteering(true);this.releaseAim();this.music.setBoss(false);this.music.chime("dive");
+    this.ui.tutorialComplete?.();
   }
 
   _buildWorld() {
@@ -397,6 +474,7 @@ export class Game {
   _damagePlayer(dmg,x,y) {
     const p=this.player;
     if(this.over||this.won||p.iframes>0)return false;
+    if(this.tutorial)dmg=Math.min(dmg*.25,Math.max(0,p.hp-1));
     const d=Math.hypot(p.x-x,p.y-y)||1;
     if(mastery(p,'ghost')&&(p.phaseReady??0)<=this.time){p.phaseReady=this.time+8;p.iframes=1.4;this._floater(p.x,p.y,'PHASE','#bdf3ff');return false;}
     p.hp=Math.max(0,p.hp-dmg*(p.damageTaken||1));p.iframes=.85;p.lastHurt=this.time;
@@ -415,8 +493,8 @@ export class Game {
     const p=this.player,z=this.zone,e=this._mkCritter("leviathan"),a=Math.random()*TAU;
     e.boss=true;e.depthIndex=z;e.thorned=z>=2;e.name=["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"][z];
     e.x=clamp(p.x+Math.cos(a)*500,130,this.world-130);e.y=clamp(p.y+Math.sin(a)*500,130,this.world-130);
-    e.mass=200+z*45;this._syncR(e);constrainArena(this.world,e,e.r+8);if(Math.hypot(e.x-p.x,e.y-p.y)<300)this._placeThreatNearPlayer(e);e.maxHp=guardianHP(z);e.hp=e.maxHp;
-    e.attackT=2.2;e.chargeT=0;e.aimT=0;e.attackIndex=0;e.pattern=null;e.specialCd=6;e.special=null;e.recovery=0;e.shellT=0;e.hue=[.06,.72,.84,.96,.45,.04,.56,.92][z];this.boss=e;this.critters.push(e);
+    e.mass=200+z*45;this._syncR(e);constrainArena(this.world,e,e.r+8);if(Math.hypot(e.x-p.x,e.y-p.y)<300)this._placeThreatNearPlayer(e);e.maxHp=this.tutorial?480:guardianHP(z);e.hp=e.maxHp;if(this.tutorial){Object.assign(e,this._tutorialPoint(210,0));e.specialCd=2;}
+    e.attackT=2.2;e.chargeT=0;e.aimT=0;e.attackIndex=0;e.pattern=null;e.specialCd=this.tutorial?2:6;e.special=null;e.recovery=0;e.shellT=0;e.hue=[.06,.72,.84,.96,.45,.04,.56,.92][z];this.boss=e;this.critters.push(e);
     this.music.setBoss(true);this.music.alarm();this.ui.toast("<b>"+e.name+"</b> · "+BOSS_SPECIALS[z][1]);
   }
   _gateReady(){return this.bossesDefeated>0&&this.formRewardClaimed&&!this.boss;}
@@ -594,6 +672,7 @@ export class Game {
 
   dive() {
     if(!this._gateReady()||this.over||this.pendingEvolve)return;
+    if(this.tutorial){if(this.tutorial.phase==="dive")this._completeTutorial();return;}
     const LAST = ZONE_SCORES.length - 1;
     if (this.zone >= LAST) { this._beginAscension(); return; }
     const from = this.zone;
@@ -640,7 +719,7 @@ export class Game {
     const dna = clamp(p.dnaXP / dnaCost(p), 0, 1);
     const wname=weaponStats(p).w.name;
     return {
-      zone: this.zone, zoneName: ZONE_SCORES[this.zone].name, zoneSub: ZONE_SCORES[this.zone].sub,
+      tutorial:!!this.tutorial,zone: this.zone, zoneName: this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: ZONE_SCORES[this.zone].sub,
       mass: p.mass, stage: this.depthNodes, stages: ROW_SIZE, mutationLevel:p.nodes, dnaXP:p.dnaXP, dnaNeeded:dnaCost(p), form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
       score: this._scoreTotal(), muts: p.muts.map((m) => m.glyph).join(" "),mutationIcons:mutationInventory(p.muts),
       
@@ -732,7 +811,7 @@ export class Game {
       }
     }
     // ---- depth pressure: lingering draws teeth; diving resets the clock ----
-    this.depthTime += dt;
+    if(!this.tutorial)this.depthTime += dt;
     this._smallToastCd = Math.max(0, this._smallToastCd - dt);
     const over = Math.max(0, this.depthTime - this.pressGraceSec);
     const newPress = Math.min(this.maxPressure, Math.floor(over / this.pressTickSec));
@@ -752,10 +831,10 @@ export class Game {
       // pressure wave spawns at the edges, never on top of the player
       for(let i=0;i<[0,2,3,4,6,10,16][this.pressure];i++)this._spawnPressureBeast();
     }
-    if(this._applyOverpressure(dt))return;
+    if(!this.tutorial&&this._applyOverpressure(dt))return;
     // Continuous pressure director: spawn near the player, not scripted waves.
     const profile=pressureProfile(this.pressure,this.zone);
-    this._maintainEnemyDensity(dt,profile);
+    if(!this.tutorial)this._maintainEnemyDensity(dt,profile);
     this.frenzy=profile.frenzy;
     advanceWeaponVisual(p,dt);this._updateEffects(dt);this._attackWeapon(dt);
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
@@ -779,7 +858,7 @@ export class Game {
 
     // Ambient plankton regenerates slowly; kill drops never generate free food.
     this.ambientClock+=dt;
-    if(this.ambientClock>=1.2){this.ambientClock=0;if(this.foods.filter(f=>f.ambient).length<ambientFoodTarget(this.zone))this.foods.push(this._mkFood());}
+    if(!this.tutorial&&this.ambientClock>=1.2){this.ambientClock=0;if(this.foods.filter(f=>f.ambient).length<ambientFoodTarget(this.zone))this.foods.push(this._mkFood());}
     // foods drift
     for (const f of this.foods) {
       f.pulse += moveDt * 3;
@@ -815,7 +894,7 @@ export class Game {
       const e = this.critters[i];
       if(e.mass<=0){this.critters.splice(i,1);continue;}
       // Spiny organisms must be softened by weapons, not swallowed while their thorns are intact.
-      if (this.zone<7 && !e.boss && !e.guardianBrood && (e.kind!=="urchin"||e.mass<12) && e.mass < p.mass * eatMul) {
+      if (this.zone<7 && !e.boss && !e.training && !e.guardianBrood && (e.kind!=="urchin"||e.mass<12) && e.mass < p.mass * eatMul) {
         const rr = maw * 0.6 + e.r * 0.6;
         if (dist2(p.x, p.y, e.x, e.y) < rr * rr) {
           this._eatCritter(e);
@@ -855,11 +934,12 @@ export class Game {
     }
 
     // Boss reward takes precedence over other choices and the gate.
+    this._tutorialTick();
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // Depth guardian is defeated and its one-time form reward claimed; dive or continue feeding.
     for(const gate of this.gates){
       if(!this._gateReady()){gate.chan=0;continue;}
-      if(dist2(p.x,p.y,gate.x,gate.y)<gate.r*gate.r){gate.chan+=dt;if(gate.chan>(gate.ascension?1.6:.9)){this.dive();break;}}
+      if(dist2(p.x,p.y,gate.x,gate.y)<gate.r*gate.r){gate.chan+=dt;if(gate.chan>(gate.ascension?1.6:.9)){this.dive();if(!this.running)return;break;}}
       else gate.chan=Math.max(0,gate.chan-dt*2);
     }
 
@@ -897,7 +977,7 @@ export class Game {
     // Each full DNA bar earns a mutation, even after all depth nodes are full.
     if (p.dnaXP >= dnaCost(p) && !this.pendingEvolve && !this.won) {
       p.dnaXP -= dnaCost(p); this.pendingEvolve = true; this.music.chime("evolve");
-      this.pendingChoices=mutationOffer(p);
+      this.pendingChoices=this.tutorial?this._tutorialOffers():mutationOffer(p);
       this.ui.evolve(this.pendingChoices,"mutation");
     }
   }
@@ -915,6 +995,7 @@ export class Game {
   }
   _ai(e, dt) {
     const p = this.player;
+    if(e.training){e.vx=e.vy=0;return;}
     if(e.boss){this._bossAI(e,dt);return;}
     if(e.guardianBrood&&this.boss){const boss=this.boss;boss.hp=Math.min(boss.maxHp,boss.hp+boss.maxHp*.004*dt);const dx=boss.x-e.x,dy=boss.y-e.y,d=Math.hypot(dx,dy)||1,desired=135;e.vx+=(dx/d*(d-desired)*1.2-e.vx)*Math.min(1,dt*3);e.vy+=(dy/d*(d-desired)*1.2-e.vy)*Math.min(1,dt*3);return;}
     if(e.stunT>0){e.stunT-=dt;e.vx*=Math.max(0,1-dt*6);e.vy*=Math.max(0,1-dt*6);return;}
@@ -1277,7 +1358,7 @@ export class Game {
     ctx.restore();drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse);
     ctx.restore();
 
-    this._drawDiveGuide(ctx,w,h);
+    this._drawDiveGuide(ctx,w,h);this._drawTutorialGuide(ctx,w,h);
     if(this.won&&!this.endingShown){ctx.fillStyle='rgba(235,255,235,'+Math.min(.93,this.ascendT/2.4)+')';ctx.fillRect(0,0,w,h);}
     // Soft beat-driven water illumination, not a hard screen flash.
     if(this.beatPulse>.01&&!this.won){
