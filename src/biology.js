@@ -28,7 +28,17 @@ const TAU=Math.PI*2;
 export const WEAPON_PALETTES={scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316]};
 const sat=v=>Math.max(0,Math.min(1,v));
 const ease=v=>{v=sat(v);return v*v*(3-2*v);};
-const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+// Both arms close simultaneously, then reopen gently for the next strike.
+const SCYTHE_CLOSE=.72;
+export function scytheOpening(u,idle=.91){
+ return u<SCYTHE_CLOSE?1.25*(1-ease(u/SCYTHE_CLOSE)):idle*ease((u-SCYTHE_CLOSE)/(1-SCYTHE_CLOSE));
+}
+export function scytheArms(q){
+ const open=q.sweep,len=q.x;
+ return [-1,1].map(side=>({side,rootX:.32,rootY:side*.40,
+ elbowX:1.45*Math.cos(open+.42),elbowY:side*(.42+1.15*Math.sin(open+.42)),
+ tipX:len*Math.cos(open),tipY:side*len*Math.sin(open)}));
+}
 export function initWeaponVisual(p,instant=false){
  const hue=(WEAPON_PALETTES[p.weaponId]||WEAPON_PALETTES.scythe)[0],old=p.visual;
  p.visual={hue:instant||!old?hue:old.hue,targetHue:hue,age:1,duration:.24,dir:old?.dir||1,fireAngle:p.aimFace||0,interval:1,reach:p.r*4};
@@ -49,8 +59,8 @@ export function weaponPose(p,t=0,beat=0){
  const active=u<1,charge=!active&&p.weaponCd>0?sat(1-p.weaponCd/Math.max(.075,v.interval)):0;
  let a=base,x=2,y=0,bend=.12*idle,bulge=1+.055*beat,sweep=0,side=v.dir;
  if(id==="scythe"){
-  sweep=active?side*(-1.18+2.36*ease(u)):.16*idle;
-  a=(active?v.fireAngle:base)+sweep;x=2.75+(active?.6*Math.sin(Math.PI*u):0);y=-side*.25;
+  sweep=active?scytheOpening(u):.91+.055*idle;
+  a=active?v.fireAngle:base;x=2.75+(active?.60*Math.sin(Math.PI*u):0);y=0;
  }else if(id==="needle"){x=2.25-.55*hot;bulge*=1+.22*hot;}
  else if(id==="arc"){x=2.15+.95*f; y=.18*Math.sin(t*11)+.10*Math.sin(t*22)*f;bend=.40*idle+.22*f;}
  else if(id==="acid"){x=1.95+.24*f;bulge*=1+.24*Math.sin(Math.PI*u)-.24*hot;}
@@ -64,23 +74,29 @@ export function weaponTip(p,t=0,beat=0,aim=null){
 }
 export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
  const q=weaponPose(p,t,beat),r=p.r,{id,x,y,hue,accent,hot,charge,bulge,side}=q;
- const h=(l,alpha=1,k=hue)=>"hsla("+k+" 82% "+l+"% / "+alpha+")";
- c.save();c.translate(p.x,p.y);c.rotate(q.a);c.scale(r,r);c.lineJoin="round";c.lineCap="round";
- const gradient=(x1,y1,x2,y2,k=hue)=>{const g=c.createLinearGradient(x1,y1,x2,y2);g.addColorStop(0,h(17,.92,k));g.addColorStop(.38,h(48,.85,k));g.addColorStop(.68,h(72,.72,k));g.addColorStop(1,h(25,.9,k));return g;};
+ const h=(l,alpha=1,k=hue)=>"hsla("+k+" 76% "+Math.min(79,l)+"% / "+Math.min(.56,alpha*.64)+")";
+ c.save();c.translate(p.x,p.y);c.rotate(q.a);c.scale(r,r);c.lineJoin="round";c.lineCap="round";c.globalCompositeOperation="source-over";c.globalAlpha=p.iframes>0?.72:1;
+ const gradient=(x1,y1,x2,y2,k=hue)=>{const g=c.createLinearGradient(x1,y1,x2,y2);g.addColorStop(0,h(28,.40,k));g.addColorStop(.38,h(52,.61,k));g.addColorStop(.68,h(74,.70,k));g.addColorStop(1,h(46,.34,k));return g;};
  const path=(f,k=hue,w=.045)=>{c.beginPath();f();c.closePath();c.fillStyle=gradient(0,-.6,x,.4,k);c.fill();c.strokeStyle=h(79,.8,k);c.lineWidth=w;c.stroke();};
  const vein=(pts,k=accent,w=.035,alpha=.7)=>{c.beginPath();c.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);c.strokeStyle=h(82,alpha,k);c.lineWidth=w;c.stroke();};
- const sac=(xx,yy,rx,ry,k=hue)=>{const g=c.createRadialGradient(xx-rx*.23,yy-ry*.25,0,xx,yy,Math.max(rx,ry));g.addColorStop(0,h(87,.72,k));g.addColorStop(.35,h(48,.65,k));g.addColorStop(1,h(19,.76,k));c.fillStyle=g;c.strokeStyle=h(77,.65,k);c.lineWidth=.045;c.beginPath();c.ellipse(xx,yy,rx,ry,0,0,TAU);c.fill();c.stroke();};
- const glow=(xx,yy,rr,k=hue,alpha=.35)=>{const g=c.createRadialGradient(xx,yy,0,xx,yy,rr);g.addColorStop(0,h(95,alpha,k));g.addColorStop(.25,h(68,alpha*.6,k));g.addColorStop(1,h(60,0,k));c.fillStyle=g;c.beginPath();c.arc(xx,yy,rr,0,TAU);c.fill();};
+ const sac=(xx,yy,rx,ry,k=hue)=>{const g=c.createRadialGradient(xx-rx*.23,yy-ry*.25,0,xx,yy,Math.max(rx,ry));g.addColorStop(0,h(78,.80,k));g.addColorStop(.35,h(52,.60,k));g.addColorStop(1,h(38,.34,k));c.fillStyle=g;c.strokeStyle=h(77,.65,k);c.lineWidth=.045;c.beginPath();c.ellipse(xx,yy,rx,ry,0,0,TAU);c.fill();c.stroke();};
+ const glow=(xx,yy,rr,k=hue,alpha=.35)=>{const g=c.createRadialGradient(xx,yy,0,xx,yy,rr);g.addColorStop(0,h(76,alpha*.48,k));g.addColorStop(.25,h(62,alpha*.26,k));g.addColorStop(1,h(60,0,k));c.fillStyle=g;c.beginPath();c.arc(xx,yy,rr,0,TAU);c.fill();};
  // Muscular roots anchor the independently aimed organ to the body.
- sac(.30,0,.46,.38*bulge);sac(.51,-.29,.31,.19,accent);sac(.51,.29,.31,.19,accent);
+ if(id!=="scythe"){sac(.30,0,.46,.38*bulge);sac(.51,-.29,.31,.19,accent);sac(.51,.29,.31,.19,accent);}
  if(id==="scythe"){
-  const sy=side;
-  path(()=>{c.moveTo(.26,-sy*.2);c.bezierCurveTo(.7,-sy*.88,1.23,-sy*.86,1.56,-sy*.54);c.bezierCurveTo(1.85,-sy*.28,x*.8,-sy*.52,x,y);c.bezierCurveTo(x*.76,sy*.18,x*.67,sy*.27,1.24,sy*.10);c.quadraticCurveTo(.55,sy*.46,.26,-sy*.2);},hue);
-  sac(1.04,-sy*.52,.37,.28,accent);
-  path(()=>{c.moveTo(1.20,-sy*.46);c.bezierCurveTo(x*.63,-sy*1.08,x*.94,-sy*.81,x,y);c.bezierCurveTo(x*.76,-sy*.43,x*.68,-sy*.06,1.28,sy*.18);c.quadraticCurveTo(1.52,-sy*.20,1.20,-sy*.46);},accent,.05);
-  c.beginPath();c.moveTo(1.24,-sy*.43);c.bezierCurveTo(x*.68,-sy*.99,x*.96,-sy*.74,x,y);c.strokeStyle=h(94,.95,accent);c.lineWidth=.075;c.stroke();
-  for(let j=0;j<4;j++){const xx=1.36+j*.23;vein([[xx,-sy*.40],[xx+.12,-sy*.14]],hue,.035,.62);}
-  glow(x*.78,-sy*.35,.63,accent,.13+hot*.2);
+  for(const arm of scytheArms(q)){
+   const {side:sy,rootX:rx,rootY:ry,elbowX:ex,elbowY:ey,tipX:tx,tipY:ty}=arm;
+   sac(rx,ry,.32,.24*bulge,hue);
+   // A curved muscular upper arm and a jointed chitin blade on each flank.
+   path(()=>{c.moveTo(rx-.16,ry-sy*.17);c.quadraticCurveTo(ex*.48,ey+sy*.24,ex,ey+sy*.16);c.quadraticCurveTo(ex+.23,ey,ex-.10,ey-sy*.18);c.quadraticCurveTo(ex*.54,ey-sy*.33,rx+.14,ry-sy*.12);},hue,.032);
+   sac(ex,ey,.23,.20,accent);
+   const mx=(ex+tx)*.5,my=(ey+ty)*.5;
+   path(()=>{c.moveTo(ex-.10,ey+sy*.13);c.quadraticCurveTo(mx+.22,my+sy*.58,tx,ty);c.quadraticCurveTo(mx+.03,my+sy*.13,ex+.10,ey-sy*.13);c.quadraticCurveTo(ex-.25,ey-sy*.06,ex-.10,ey+sy*.13);},accent,.033);
+   c.beginPath();c.moveTo(ex-.10,ey+sy*.13);c.quadraticCurveTo(mx+.22,my+sy*.58,tx,ty);c.strokeStyle=h(78,.69,accent);c.lineWidth=.038;c.stroke();
+   vein([[rx,ry],[ex*.65,ey*.70],[ex,ey]],hue,.027,.52);
+   for(let j=1;j<=3;j++){const k=j/4,xx=ex+(tx-ex)*k,yy=ey+(ty-ey)*k;vein([[xx,yy+sy*.10],[xx+.08,yy+sy*.22]],hue,.023,.45);}
+   glow(tx,ty,.38,accent,.10+hot*.14);
+  }
  }else if(id==="needle"){
   for(const s of [-1,1])sac(.67,s*.41,.61,.27*bulge,accent);
   path(()=>{c.moveTo(.25,-.24);c.bezierCurveTo(.75,-.52,x*.68,-.37,x,-.13);c.lineTo(x,.13);c.bezierCurveTo(x*.68,.37,.75,.52,.25,.24);},hue);
@@ -116,11 +132,13 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
  c.restore();
 }
 export function drawWeaponSweep(c,s){
- const u=sat(1-s.t/s.max),dir=s.dir||1,extent=s.arc*2,head=s.a-dir*s.arc+dir*extent*ease(u),tail=s.a-dir*s.arc+dir*extent*ease(Math.max(0,u-.43));
- if(Math.abs(head-tail)<.01)return;
- c.save();c.lineCap="round";
- for(const [radius,width,alpha] of [[s.r*.96,12,.10],[s.r,4,.65],[s.r*.99,1.4,.85]]){
-  c.beginPath();c.arc(s.x,s.y,radius,tail,head,dir<0);c.lineWidth=width;c.strokeStyle="hsla("+s.hue+" 90% 76% / "+alpha*(1-u)+")";c.stroke();
+ const u=sat(1-s.t/s.max),head=scytheOpening(Math.min(u,SCYTHE_CLOSE)),tail=scytheOpening(Math.max(0,Math.min(u-.36,SCYTHE_CLOSE))),fade=1-ease(Math.max(0,(u-SCYTHE_CLOSE)/(1-SCYTHE_CLOSE)));
+ if(tail-head<.01||fade<=0)return;
+ c.save();c.lineCap="round";c.globalCompositeOperation="source-over";
+ for(const side of [-1,1]){
+  for(const [radius,width,alpha] of [[s.r*.96,8,.055],[s.r,3,.29],[s.r*.99,1,.38]]){
+   c.beginPath();c.arc(s.x,s.y,radius,s.a+side*tail,s.a+side*head,side>0);c.lineWidth=width;c.strokeStyle="hsla("+s.hue+" 76% 70% / "+alpha*fade+")";c.stroke();
+  }
  }c.restore();
 }
 

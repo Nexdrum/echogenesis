@@ -357,7 +357,7 @@ export class Game {
     if(w.id==="scythe"||w.id==="lance"){
       for(let j=0;j<st.count;j++){const angle=a+spread(j)*1.8;
         if(w.id==="scythe"){for(const e of targets){const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy),da=Math.atan2(Math.sin(Math.atan2(dy,dx)-angle),Math.cos(Math.atan2(dy,dx)-angle));if(d<=st.reach+e.r*.65&&Math.abs(da)<w.arc+Math.min(.5,e.r/Math.max(1,d)))this._weaponHit(e,st.damage*(j?.72:1),st,angle);}
-          this.swings.push({x:p.x,y:p.y,a:angle,r:st.reach,arc:w.arc,t:p.visual.duration,max:p.visual.duration,hue:w.hue,dir:p.visual.dir});}
+          this.swings.push({x:p.x,y:p.y,a:angle,r:st.reach,arc:w.arc,t:p.visual.duration,max:p.visual.duration,hue:w.hue});}
         else{const hits=lineTargets(angle,st.reach,18);for(const e of hits.slice(0,2+st.pierce))this._weaponHit(e,st.damage*(j?.72:1),st,angle);const muzzle=weaponTip(p,this.motionTime,this.beatPulse,angle);beam(muzzle.x,muzzle.y,p.x+Math.cos(angle)*st.reach,p.y+Math.sin(angle)*st.reach,"#ffe2a0");}
       }
     }else if(w.id==="rail"){
@@ -370,7 +370,7 @@ export class Game {
         const x0=p.x+Math.cos(angle)*p.r,y0=p.y+Math.sin(angle)*p.r,offset=Math.max(0,(tip.x-x0)*Math.cos(angle)+(tip.y-y0)*Math.sin(angle));
         this.shots.push({x:tip.x,y:tip.y,launchX:x0,launchY:y0,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:w.id==="acid"?8:4,hue:w.hue,dmg:st.damage,stats:st,angle,acid:w.id==="acid",pierceLeft:st.pierce,hit:new Set(),life:st.reach/speed,remaining:Math.max(1,st.reach-offset)});}
     }
-    if(w.id!=="scythe"&&w.id!=="lance")this._burst(tip.x,tip.y,`hsl(${w.hue} 92% 75%)`,w.id==="acid"?5:3,w.id==="acid"?100:145);
+    if(w.id!=="scythe"&&w.id!=="lance")this._burst(tip.x,tip.y,`hsla(${w.hue} 76% 68% / .42)`,w.id==="acid"?5:3,w.id==="acid"?100:145);
     this.music.weaponNote(w.id);
   }
   _updateEffects(dt){
@@ -1219,9 +1219,9 @@ export class Game {
     for(const s of this.shots){
       const hue=s.hue??45,a=s.angle??0;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(a);
       const radius=s.acid?17:13,grd=ctx.createRadialGradient(0,0,0,0,0,radius);
-      grd.addColorStop(0,"hsla("+hue+" 95% 80% / .80)");grd.addColorStop(1,"hsla("+hue+" 90% 55% / 0)");ctx.fillStyle=grd;ctx.beginPath();ctx.arc(0,0,radius,0,TAU);ctx.fill();
-      if(s.acid){ctx.fillStyle="hsla("+hue+" 90% 62% / .85)";ctx.strokeStyle="hsla("+hue+" 90% 84% / .8)";ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(9,0);ctx.bezierCurveTo(3,-8,-7,-7,-13,0);ctx.bezierCurveTo(-7,7,3,8,9,0);ctx.fill();ctx.stroke();}
-      else{ctx.fillStyle="hsl("+hue+" 88% 77%)";ctx.beginPath();ctx.moveTo(11,0);ctx.quadraticCurveTo(-1,-4,-15,-1);ctx.lineTo(-9,0);ctx.lineTo(-15,1);ctx.quadraticCurveTo(-1,4,11,0);ctx.fill();ctx.strokeStyle="hsla("+hue+" 95% 92% / .85)";ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-10,0);ctx.lineTo(11,0);ctx.stroke();}
+      grd.addColorStop(0,"hsla("+hue+" 80% 68% / .28)");grd.addColorStop(1,"hsla("+hue+" 76% 55% / 0)");ctx.fillStyle=grd;ctx.beginPath();ctx.arc(0,0,radius,0,TAU);ctx.fill();
+      if(s.acid){ctx.fillStyle="hsla("+hue+" 76% 55% / .46)";ctx.strokeStyle="hsla("+hue+" 76% 75% / .46)";ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(9,0);ctx.bezierCurveTo(3,-8,-7,-7,-13,0);ctx.bezierCurveTo(-7,7,3,8,9,0);ctx.fill();ctx.stroke();}
+      else{ctx.fillStyle="hsla("+hue+" 76% 68% / .48)";ctx.beginPath();ctx.moveTo(11,0);ctx.quadraticCurveTo(-1,-4,-15,-1);ctx.lineTo(-9,0);ctx.lineTo(-15,1);ctx.quadraticCurveTo(-1,4,11,0);ctx.fill();ctx.strokeStyle="hsla("+hue+" 80% 78% / .48)";ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-10,0);ctx.lineTo(11,0);ctx.stroke();}
       ctx.restore();
     }
     // hostile projectiles
@@ -1242,11 +1242,11 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     for (const b of this.beams) {
-      ctx.globalAlpha = clamp(b.life / b.max, 0, 1);
-      ctx.strokeStyle = b.color||"#ffe08a"; ctx.lineWidth = 7; ctx.lineCap = "round";
+      ctx.globalAlpha = clamp(b.life / b.max, 0, 1)*(b.weapon?.40:1);
+      ctx.strokeStyle = b.color||"#ffe08a"; ctx.lineWidth = b.weapon?4:7; ctx.lineCap = "round";
       const trace=()=>{ctx.beginPath();ctx.moveTo(b.x1,b.y1);if(b.weapon==="arc"){const dx=b.x2-b.x1,dy=b.y2-b.y1,len=Math.hypot(dx,dy)||1;for(let j=1;j<8;j++){const u=j/8,off=Math.sin(j*7.3+this.motionTime*52)*Math.min(15,len*.07)*Math.sin(Math.PI*u);ctx.lineTo(b.x1+dx*u-dy/len*off,b.y1+dy*u+dx/len*off);}}ctx.lineTo(b.x2,b.y2);ctx.stroke();};
       if(b.weapon==="lance"){ctx.lineWidth=2.5;ctx.globalAlpha*=.45;trace();}
-      else{trace();ctx.strokeStyle="#ffffff";ctx.lineWidth=2.5;trace();}
+      else{trace();ctx.strokeStyle=b.weapon?(b.color||"#ffe08a"):"#ffffff";ctx.lineWidth=b.weapon?1.2:2.5;trace();}
     }
     ctx.globalAlpha = 1;
     // particles
