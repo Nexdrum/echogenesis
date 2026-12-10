@@ -4,26 +4,23 @@ export const dnaCost=p=>32+12*p.nodes+18*Math.floor(p.nodes/ROW_SIZE);
 const count=(p,id)=>p.muts.filter(m=>m.id===id&&!m.super).length;
 const FORMS=[
 {id:"serpentine",name:"Serpentine",glyph:"〰",desc:"Segmented swimmer · +18% speed",tags:["fins","ghost"],apply(p){p.speedMul*=1.18;}},
-{id:"carapace",name:"Carapace",glyph:"⬡",desc:"Armored membrane · 20% less bite damage",tags:["spines","heart"],apply(p){p.damageTaken=(p.damageTaken||1)*.8;}},
-{id:"medusoid",name:"Medusoid",glyph:"◉",desc:"Radial bell · wider pulse and attraction",tags:["pulse","sonar"],apply(p){p.pulseRange=(p.pulseRange||1)*1.22;p.lureRange=(p.lureRange||1)*1.1;}},
-{id:"raptorial",name:"Raptorial",glyph:"⟫",desc:"Predatory head · +18% mouth capacity",tags:["maw","rail"],apply(p){p.mawMul*=1.18;}},
-{id:"colonial",name:"Colonial",glyph:"✣",desc:"Symbiotic clusters · 18% faster weapons",tags:["needle","over"],apply(p){p.coolMul*=.82;}}
+{id:"carapace",name:"Carapace",glyph:"⬡",desc:"Armored membrane · 20% less damage",tags:["membrane","heart"],apply(p){p.damageTaken=(p.damageTaken||1)*.8;}},
+{id:"medusoid",name:"Medusoid",glyph:"◉",desc:"Radial bell · +22% weapon reach",tags:["reach","sonar"],apply(p){p.weaponReach=(p.weaponReach||1)*1.22;p.lureRange=(p.lureRange||1)*1.1;}},
+{id:"raptorial",name:"Raptorial",glyph:"⟫",desc:"Predatory head · +20% damage",tags:["damage","crit"],apply(p){p.weaponDamage=(p.weaponDamage||1)*1.2;}},
+{id:"colonial",name:"Colonial",glyph:"✣",desc:"Symbiotic clusters · 18% faster weapons",tags:["multi","over"],apply(p){p.coolMul*=.82;}}
 ];
 export function formsFor(p){return FORMS.map(f=>({...f,form:true,score:f.tags.reduce((n,id)=>n+count(p,id),0)+Math.random()*.25})).sort((a,b)=>b.score-a.score).slice(0,3);}
 const COMBOS=[
-["Spine Ram","fins","spines",p=>{p.ram=true;}],
-["Resonant Discharge","pulse","over",p=>{p.pulseRange=(p.pulseRange||1)*1.3;p.pulseDamage=(p.pulseDamage||1)*1.15;}],
+["Predatory Rhythm","damage","over",p=>{p.weaponDamage=(p.weaponDamage||1)*1.15;}],
+["Harmonic Bloom","reach","resonance",p=>{p.resonanceMul=1.5;}],
+["Toxic Precision","venom","crit",p=>{p.poisonMul=1.5;}],
+["Glacial Impact","frost","force",p=>{p.weaponReach=(p.weaponReach||1)*1.12;}],
 ["Vortex Feeding","maw","sonar",p=>{p.lureRange=(p.lureRange||1)*1.2;p.mawMul*=1.1;}],
 ["Silent Current","ghost","fins",p=>{p.stealth++;p.speedMul*=1.08;}],
-["Living Arsenal","heart","needle",p=>{p.coolMul*=.85;}],
-["Resonance Storm","arc","pulse",p=>{p.resonanceStorm=true;p.pulseDamage=(p.pulseDamage||1)*1.15;}],
-["Ballistic Spine","lance","rail",p=>{p.ballisticSpine=true;}],
-["Caustic Bloom","acid","mine",p=>{p.causticBloom=true;}],
 ["Living Bastion","membrane","regen",p=>{p.livingBastion=true;}],
-["Impact Carapace","tail","membrane",p=>{p.impactArmor=true;}],
 ["Feast Cycle","gut","scent",p=>{p.killNutrition=(p.killNutrition||1)*1.3;}],
-["Leech Current","sonar","parasite",p=>{p.leechCurrent=true;}],
-["Thorn Halo","barbs","spines",p=>{p.thornHalo=true;}]
+["Crimson Chorus","vampire","choir",p=>{p.weaponDamage=(p.weaponDamage||1)*1.12;}],
+["Piercing Chorus","multi","piercing",p=>{p.coolMul*=.88;}]
 ];
 export function synergies(p){const added=[];for(const [name,a,b,apply] of COMBOS)if(count(p,a)&&count(p,b)&&!p.synergies.includes(name)){apply(p);p.synergies.push(name);added.push(name);}return added;}
 const TAU=Math.PI*2;

@@ -464,6 +464,15 @@ export class FluxMusic {
     const deg = z.scale[Math.floor(Math.random() * z.scale.length)];
     this._pluck(midiToFreq(z.root + 48 + deg), t, 0.14, 0.85,1,"weapon");
   }
+  weaponNote(id){
+    if(!this.ctx||this.muted)return;const now=this.ctx.currentTime;
+    if(now-(this.lastWeaponNote??-100)<.10)return;this.lastWeaponNote=now;
+    const z=ZONE_SCORES[this.zone],t=this._nextGridTime(),degree={scythe:2,needle:1,arc:3,acid:0,lance:0,rail:4}[id]||0;
+    const freq=midiToFreq(z.root+24+z.scale[degree%z.scale.length]);
+    if(id==="scythe"||id==="lance"){this._pluck(freq,t,.22,.5,.55,"weapon");this._pluck(freq*2,t,.11,.6,.55,"weapon");}
+    else if(id==="arc"||id==="acid"){const c=this.ctx,o=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain();o.type=id==="arc"?"triangle":"sawtooth";o.frequency.value=freq;f.type="lowpass";f.frequency.value=id==="arc"?2500:650;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.18,t+.018);g.gain.exponentialRampToValueAtTime(.001,t+.20);o.connect(f);f.connect(g);g.connect(this.weaponOut);o.start(t);o.stop(t+.22);}
+    else this._pluck(freq*(id==="needle"?2:1),t,.22,.8,.55,"weapon");
+  }
   keyLabel() {
     const z = ZONE_SCORES[this.zone];
     return `${NOTE_NAMES[z.root % 12]} · ${Math.round(this.currentBpm)} BPM`;

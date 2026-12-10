@@ -13,81 +13,69 @@ export const ZONE_ART = [
   { sky: ["#160a24", "#0a0512", "#020104"], fog: "rgba(160,60,220,0.08)", mote: "#c99aff", food: [0.75, 0.85, 0.95], gate: "#ff4d6d" },
 ];
 
-const WEAPON_IDS=["pulse","rail","needle","splinter","arc","acid","mine","parasite","lance","barbs"];
-const organ=(id,glyph,name,desc)=>({id,glyph,name,desc,apply(p){p.arsenal[id]=(p.arsenal[id]||0)+1;}});
-export const MUTATIONS = [
- organ("splinter","✳️","Splinter Sac","Fires a fan of short-range shards"),
- organ("arc","⚡","Arc Tendril","Chain discharge between foes"),
- organ("acid","🟢","Acid Bladder","Corrosive area damage pools"),
- organ("mine","🟠","Spore Mine","Leaves proximity mines"),
- organ("parasite","🩸","Parasite Dart","Seeking darts restore vitality"),
- organ("lance","🦴","Bone Lance","Heavy piercing projectile"),
- organ("barbs","✴️","Orbiting Barbs","Rotating close-range spines"),
- {id:"membrane",glyph:"🛡️",name:"Thick Membrane",desc:"12% less combat damage",apply(p){p.damageTaken=(p.damageTaken||1)*.88;}},
- {id:"regen",glyph:"✚",name:"Regenerative Core",desc:"Restore HP outside combat",apply(p){p.regen=(p.regen||0)+.65;}},
- {id:"tail",glyph:"➰",name:"Elastic Tail",desc:"Stronger, longer dash",apply(p){p.dashBoost=(p.dashBoost||1)*1.12;p.dashDuration=Math.min(.4,(p.dashDuration||.22)+.035);}},
- {id:"adhesion",glyph:"🪼",name:"Adhesion Pads",desc:"Slow nearby hostile swimmers",apply(p){p.adhesion=Math.min(.55,(p.adhesion||0)+.12);}},
- {id:"scent",glyph:"◉",name:"Predator Scent",desc:"Enemies drop extra DNA",apply(p){p.extraDrops=Math.min(4,(p.extraDrops||0)+1);}},
- {id:"gut",glyph:"🧬",name:"Hollow Gut",desc:"+18% DNA from kills",apply(p){p.killNutrition=(p.killNutrition||1)*1.18;}},
- {id:"gills",glyph:"≋",name:"Pressure Gills",desc:"Reduce pressure bonus damage",apply(p){p.gills=Math.min(.6,(p.gills||0)+.12);}},
- {id:"choir",glyph:"♫",name:"Blood Choir",desc:"Kills briefly empower attacks",apply(p){p.choir=Math.min(5,(p.choir||0)+1);}},
-
-  { id: "fins",   glyph: "🌊", name: "Swift Fins",  desc: "+14% swim speed, +20% dash recharge", apply(p) { p.speedMul *= 1.14; p.dashCdMul *= 0.8; } },
-  { id: "maw",    glyph: "🌀", name: "Wide Maw",    desc: "+22% mouth size, eat slightly bigger prey", apply(p) { p.mawMul *= 1.22; } },
-  { id: "spines", glyph: "🗡️", name: "Prism Spines", desc: "Hunters that bite you take heavy damage", apply(p) { p.spines += 1; } },
-  { id: "sonar",  glyph: "🎵", name: "Chorus Sonar", desc: "Gently draws in nearby food; stacks with diminishing returns", apply(p) { p.lure += 1; } },
-  { id: "ghost",  glyph: "👻", name: "Ghost Veil",   desc: "Hunters notice you much later", apply(p) { p.stealth += 1; } },
-  { id: "heart",  glyph: "💚", name: "Deep Heart",   desc: "+20 maximum health, restore 30 HP, +5 mass", apply(p) { p.mass += 5; p.maxHp += 20; p.hp = Math.min(p.maxHp,p.hp+30); } },
-  { id: "pulse",  glyph: "🫧", name: "Pulse Gland",  desc: "Automatic nearby shockwave. Re-pick to amplify", apply(p) { if (!p.arsenal) p.arsenal = {}; p.arsenal.pulse = (p.arsenal.pulse || 0) + 1; p.pulseCd = 0; } },
-  { id: "rail",   glyph: "🔱", name: "Rail Spike",   desc: "Automatically aims piercing beams at nearby enemies. Stacks", apply(p) { if (!p.arsenal) p.arsenal = {}; p.arsenal.rail = (p.arsenal.rail || 0) + 1; p.railCd = 0; } },
-  { id: "needle", glyph: "🎯", name: "Needler Symbiote", desc: "PASSIVE: auto-fires seeking spines at nearby threats. Stacks", apply(p) { p.needler = (p.needler || 0) + 1; } },
-  { id: "over",   glyph: "⚡", name: "Overcharge",    desc: "-25% weapon + dash cooldowns, faster needler", apply(p) { p.coolMul = (p.coolMul || 1) * 0.75; p.dashCdMul *= 0.85; } },
+// One weapon organ; all mutations are intrinsic to the organism, never to its weapon.
+export const WEAPONS=[
+ {id:"scythe",name:"Scythe Arm",glyph:"☽",desc:"Wide melee sweep · high damage",damage:105,interval:.63,range:135,arc:1.25,hue:166},
+ {id:"needle",name:"Needle Cannon",glyph:"➤",desc:"Fast directional needles",damage:36,interval:.19,range:620,speed:760,hue:50},
+ {id:"arc",name:"Arc Tendril",glyph:"ϟ",desc:"Electrical beam with chaining",damage:38,interval:.24,range:300,hue:195},
+ {id:"acid",name:"Acid Gland",glyph:"●",desc:"Corrosive spray and lingering pools",damage:22,interval:.30,range:320,speed:440,hue:105},
+ {id:"lance",name:"Bone Lance",glyph:"⟫",desc:"Powerful piercing melee thrust",damage:165,interval:.88,range:235,arc:.24,hue:42},
+ {id:"rail",name:"Rail Spike",glyph:"↟",desc:"Long piercing energy beam",damage:125,interval:.83,range:720,hue:275}
 ];
-
-export const SUPER_MUTATIONS={
- splinter:["Shard Tempest","Nine piercing shards",p=>{}],
- arc:["Storm Nexus","Longer chains and 50% more damage",p=>{}],
- acid:["Living Solvent","Larger, longer-lasting pools with double damage",p=>{}],
- mine:["Bloom Reactor","Larger mines always leave acid",p=>{p.causticBloom=true;}],
- parasite:["Vampiric Colony","Twin seeking darts with doubled healing",p=>{}],
- lance:["Ossified Harpoon","Three heavy piercing lances",p=>{}],
- barbs:["Crown of Thorns","Twelve rotating barbs with expanded reach",p=>{}],
- membrane:["Diamond Membrane","Halves remaining combat damage",p=>{p.damageTaken=(p.damageTaken||1)*.5;}],
- regen:["Immortal Core","Stronger regeneration even during combat",p=>{p.regen*=1.8;p.livingBastion=true;}],
- tail:["Meteor Tail","Dash creates a damaging shockwave",p=>{p.dashBoost*=1.25;p.dashDuration=.46;}],
- adhesion:["Gravitic Adhesion","75% slow in a wider field",p=>{p.adhesion=.75;}],
- scent:["Apex Scent","Four additional DNA drops per kill",p=>{p.extraDrops+=4;}],
- gut:["Infinite Gut","Double DNA from slain prey",p=>{p.killNutrition*=2;}],
- gills:["Abyssal Gills","Ignore pressure bonus damage; critical stress remains",p=>{p.gills=1;}],
- choir:["Eternal Choir","12-second surge doubles damage",p=>{}],
- fins:["Slipstream Fins","Faster swim and shield recharge",p=>{p.speedMul*=1.2;}],
- maw:["Devouring Maw","Larger feeding reach and +50% DNA from direct prey",p=>{p.mawMul*=1.35;}],
- spines:["Prismatic Armor","Triple retaliation damage",p=>{}],
- sonar:["Singularity Sonar","Attract DNA from much farther away",p=>{}],
- ghost:["Phase Veil","Periodically evade an incoming hit",p=>{}],
- heart:["Titan Heart","+150 maximum HP and full heal",p=>{p.maxHp+=150;p.hp=p.maxHp;}],
- pulse:["Nova Gland","Double pulse damage and larger shockwave",p=>{p.pulseRange=(p.pulseRange||1)*1.5;p.pulseDamage=(p.pulseDamage||1)*2;}],
- rail:["Prism Annihilator","Three piercing beams with double damage",p=>{}],
- needle:["Hive Symbiote","Triple seeking needles with enhanced damage",p=>{}],
- over:["Perpetual Current","Faster shield and weapon recharge",p=>{p.coolMul*=.7;}]
-};
+export const randomWeapon=(rng=Math.random)=>WEAPONS[Math.floor(rng()*WEAPONS.length)];
+const stat=(id,glyph,name,desc,superName,superDesc,apply=()=>{},superApply=()=>{})=>({id,glyph,name,desc,superName,superDesc,apply,superApply});
+export const MUTATIONS=[
+ stat("damage","✦","Dense Myofibers","+32% base weapon damage","Titan Strike","Weapon damage ×1.65"),
+ stat("over","ϟ","Fast Synapses","+18% attack rate","Perpetual Current","Attack rate ×1.5"),
+ stat("reach","↔","Extended Nerves","+10% weapon reach and area","Infinite Reach","Another +50% reach"),
+ stat("multi","✳","Multistrike","Extra strikes or projectiles every two levels","Polyphonic Assault","Two additional strikes"),
+ stat("crit","✴","Precision Cells","+5% critical chance","Perfect Predator","Critical hits deal triple damage"),
+ stat("venom","☣","Venom","Hits inflict stacking poison","Living Toxin","Poison damage doubles"),
+ stat("frost","❄","Cryogenic Cells","Hits slow targets","Absolute Chill","Stronger, longer slow"),
+ stat("resonance","◎","Resonance","Hits release damaging shockwaves","Harmonic Collapse","Larger, stronger shockwaves"),
+ stat("vampire","♥","Vampiric Tissue","Hits restore health","Crimson Symbiosis","Double life drain"),
+ stat("piercing","➵","Piercing Tissue","More penetration or armor bypass","Phase Piercer","Unlimited projectile penetration and armor bypass"),
+ stat("force","»","Impact Fibers","Stronger knockback and stagger","Seismic Force","Triple knockback"),
+ stat("fins","≋","Swift Fins","+9% swim speed","Slipstream Fins","+30% swim speed",p=>{p.speedMul*=1.09;},p=>{p.speedMul*=1.3;}),
+ stat("heart","♥","Deep Heart","+20 max HP and restore 30 HP","Titan Heart","+150 max HP and full heal",p=>{p.maxHp+=20;p.hp=Math.min(p.maxHp,p.hp+30);},p=>{p.maxHp+=150;p.hp=p.maxHp;}),
+ stat("membrane","⬡","Thick Membrane","8% less damage","Diamond Membrane","Halve remaining combat damage",p=>{p.damageTaken=(p.damageTaken||1)*.92;},p=>{p.damageTaken=(p.damageTaken||1)*.5;}),
+ stat("regen","✚","Regenerative Core","+0.65 HP/s outside combat","Immortal Core","Full regeneration during combat",p=>{p.regen=(p.regen||0)+.65;},p=>{p.regen*=1.8;p.livingBastion=true;}),
+ stat("sonar","♫","Chorus Sonar","Attract nearby DNA","Singularity Sonar","Much stronger, wider attraction",p=>{p.lure++;}),
+ stat("gut","◉","Hollow Gut","+18% DNA from kills","Infinite Gut","Double kill DNA",p=>{p.killNutrition=(p.killNutrition||1)*1.18;},p=>{p.killNutrition*=2;}),
+ stat("scent","✧","Predator Scent","More DNA drops","Apex Scent","Four extra DNA drops",p=>{p.extraDrops=Math.min(4,(p.extraDrops||0)+1);},p=>{p.extraDrops+=4;}),
+ stat("maw","◌","Wide Maw","+12% feeding reach","Devouring Maw","More reach and +50% direct prey DNA",p=>{p.mawMul*=1.12;},p=>{p.mawMul*=1.35;}),
+ stat("gills","≈","Pressure Gills","Reduce pressure damage","Abyssal Gills","Ignore pressure bonus contact damage",p=>{p.gills=Math.min(.6,(p.gills||0)+.08);},p=>{p.gills=1;}),
+ stat("choir","♪","Blood Choir","Kills empower attacks","Eternal Choir","12-second double damage surge",p=>{p.choir=Math.min(5,(p.choir||0)+1);}),
+ stat("ghost","◇","Ghost Veil","Enemies detect you later","Phase Veil","Periodically evade an incoming hit",p=>{p.stealth++;}),
+ stat("adhesion","◍","Adhesion Pads","Slow nearby hostiles","Gravitic Adhesion","Wider 75% slowing field",p=>{p.adhesion=Math.min(.55,(p.adhesion||0)+.07);},p=>{p.adhesion=.75;})
+];
+export const SUPER_MUTATIONS=Object.fromEntries(MUTATIONS.map(m=>[m.id,[m.superName,m.superDesc,m.superApply]]));
 export const mutationLevel=(p,id)=>p.muts.filter(m=>m.id===id&&!m.super).length;
 const mastery=(p,id)=>p.muts.some(m=>m.id===id&&m.super);
+export function weaponStats(p){
+ const n=id=>mutationLevel(p,id),s=id=>mastery(p,id);
+ const w=WEAPONS.find(w=>w.id===p.weaponId)||WEAPONS[0];
+ return {w,damage:w.damage*(1+.32*n("damage"))*(s("damage")?1.65:1)*(p.weaponDamage||1),
+ interval:Math.max(.075,w.interval*(p.coolMul||1)/(1+.18*n("over"))/(s("over")?1.5:1)),
+ reach:w.range*(1+.10*n("reach"))*(s("reach")?1.5:1)*(p.weaponReach||1),
+ count:1+Math.floor(n("multi")/2)+(s("multi")?2:0),
+ crit:.05*n("crit"),critMul:s("crit")?3:2,
+ poison:n("venom")*.035*(s("venom")?2:1)*(p.poisonMul||1),slow:Math.min(.75,n("frost")*.055+(s("frost")?.2:0)),
+ resonance:n("resonance")*.045*(s("resonance")?2:1)*(p.resonanceMul||1),
+ drain:n("vampire")*.007*(s("vampire")?2:1),pierce:s("piercing")?99:Math.floor(n("piercing")/2),
+ bypass:s("piercing")?1:Math.min(.65,n("piercing")*.065),force:100*(1+.22*n("force"))*(s("force")?3:1)};
+}
 export function mutationOffer(p,rng=Math.random){
  const pool=MUTATIONS.filter(m=>!mastery(p,m.id)).map(m=>{
-  const level=mutationLevel(p,m.id);
-  if(level===10){const [name,desc,apply]=SUPER_MUTATIONS[m.id];return {...m,name,desc,apply,super:true,level:10};}
-  return {...m,level:level+1};
- });
- for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+ const level=mutationLevel(p,m.id);return level===10?{...m,name:m.superName,desc:m.superDesc,apply:m.superApply,super:true,level:10}:{...m,level:level+1};});
+ for(let j=pool.length-1;j>0;j--){const k=Math.floor(rng()*(j+1));[pool[j],pool[k]]=[pool[k],pool[j]];}
  const picks=pool.slice(0,3),owned=pool.filter(m=>mutationLevel(p,m.id)>0).sort((a,b)=>mutationLevel(p,b.id)-mutationLevel(p,a.id));
- // One mastery path is always available when possible; the remaining choices stay random.
  if(owned.length&&!picks.includes(owned[0]))picks[Math.max(0,picks.length-1)]=owned[0];
- if(!Object.keys(p.arsenal||{}).length&&!p.needler&&!picks.some(m=>WEAPON_IDS.includes(m.id))){
-  const weapon=pool.find(m=>WEAPON_IDS.includes(m.id)&&!picks.includes(m));
-  if(weapon){let i=picks.findIndex(m=>m!==owned[0]);if(i>=0)picks[i]=weapon;else if(picks.length<3)picks.push(weapon);}
- }
- return picks;
+ if((p.nodes+1)%5===0||rng()<.16||!picks.length){
+ const options=WEAPONS.filter(w=>w.id!==p.weaponId),w=options[Math.floor(rng()*options.length)];
+ const offer={...w,weapon:true,desc:"Replace current weapon · "+w.desc+" · All mutations retained"};
+ if(picks.length<3)picks.push(offer);else picks[picks.findIndex(m=>m!==owned[0])]=offer;
+ }return picks;
 }
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -104,14 +92,14 @@ export function mutationInventory(muts){
  const byId=new Map();for(const m of muts){const entry=byId.get(m.id)||{id:m.id,name:m.name,glyph:m.glyph,desc:m.desc,level:0,super:false};if(m.super){entry.super=true;entry.name=m.name;entry.desc=m.desc;}else entry.level=Math.min(10,entry.level+1);byId.set(m.id,entry);}return [...byId.values()];
 }
 export const BOSS_SPECIALS=[
- ["Feeding Frenzy","Shield or sidestep the lunge, then strike while it recovers."],
+ ["Feeding Frenzy","Sidestep the lunge, then strike while it recovers."],
  ["Shadow Ambush","Leave the marked ambush circle before the guardian strikes."],
  ["Brood Symbiosis","Kill the glowing brood before they restore the guardian."],
- ["Crushing Tide","Escape the marked crushing zone or time your shield."],
- ["Resonance Lattice","Swim between the marked rays or shield before they fire."],
+ ["Crushing Tide","Escape the marked crushing zone before it collapses."],
+ ["Resonance Lattice","Swim between the marked rays before they fire."],
  ["Thermal Eruption","Leave the glowing vent circles before they erupt."],
- ["Crystal Shell","Ram the shell to shatter it, or wait for it to fade."],
- ["Extinction Pulse","Enter the green refuge or shield against the pulse."]
+ ["Crystal Shell","Attack the shell to shatter it, or wait for it to fade."],
+ ["Extinction Pulse","Enter the green refuge before the pulse."]
 ];
 const BOSS_KITS=[
  ["charge","fan","ring"],["fan","charge","summon"],["ring","spiral","summon"],["charge","spiral","pull"],["ring","fan","pull"],["spiral","ring","charge"],["fan","spiral","summon"],["pull","summon","spiral","charge","ring"]
@@ -154,14 +142,14 @@ export class Game {
     this.won = false;
     this.ascendT = 0;
 
-    this.pointer = { x: innerWidth / 2, y: innerHeight / 2, down: false };
+    this.pointer = { x: innerWidth / 2, y: innerHeight / 2, down: false };this.moveVector=null;this.aim={x:1,y:0,active:false};
     this.keys = {};
     this.cam = { x: 0, y: 0, zoom: 1 };
 
     this.player = null;
     this.foods = []; this.critters = []; this.particles = [];
     this.floaters = []; this.motes = []; this.gates = [];
-    this.shots = []; this.rings = []; this.beams = [];
+    this.shots = []; this.rings = []; this.beams = [];this.swings=[];this.hazards=[];
     this.world = 2800;
     this.evolveAt = []; // DNA replaces mass thresholds
     this.apexMass = 800;
@@ -202,9 +190,9 @@ export class Game {
       speedMul: 1, mawMul: 1, dashCdMul: 1, spines: 0, lure: 0, stealth: 0,
       stage: 1, dnaXP: 0, nodes: 0, form: "Primitive", forms: [], synergies: [], muts: [], wob: Math.random() * 10,
       dashing: 0,
-      arsenal: {}, pulseCd: 0, railCd: 0, coolMul: 1, needler: 0, needleT: 1,
+      arsenal: {}, coolMul: 1, weaponId:randomWeapon().id, weaponCd:0, aimFace:0, attackT:0,
     };
-    this.releaseSteering();
+    this.releaseSteering(true);this.releaseAim();
     this._syncR(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
     this._buildWorld();
@@ -221,7 +209,7 @@ export class Game {
     const z = this.zone;
     this.depthNodes=0;this.bossesSpawned=0;this.bossesDefeated=0;this.formRewardPending=false;this.formRewardClaimed=false;this.boss=null;this.enemyShots=[];this.spawnClock=0;this.overpressure=0;this._stressWarning=false;this._apexToast=false;
     this.foods = []; this.critters = []; this.particles = []; this.floaters = [];
-    this.ambientClock=0;this.habitat=buildHabitat(z,this.world);this.hazards=[];this.motes = [];
+    this.ambientClock=0;this.habitat=buildHabitat(z,this.world);this.hazards=[];this.swings=[];this.motes = [];
     for (let i = 0; i < 130; i++) this.motes.push({ x: Math.random() * this.world, y: Math.random() * this.world, s: rand(1, 3), p: rand(0, 9), z: rand(0.2, 0.6) });
     const foodN = ambientFoodTarget(z);
     for (let i = 0; i < foodN; i++) this.foods.push(this._mkFood(true));
@@ -336,96 +324,61 @@ export class Game {
     e.r=massToR(e.mass);
   }
 
-  setSteering(x,y){this.pointer.x=x;this.pointer.y=y;this.pointer.down=true;}
-  releaseSteering(hard=false){this.pointer.down=false;if(this.player){this.player.dashT=0;if(hard){this.player.vx=0;this.player.vy=0;}}}
-  tryDash(angle) {
-    const p = this.player;
-    if (!this.running || !p || this.paused || this.over || this.won || this.pendingEvolve) return;
-    if (p.dashCd > 0) return;
-    if(Number.isFinite(angle))p.face=angle;
-    p.ramHits=new Set();p.dashT = p.dashDuration||.22; p.dashCd = 2.6 * p.dashCdMul; p.dashing = 1;
-    // Dash is mobility and offense, not invulnerability. Pair it with a shield.
-    const s = 620*(p.dashBoost||1);
-    p.vx += Math.cos(p.face) * s; p.vy += Math.sin(p.face) * s;
-    this.music.dash();
-    this._burst(p.x, p.y, "#9ff5ff", 14, 260);
-  }
-
-  tryShield() {
-    const p=this.player;
-    if(!this.running||!p||this.paused||this.pendingEvolve||this.over||this.won||p.shieldCd>0)return;
-    p.shieldT=1.6;p.shieldCd=8*(mastery(p,'fins')?.65:1)*(mastery(p,'over')?.65:1);this._burst(p.x,p.y,"#bdf3ff",18,180);
-  }
-  _ramEnemy(e) {
-    const p=this.player;
-    if(!e||e.mass<=0||e.kind==="grazer"||!p.ramHits||p.ramHits.has(e))return false;
-    p.ramHits.add(e);
-    const damage=30+this.zone*5+(p.ram?18+12*p.spines:0)+(p.impactArmor&&p.shieldT>0?22:0);
-    const thorned=e.kind==="urchin"||!!e.thorned;
-    const retaliation=thorned?(14+this.zone*2):e.boss?24:8+this.zone*1.5+pressureProfile(this.pressure,this.zone).damage;
-    if(e.boss&&e.shellT>0){e.shellT=0;e.recovery=1.5;this.ui.toast('Crystal shell shattered!');}
-    this._damageCritter(e,damage,p.vx*.45,p.vy*.45);
-    if(mastery(p,'tail')){this._areaDamage(p.x,p.y,130,80);this.rings.push({x:p.x,y:p.y,r:p.r,grow:300,life:.4,max:.4,color:'#ffd479'});}
-    if(p.impactArmor&&p.shieldT>0&&!e.boss)e.stunT=.8;
-    if(p.thornHalo)this._areaDamage(p.x,p.y,90,12+6*(p.arsenal.barbs||1));
-    this._burst(e.x,e.y,thorned?"#ffb080":"#a5ffe5",10,190);
-    this._floater(e.x,e.y-e.r,"RAM "+damage,"#a5ffe5");
-    // A living enemy counters; thorns retaliate even if the ram kills it.
-    if(thorned||e.mass>0&&e.biteCd<=0){
-      e.biteCd=.95;this._damagePlayer(retaliation,e.x,e.y);
+  setSteering(x,y){this.pointer.x=x;this.pointer.y=y;this.pointer.down=true;this.moveVector=null;}
+  setMoveVector(x,y){this.moveVector={x,y};this.pointer.down=true;}
+  releaseSteering(hard=false){this.pointer.down=false;this.moveVector=null;if(hard&&this.player){this.player.vx=0;this.player.vy=0;}}
+  setAim(x,y){const d=Math.hypot(x,y);if(d>.01){this.aim={x:x/d,y:y/d,active:true};if(this.player)this.player.aimFace=Math.atan2(y,x); }else this.releaseAim();}
+  releaseAim(){this.aim.active=false;}
+  equipWeapon(id){if(!WEAPONS.some(w=>w.id===id))return false;this.player.weaponId=id;this.player.weaponCd=0;this.player.attackT=0;this.shots=[];this.hazards=[];this.beams=[];return true;}
+  _weaponHit(e,damage,stats,angle=0){
+    if(e.mass<=0)return;
+    const p=this.player,crit=Math.random()<stats.crit;
+    let hit=damage*(crit?stats.critMul:1);
+    if(e.boss&&e.shellT>0){e.shellDamage=(e.shellDamage||0)+hit;if(e.shellDamage>=e.maxHp*.025){e.shellT=0;e.recovery=1.5;this.ui.toast("Crystal shell shattered!");}}
+    this._damageCritter(e,hit,Math.cos(angle)*stats.force,Math.sin(angle)*stats.force,stats.bypass);
+    if(stats.drain)p.hp=Math.min(p.maxHp,p.hp+Math.min(4,hit*stats.drain));
+    if(e.mass>0){
+      if(stats.poison){e.poisonDps=Math.min(hit*stats.poison*6,(e.poisonDps||0)+hit*stats.poison);e.poisonT=3;}
+      if(stats.slow){e.frostT=mastery(p,"frost")?2.5:1.5;e.frostSlow=stats.slow*(e.boss?.4:1);}
+      if(stats.force>210&&!e.boss)e.stunT=Math.max(e.stunT||0,.14);
     }
-    return true;
+    if(stats.resonance){const rad=55+stats.reach*.12;for(const other of this.critters)if(other!==e&&other.mass>0&&other.kind!=="grazer"&&dist2(e.x,e.y,other.x,other.y)<(rad+other.r*.5)**2)this._damageCritter(other,hit*stats.resonance,0,0,stats.bypass);if(this.rings.length<70)this.rings.push({x:e.x,y:e.y,r:12,grow:rad*3,life:.3,max:.3,color:"#c2a0ff"});}
   }
-  _nearestThreat(range) {
-    const p=this.player;let best=null,bd=range*range;
-    for(const e of this.critters){if(e.mass<=0||e.kind==="grazer")continue;const d=dist2(p.x,p.y,e.x,e.y);if(d<bd){bd=d;best=e;}}
-    return best;
-  }
-  _autoWeapons(dt) {
-    const p=this.player;
-    p.pulseCd=Math.max(0,p.pulseCd-dt);p.railCd=Math.max(0,p.railCd-dt);
-    if(p.arsenal.pulse&&p.pulseCd<=0){
-      const lvl=p.arsenal.pulse,R=(135+25*lvl)*(p.pulseRange||1);
-      if(this._nearestThreat(R)){
-        p.pulseCd=Math.max(.65,3.1-.18*lvl)*p.coolMul;
-        this.music.blast();this.rings.push({x:p.x,y:p.y,r:p.r,grow:R*2.5,life:.42,max:.42,color:"#9ff5ff"});
-        for(const e of this.critters){if(e.mass<=0||e.kind==="grazer")continue;const d=Math.hypot(e.x-p.x,e.y-p.y)||1;if(d<R+e.r*.5)this._damageCritter(e,(12+12*lvl)*(p.pulseDamage||1),(e.x-p.x)/d*240,(e.y-p.y)/d*240);}
+  _attackWeapon(dt){
+    const p=this.player;p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
+    if(!this.aim.active||p.weaponCd>0)return;
+    const st=weaponStats(p),w=st.w,a=Math.atan2(this.aim.y,this.aim.x);p.aimFace=a;p.attackT=Math.min(.24,st.interval);p.weaponCd=st.interval;
+    const targets=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer");
+    const beam=(x1,y1,x2,y2,color)=>this.beams.push({x1,y1,x2,y2,life:.14,max:.14,color});
+    const lineTargets=(angle,range,width)=>targets.map(e=>{const dx=e.x-p.x,dy=e.y-p.y,along=dx*Math.cos(angle)+dy*Math.sin(angle),side=Math.abs(dx*Math.sin(angle)-dy*Math.cos(angle));return {e,along,side};}).filter(({e,along,side})=>along>=-e.r*.5&&along<=range+e.r*.65&&side<width+e.r*.7).sort((a,b)=>a.along-b.along).map(q=>q.e);
+    const spread=j=>(j-(st.count-1)/2)*.15;
+    if(w.id==="scythe"||w.id==="lance"){
+      for(let j=0;j<st.count;j++){const angle=a+spread(j)*1.8;
+        if(w.id==="scythe"){for(const e of targets){const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy),da=Math.atan2(Math.sin(Math.atan2(dy,dx)-angle),Math.cos(Math.atan2(dy,dx)-angle));if(d<=st.reach+e.r*.65&&Math.abs(da)<w.arc+Math.min(.5,e.r/Math.max(1,d)))this._weaponHit(e,st.damage*(j?.72:1),st,angle);}
+          this.swings.push({x:p.x,y:p.y,a:angle,r:st.reach,arc:w.arc,t:.24,max:.24,hue:w.hue});}
+        else{const hits=lineTargets(angle,st.reach,18);for(const e of hits.slice(0,2+st.pierce))this._weaponHit(e,st.damage*(j?.72:1),st,angle);beam(p.x,p.y,p.x+Math.cos(angle)*st.reach,p.y+Math.sin(angle)*st.reach,"#ffe2a0");}
       }
+    }else if(w.id==="rail"){
+      for(let j=0;j<st.count;j++){const angle=a+spread(j);for(const e of lineTargets(angle,st.reach,10).slice(0,3+st.pierce))this._weaponHit(e,st.damage,st,angle);beam(p.x,p.y,p.x+Math.cos(angle)*st.reach,p.y+Math.sin(angle)*st.reach,"#d3a3ff");}
+    }else if(w.id==="arc"){
+      const first=lineTargets(a,st.reach,36)[0];if(first){let from=p,e=first;const seen=new Set();for(let j=0;j<2+st.count+Math.min(6,st.pierce)&&e;j++){seen.add(e);beam(from.x,from.y,e.x,e.y,"#84eeff");this._weaponHit(e,st.damage*(j===0?1:.72),st,Math.atan2(e.y-from.y,e.x-from.x));from=e;e=targets.filter(o=>o.mass>0&&!seen.has(o)&&dist2(o.x,o.y,from.x,from.y)<(st.reach*.65)**2).sort((u,v)=>dist2(u.x,u.y,from.x,from.y)-dist2(v.x,v.y,from.x,from.y))[0];}}else beam(p.x,p.y,p.x+Math.cos(a)*st.reach*.55,p.y+Math.sin(a)*st.reach*.55,"#558fa8");
+    }else{
+      const count=st.count+(w.id==="acid"?2:0);
+      for(let j=0;j<count&&this.shots.length<200;j++){const angle=a+(j-(count-1)/2)*(w.id==="acid"?.17:.09),speed=w.speed;
+        this.shots.push({x:p.x+Math.cos(angle)*p.r,y:p.y+Math.sin(angle)*p.r,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:w.id==="acid"?8:4,hue:w.hue,dmg:st.damage,stats:st,angle,acid:w.id==="acid",pierceLeft:st.pierce,hit:new Set(),life:st.reach/speed,remaining:st.reach});}
     }
-    if(p.arsenal.rail&&p.railCd<=0){
-      const lvl=p.arsenal.rail,range=560,target=this._nearestThreat(range);
-      if(target){
-        p.railCd=Math.max(.65,3.8-.22*lvl)*p.coolMul;this.music.zapFire();
-        const aim=Math.atan2(target.y-p.y,target.x-p.x);for(const spread of mastery(p,'rail')?[-.18,0,.18]:[0]){const ang=aim+spread,dx=Math.cos(ang)*range,dy=Math.sin(ang)*range;
-        this.beams.push({x1:p.x,y1:p.y,x2:p.x+dx,y2:p.y+dy,life:.24,max:.24});
-        for(const e of this.critters){if(e.mass<=0||e.kind==="grazer")continue;const t=clamp(((e.x-p.x)*dx+(e.y-p.y)*dy)/(range*range),0,1);if(dist2(e.x,e.y,p.x+t*dx,p.y+t*dy)<(e.r*.7+15)**2)this._damageCritter(e,(35+22*lvl)*(mastery(p,'rail')?2:1),Math.cos(ang)*160,Math.sin(ang)*160);}}
-      }
-    }
-    if(p.needler>0){p.needleT-=dt;if(p.needleT<=0){p.needleT=Math.max(.45,2.3-.3*p.needler)*p.coolMul;this._fireNeedle();}}
-    this._extraWeapons(dt);
+    this.music.weaponNote(w.id);
   }
-  _areaDamage(x,y,radius,damage){
-    for(const e of this.critters)if(e.mass>0&&e.kind!=="grazer"&&dist2(x,y,e.x,e.y)<(radius+e.r*.5)**2)this._damageCritter(e,damage,0,0);
-  }
-  _extraWeapons(dt){
-    const p=this.player,ar=p.arsenal,cd=p.organCd||(p.organCd={});this.hazards ||= [];
-    const fire=(id,range,interval,fn)=>{const lv=ar[id]||0;if(!lv)return;cd[id]=Math.max(0,(cd[id]||0)-dt);if(cd[id]>0)return;const e=this._nearestThreat(range);if(!e)return;cd[id]=Math.max(.32,interval*p.coolMul);fn(e,lv);this.music.needle();};
-    const shot=(angle,speed,dmg,extra={})=>{if(this.shots.length>=180)return;this.shots.push({x:p.x,y:p.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,speed,r:5,dmg,life:1.5,homing:false,pierce:false,...extra});};
-    fire("splinter",290,2.2,(e,lv)=>{const a=Math.atan2(e.y-p.y,e.x-p.x);const n=mastery(p,'splinter')?4:2;for(let i=-n;i<=n;i++)shot(a+i*.14,510,9+6*lv,{life:.6,hue:35,pierce:n===4});});
-    fire("arc",380,2.8,(e,lv)=>{let from=p,seen=new Set(),target=e;for(let i=0;i<Math.min(mastery(p,'arc')?14:8,2+lv+(p.resonanceStorm?2:0)+(mastery(p,'arc')?4:0))&&target;i++){seen.add(target);this.beams.push({x1:from.x,y1:from.y,x2:target.x,y2:target.y,life:.2,max:.2,color:"#81dcff"});this._damageCritter(target,(18+10*lv)*(mastery(p,'arc')?1.5:1),0,0);from=target;target=null;let d=(mastery(p,'arc')?330:210)**2;for(const other of this.critters){const v=dist2(from.x,from.y,other.x,other.y);if(other.mass>0&&other.kind!=="grazer"&&!seen.has(other)&&v<d){target=other;d=v;}}}});
-    fire("acid",260,3.1,(e,lv)=>this.hazards.push({kind:"acid",x:e.x,y:e.y,r:(52+lv*8)*(mastery(p,'acid')?1.5:1),dmg:(8+lv*5)*(mastery(p,'acid')?2:1),life:mastery(p,'acid')?7:4,tick:0}));
-    fire("mine",400,2.6,(e,lv)=>this.hazards.push({kind:"mine",x:p.x-Math.cos(p.face||0)*p.r*1.5,y:p.y-Math.sin(p.face||0)*p.r*1.5,r:(65+lv*7)*(mastery(p,'mine')?1.5:1),dmg:24+lv*15,life:9,tick:0}));
-    fire("parasite",480,2.5,(e,lv)=>{for(const spread of mastery(p,'parasite')?[-.12,.12]:[0])shot(Math.atan2(e.y-p.y,e.x-p.x)+spread,480,12+9*lv,{homing:true,target:e,heal:(2+lv+(p.leechCurrent?2:0))*(mastery(p,'parasite')?2:1),hue:335});});
-    fire("lance",620,4.2,(e,lv)=>{for(const spread of mastery(p,'lance')?[-.16,0,.16]:[0])shot(Math.atan2(e.y-p.y,e.x-p.x)+spread,840,45+23*lv+(p.ballisticSpine?20:0),{pierce:true,r:9,life:1.1,hue:55});});
-    if(ar.barbs){cd.barbs=Math.max(0,(cd.barbs||0)-dt);if(cd.barbs<=0){cd.barbs=.22;for(let i=0;i<(mastery(p,'barbs')?12:Math.min(6,2+ar.barbs));i++){const a=this.time*2.8+i*TAU/(mastery(p,'barbs')?12:Math.min(6,2+ar.barbs));this._areaDamage(p.x+Math.cos(a)*(p.r+(mastery(p,'barbs')?42:24)),p.y+Math.sin(a)*(p.r+(mastery(p,'barbs')?42:24)),12,3+ar.barbs*2);}}}
-    for(let i=this.hazards.length-1;i>=0;i--){const h=this.hazards[i];h.life-=dt;h.tick-=dt;if(h.life<=0){this.hazards.splice(i,1);continue;}if(h.kind==="acid"&&h.tick<=0){h.tick=.6;this._areaDamage(h.x,h.y,h.r,h.dmg);}if(h.kind==="mine"&&this.critters.some(e=>e.mass>0&&e.kind!=="grazer"&&dist2(h.x,h.y,e.x,e.y)<(h.r+e.r*.5)**2)){this._areaDamage(h.x,h.y,h.r,h.dmg);this.rings.push({x:h.x,y:h.y,r:10,grow:h.r*3,life:.35,max:.35,color:"#ffc67a"});this.hazards.splice(i,1);if(p.causticBloom)this.hazards.push({kind:"acid",x:h.x,y:h.y,r:h.r,dmg:h.dmg*.22,life:3,tick:0});}}
-    if(this.hazards.length>32)this.hazards.splice(0,this.hazards.length-32);
+  _updateEffects(dt){
+    for(const e of this.critters){if(e.mass<=0)continue;e.frostT=Math.max(0,(e.frostT||0)-dt);if(e.poisonT>0){const active=Math.min(dt,e.poisonT);e.poisonT-=active;this._damageCritter(e,e.poisonDps*active,0,0);if(e.poisonT<=0)e.poisonDps=0;}}
+    for(let j=this.hazards.length-1;j>=0;j--){const h=this.hazards[j];h.life-=dt;h.tick-=dt;if(h.life<=0){this.hazards.splice(j,1);continue;}if(h.tick<=0){h.tick=.35;for(const e of this.critters)if(e.mass>0&&e.kind!=="grazer"&&dist2(e.x,e.y,h.x,h.y)<(h.r+e.r*.5)**2)this._weaponHit(e,h.dmg,h.stats,h.angle);}}
+    if(this.hazards.length>40)this.hazards.splice(0,this.hazards.length-40);
+    this.swings=this.swings.filter(s=>(s.t-=dt)>0);
   }
   _damagePlayer(dmg,x,y) {
     const p=this.player;
     if(this.over||this.won||p.iframes>0)return false;
     const d=Math.hypot(p.x-x,p.y-y)||1;
-    if(p.shieldT>0){this._floater(p.x,p.y-20,"BLOCK","#bdf3ff");p.vx+=(p.x-x)/d*100;p.vy+=(p.y-y)/d*100;return false;}
     if(mastery(p,'ghost')&&(p.phaseReady??0)<=this.time){p.phaseReady=this.time+8;p.iframes=1.4;this._floater(p.x,p.y,'PHASE','#bdf3ff');return false;}
     p.hp=Math.max(0,p.hp-dmg*(p.damageTaken||1));p.iframes=.85;p.lastHurt=this.time;
     p.vx+=(p.x-x)/d*220;p.vy+=(p.y-y)/d*220;
@@ -502,7 +455,7 @@ export class Game {
     if(z===4)q.a=a+Math.PI/4;
     if(z===5)q.circles=Array.from({length:5},(_,i)=>({x:clamp(p.x+Math.cos(a+i*TAU/4)*160*(i!==0),60,this.world-60),y:clamp(p.y+Math.sin(a+i*TAU/4)*160*(i!==0),60,this.world-60),r:78}));
     if(z===7){q.x=clamp(p.x+Math.cos(a+Math.PI*.5)*210,90,this.world-90);q.y=clamp(p.y+Math.sin(a+Math.PI*.5)*210,90,this.world-90);}
-    q.total=q.t;e.special=q;e.flash=1;this.music.setBossTell(.22);this.ui.toast("<b>"+BOSS_SPECIALS[z][0].toUpperCase()+"</b> · "+BOSS_SPECIALS[z][1]);return true;
+    if(z===7){q.t=2.1;}q.total=q.t;e.special=q;e.flash=1;this.music.setBossTell(.22);this.ui.toast("<b>"+BOSS_SPECIALS[z][0].toUpperCase()+"</b> · "+BOSS_SPECIALS[z][1]);return true;
   }
   _resolveBossSpecial(e,q){
     const p=this.player,z=q.kind,dist=(x,y)=>Math.hypot(p.x-x,p.y-y);
@@ -515,7 +468,7 @@ export class Game {
     if(z===3){ring(q.x,q.y,145,"#ff7795");if(dist(q.x,q.y)<145)hit(42,q.x,q.y);e.recovery=1.1;}
     if(z===4){for(let i=0;i<4;i++){const a=q.a+i*TAU/4,dx=Math.cos(a),dy=Math.sin(a),px=p.x-e.x,py=p.y-e.y,along=px*dx+py*dy;this.beams.push({x1:e.x,y1:e.y,x2:e.x+dx*650,y2:e.y+dy*650,life:.35,max:.35,color:"#8cfff2"});if(along>0&&along<650&&Math.abs(px*dy-py*dx)<42)hit(48,e.x,e.y);}e.recovery=.9;}
     if(z===5){for(const v of q.circles){ring(v.x,v.y,v.r,"#ff8d40");if(dist(v.x,v.y)<v.r)hit(55,v.x,v.y);}e.recovery=1.1;}
-    if(z===6){e.shellT=5;ring(e.x,e.y,e.r*1.3,"#c9f5ff");}
+    if(z===6){e.shellT=4;e.shellDamage=0;ring(e.x,e.y,e.r*1.3,"#c9f5ff");}
     if(z===7){ring(q.x,q.y,90,"#85ffca");if(dist(q.x,q.y)>90)hit(75,e.x,e.y);e.recovery=1.2;}
   }
   _bossAttack(e){
@@ -527,35 +480,15 @@ export class Game {
     else if(kind==="spiral"){const n=phase?16:12;for(let i=0;i<n;i++)bullet(a+i*TAU/n,170+i*15+z*8,e.r*.55);}
     else if(kind==="summon"){const n=phase?5:3;for(let i=0;i<n&&this.critters.length<pressureProfile(this.pressure,z).cap+12;i++)this._spawnPressureBeast();}
     else if(kind==="pull"){
-      const d=Math.hypot(e.x-p.x,e.y-p.y)||1;if(d<550&&!p.shieldT){p.vx+=(e.x-p.x)/d*680;p.vy+=(e.y-p.y)/d*680;}
+      const d=Math.hypot(e.x-p.x,e.y-p.y)||1;if(d<550){p.vx+=(e.x-p.x)/d*680;p.vy+=(e.y-p.y)/d*680;}
       for(let i=0;i<10;i++)bullet(a+i*TAU/10,180+z*9);this.rings.push({x:e.x,y:e.y,r:e.r,grow:650,life:.6,max:.6,color:"#ff74c8"});
     }
   }
-  _fireNeedle() {
-    const p = this.player;
-    // nearest hostile-ish critter within range
-    let best = null, bd = 560 * 560;
-    for (const e of this.critters) {
-      if (e.kind === "grazer" || e.mass <= 0) continue;
-      const d2 = dist2(p.x, p.y, e.x, e.y);
-      if (d2 < bd) { bd = d2; best = e; }
-    }
-    if (!best) return;
-    const lvl = p.needler || 1;
-    const a = Math.atan2(best.y - p.y, best.x - p.x);
-    const speed = 720;
-    for(const spread of mastery(p,'needle')?[-.18,0,.18]:[0])this.shots.push({
-      x: p.x, y: p.y, vx: Math.cos(a+spread) * speed, vy: Math.sin(a+spread) * speed,
-      speed, r: 5, dmg: (14 + 8 * lvl)*(mastery(p,'needle')?1.5:1), life: 1.4, homing: true, target: best, pierce: false,
-    });
-    this.music.needle();
-  }
-
-  _damageCritter(e, dmg, kvx, kvy) {
+  _damageCritter(e, dmg, kvx, kvy, bypass=0) {
     if(e.mass<=0)return;
     if(this.player.choirUntil>this.time)dmg*=mastery(this.player,'choir')?2:1+.12*(this.player.choir||0);
-    if(e.kind==='bulwark')dmg*=.68;
-    if(e.boss){if(e.shellT>0)dmg*=.22;if(e.recovery>0)dmg*=1.35;e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0)this._killCritter(e,true);return;}
+    if(e.kind==='bulwark')dmg*=.68+.32*bypass;
+    if(e.boss){if(e.shellT>0)dmg*=.22+.78*bypass;if(e.recovery>0)dmg*=1.35;e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0)this._killCritter(e,true);return;}
     if(e.mass-dmg<=4){this._killCritter(e,true);return;}
     e.mass -= dmg;
     e.flash = 1;
@@ -685,16 +618,16 @@ export class Game {
   _hudState() {
     const p = this.player;
     const dna = clamp(p.dnaXP / dnaCost(p), 0, 1);
-    const wname=[p.arsenal.pulse?"Pulse "+p.arsenal.pulse:"",p.arsenal.rail?"Rail "+p.arsenal.rail:"",p.needler?"Needler "+p.needler:""].filter(Boolean).join(" · ");
+    const wname=weaponStats(p).w.name;
     return {
       zone: this.zone, zoneName: ZONE_SCORES[this.zone].name, zoneSub: ZONE_SCORES[this.zone].sub,
       mass: p.mass, stage: this.depthNodes, stages: ROW_SIZE, mutationLevel:p.nodes, dnaXP:p.dnaXP, dnaNeeded:dnaCost(p), form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
       score: this._scoreTotal(), muts: p.muts.map((m) => m.glyph).join(" "),mutationIcons:mutationInventory(p.muts),
-      dashFrac: 1 - clamp(p.dashCd / (2.6 * p.dashCdMul), 0, 1),
+      
       key: this.music.keyLabel(),
       pressure: this.pressure, maxPressure: this.maxPressure,
       depthTime: this.depthTime, pressGrace: this.pressGraceSec, pressTick: this.pressTickSec,
-      weapon: wname,hp:p.hp,maxHp:p.maxHp,shieldT:p.shieldT,shieldCd:p.shieldCd,dashCd:p.dashCd,gateReady:this._gateReady(),bossName:this.boss?.name,bossMechanic:this.boss?.special?BOSS_SPECIALS[this.zone][0]:this.boss?.shellT>0?'Crystal Shell':this.boss?.recovery>0?'Exposed':'',bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
+      weapon: wname,hp:p.hp,maxHp:p.maxHp,gateReady:this._gateReady(),bossName:this.boss?.name,bossMechanic:this.boss?.special?BOSS_SPECIALS[this.zone][0]:this.boss?.shellT>0?'Crystal Shell':this.boss?.recovery>0?'Exposed':'',bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
       needler: p.needler || 0,
     };
   }
@@ -746,44 +679,22 @@ export class Game {
     ctx.save();ctx.font="700 10px system-ui";ctx.textAlign="center";ctx.lineWidth=3;ctx.strokeStyle="#14202e";ctx.fillStyle="#ffd479";ctx.strokeText("DIVE",x,y+17);ctx.fillText("DIVE",x,y+17);ctx.restore();
   }
   _movePlayer(dt){
-    const moveDt=dt*this.motionScale;
-    const p=this.player,w=this._screenToWorld(this.pointer.x,this.pointer.y);
-    let ax=w.x-p.x,ay=w.y-p.y,ad=Math.hypot(ax,ay);
-    let kx=0,ky=0;
-    if(this.keys.a||this.keys.arrowleft)kx--;if(this.keys.d||this.keys.arrowright)kx++;
-    if(this.keys.w||this.keys.arrowup)ky--;if(this.keys.s||this.keys.arrowdown)ky++;
-    const keyboard=!!(kx||ky),dashing=p.dashT>0;
-    const active=this.pointer.down||keyboard||dashing;
-    if(keyboard){ax=kx;ay=ky;ad=Math.hypot(ax,ay);}
-    else if(!this.pointer.down&&dashing){ax=Math.cos(p.face);ay=Math.sin(p.face);ad=220;}
-    if(!active){
-      // Exact integration of exponential water drag, independent of frame rate.
-      // Releasing thrust preserves velocity, but does not keep propelling the organism.
-      const drag=9,decay=Math.exp(-drag*moveDt),travel=(1-decay)/drag;
-      const nx=p.x+p.vx*travel,ny=p.y+p.vy*travel;
-      p.x=clamp(nx,40,this.world-40);p.y=clamp(ny,40,this.world-40);
-      p.vx=nx===p.x?p.vx*decay:0;p.vy=ny===p.y?p.vy*decay:0;
-      if(Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
-    }
-    else if(ad<3&&!keyboard&&!dashing){p.vx=p.vy=0;}
-    else{
-      if(ad<1){ax=Math.cos(p.face);ay=Math.sin(p.face);ad=1;}
-      ax/=ad;ay/=ad;
-      const speedBase=295*p.speedMul*clamp(26/p.r,.55,1.25);
-      const arrive=keyboard||dashing?1:clamp(ad/95,.12,1);
-      const spd=speedBase*arrive+(dashing?560*(p.dashBoost||1):0);
-      const lerp=Math.min(1,moveDt*(dashing?12:8));
-      p.vx+=(ax*spd-p.vx)*lerp;p.vy+=(ay*spd-p.vy)*lerp;
-      if(this.pointer.down&&!keyboard&&!dashing&&moveDt>0){
-        const travel=Math.hypot(p.vx,p.vy)*moveDt;
-        if(travel>ad||ad<12){const v=Math.min(spd,ad/moveDt);p.vx=ax*v;p.vy=ay*v;}
-      }
-      p.x=clamp(p.x+p.vx*moveDt,40,this.world-40);p.y=clamp(p.y+p.vy*moveDt,40,this.world-40);
-      if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
-    }
-    p.dashT=Math.max(0,p.dashT-dt);p.dashCd=Math.max(0,p.dashCd-dt);p.iframes=Math.max(0,p.iframes-dt);
+    const moveDt=dt*this.motionScale,p=this.player;
+    let x=0,y=0;
+    if(this.pointer.down){if(this.moveVector){x=this.moveVector.x;y=this.moveVector.y;}else{const w=this._screenToWorld(this.pointer.x,this.pointer.y);x=w.x-p.x;y=w.y-p.y;const d=Math.hypot(x,y);if(d>0){x=x/d*Math.min(1,d/95);y=y/d*Math.min(1,d/95);}}}
+    let kx=0,ky=0;if(this.keys.a||this.keys.arrowleft)kx--;if(this.keys.d||this.keys.arrowright)kx++;if(this.keys.w||this.keys.arrowup)ky--;if(this.keys.s||this.keys.arrowdown)ky++;
+    if(kx||ky){x=kx;y=ky;}
+    const length=Math.hypot(x,y),drag=9,decay=Math.exp(-drag*moveDt),travel=(1-decay)/drag;
+    if(length>1){x/=length;y/=length;}
+    const speed=310*p.speedMul*clamp(26/p.r,.55,1.25);
+    const tx=x*speed,ty=y*speed,oldX=p.vx,oldY=p.vy;
+    const nx=p.x+tx*moveDt+(oldX-tx)*travel,ny=p.y+ty*moveDt+(oldY-ty)*travel;
+    p.x=clamp(nx,40,this.world-40);p.y=clamp(ny,40,this.world-40);
+    p.vx=nx===p.x?tx+(oldX-tx)*decay:0;p.vy=ny===p.y?ty+(oldY-ty)*decay:0;
+    if(length<.01&&Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
+    if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
+    p.iframes=Math.max(0,p.iframes-dt);
     p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();
-    return dashing&&active;
   }
   _step(dt) {
     this.time += dt;
@@ -826,12 +737,11 @@ export class Game {
     const profile=pressureProfile(this.pressure,this.zone);
     this._maintainEnemyDensity(dt,profile);
     this.frenzy=profile.frenzy;
-    p.shieldT=Math.max(0,p.shieldT-dt);p.shieldCd=Math.max(0,p.shieldCd-dt);
-    this._autoWeapons(dt);
+    this._updateEffects(dt);this._attackWeapon(dt);
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // Touch target is active only while the primary finger is held.
-    const prevX=p.x,prevY=p.y,dashing=this._movePlayer(dt);
+    this._movePlayer(dt);
 
     // lure: gentle attract
     if (p.lure > 0) {
@@ -865,14 +775,14 @@ export class Game {
       e.wob += moveDt * 2; e.biteCd = Math.max(0, e.biteCd - dt); e.flash = Math.max(0, e.flash - dt * 4);
       this._ai(e, dt);
       if(this.over)return;
-      e.x += e.vx * moveDt; e.y += e.vy * moveDt;
+      const frost=e.frostT>0?1-e.frostSlow:1;e.x += e.vx * moveDt*frost; e.y += e.vy * moveDt*frost;
       e.x = clamp(e.x, 40, this.world - 40); e.y = clamp(e.y, 40, this.world - 40);
       if (Math.hypot(e.vx, e.vy) > 20) e.face = Math.atan2(e.vy, e.vx);
     }
 
     // ---- eating: player eats food / smaller critters ----
-    const maw = p.r * (0.85 * p.mawMul + (dashing ? 0.3 : 0));
-    const eatMul = 0.92 * p.mawMul + (dashing ? 0.22 : 0);
+    const maw = p.r * .85 * p.mawMul;
+    const eatMul = .92*p.mawMul;
     for (let i = this.foods.length - 1; i >= 0; i--) {
       const f = this.foods[i];
       const rr = maw * 0.55 + f.r;
@@ -885,17 +795,6 @@ export class Game {
     for (let i = this.critters.length - 1; i >= 0; i--) {
       const e = this.critters[i];
       if(e.mass<=0){this.critters.splice(i,1);continue;}
-      if(dashing&&e.kind!=="grazer"&&!p.ramHits?.has(e)){
-        const dx=p.x-prevX,dy=p.y-prevY,t=clamp(((e.x-prevX)*dx+(e.y-prevY)*dy)/(dx*dx+dy*dy||1),0,1);
-        const rr=p.r*.9+e.r*(e.boss?.95:.8);
-        if(dist2(prevX+t*dx,prevY+t*dy,e.x,e.y)<rr*rr){
-          this._ramEnemy(e);
-          if(this.over)return;
-          if(e.mass<=0)continue;
-          // Ramming is a strike, not an automatic meal in the same instant.
-          continue;
-        }
-      }
       // Spiny organisms must be softened by weapons, not swallowed while their thorns are intact.
       if (this.zone<7 && !e.boss && !e.guardianBrood && (e.kind!=="urchin"||e.mass<12) && e.mass < p.mass * eatMul) {
         const rr = maw * 0.6 + e.r * 0.6;
@@ -913,7 +812,6 @@ export class Game {
           e.biteCd=.95;
           const dmg=(e.boss?26+profile.damage*.6:9+this.zone*1.5+profile.damage*(1-(p.gills||0)))*(e.biteMul??1);
           const hit=this._damagePlayer(dmg,e.x,e.y);
-          if(p.spines>0&&(hit||p.shieldT>0))this._damageCritter(e,(10+p.spines*9)*(mastery(p,'spines')?3:1),0,0);
           if(this.over)return;
         }
       }
@@ -926,33 +824,15 @@ export class Game {
       if(this.over)return;
     }
 
-    // ---- player projectiles (needler spines) ----
-    for (let i = this.shots.length - 1; i >= 0; i--) {
-      const s = this.shots[i];
-      s.life -= dt;
-      // gentle homing for needles
-      if (s.homing && s.target && s.target.mass > 1) {
-        const dx = s.target.x - s.x, dy = s.target.y - s.y, d = Math.hypot(dx, dy) || 1;
-        s.vx += (dx / d * s.speed - s.vx) * Math.min(1, dt * 5);
-        s.vy += (dy / d * s.speed - s.vy) * Math.min(1, dt * 5);
-      }
-      s.x += s.vx * moveDt; s.y += s.vy * moveDt;
-      let dead = s.life <= 0 || s.x < 0 || s.x > this.world || s.y < 0 || s.y > this.world;
-      if (!dead) {
-        for (const e of this.critters) {
-          if (e.mass <= 1 || e.kind==="grazer" || (s.hit && s.hit.has(e))) continue;
-          const rr = e.r * 0.7 + s.r;
-          if (dist2(s.x, s.y, e.x, e.y) < rr * rr) {
-            this._damageCritter(e, s.dmg, s.vx, s.vy);
-            if(s.heal)p.hp=Math.min(p.maxHp,p.hp+s.heal);
-            this._burst(s.x, s.y, "#ffe08a", 6, 160);
-            if (s.pierce) { (s.hit = s.hit || new Set()).add(e); }
-            else { dead = true; }
-            break;
-          }
-        }
-      }
-      if (dead) this.shots.splice(i, 1);
+    // Directional weapon projectiles, swept collision to avoid tunneling on fast beats.
+    for(let j=this.shots.length-1;j>=0;j--){
+      const s=this.shots[j],px=s.x,py=s.y;const distance=Math.min(s.remaining,Math.hypot(s.vx,s.vy)*moveDt);
+      s.x+=Math.cos(s.angle)*distance;s.y+=Math.sin(s.angle)*distance;s.remaining-=distance;
+      let dead=false;const dx=s.x-px,dy=s.y-py,dd=dx*dx+dy*dy||1;
+      const hits=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!s.hit.has(e)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
+      for(const {e,u} of hits){s.hit.add(e);this._weaponHit(e,s.dmg,s.stats,s.angle);if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
+      dead=dead||s.remaining<=.01||s.x<0||s.y<0||s.x>this.world||s.y>this.world;
+      if(dead){if(s.acid)this.hazards.push({kind:"acid",x:s.x,y:s.y,r:32+s.stats.reach*.12,dmg:s.dmg*.42,stats:s.stats,angle:s.angle,life:2.2,tick:0});this.shots.splice(j,1);}
     }
 
     // Boss reward takes precedence over other choices and the gate.
@@ -1245,6 +1125,7 @@ export class Game {
     if(!this.pendingEvolve||!this.pendingChoices?.includes(m)||this.won||this.over)return;
     const p=this.player;
     if(m.form&&!this.formRewardPending)return;
+    if(m.weapon){if(!this.equipWeapon(m.id))return;p.nodes++;this.pendingEvolve=false;this.pendingChoices=null;this._recordDepthNode();this.ui.toast(m.glyph+' '+m.name+' equipped · mutations retained');this.ui.hud(this._hudState());return;}
     if(!m.form&&(mastery(p,m.id)||mutationLevel(p,m.id)>=10&&!m.super||m.super&&mutationLevel(p,m.id)!==10))return;
     m.apply(p);
     if(m.form){
@@ -1438,7 +1319,18 @@ export class Game {
     }ctx.restore();
   }
   _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.motionTime,this.beatPulse);if(e.guardianBrood){ctx.save();ctx.strokeStyle='#ffd479';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.25,0,TAU);ctx.stroke();if(this.boss){ctx.strokeStyle='rgba(255,215,100,.35)';ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(this.boss.x,this.boss.y);ctx.stroke();}ctx.restore();}if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
-  _drawPlayer(ctx,p){drawOrganism(ctx,p,this.motionTime,this.beatPulse);if(p.arsenal.barbs){ctx.save();ctx.fillStyle='#a4e68a';const n=(mastery(p,'barbs')?12:Math.min(6,2+p.arsenal.barbs));for(let i=0;i<n;i++){const a=this.time*2.8+i*TAU/n;ctx.beginPath();ctx.arc(p.x+Math.cos(a)*(p.r+(mastery(p,'barbs')?42:24)),p.y+Math.sin(a)*(p.r+(mastery(p,'barbs')?42:24)),5,0,TAU);ctx.fill();}ctx.restore();}if(p.shieldT>0){ctx.save();ctx.strokeStyle="#adf6ff";ctx.fillStyle="rgba(130,220,255,.12)";ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x,p.y,p.r*1.25,0,TAU);ctx.fill();ctx.stroke();ctx.restore();}}
+  _drawPlayer(ctx,p){
+    drawOrganism(ctx,p,this.motionTime,this.beatPulse);
+    const w=weaponStats(p).w,angle=p.aimFace??p.face??0,r=p.r;
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(angle);ctx.lineJoin="round";ctx.lineCap="round";
+    const color="hsl("+w.hue+" 85% 72%)";ctx.strokeStyle=color;ctx.fillStyle="hsla("+w.hue+" 65% 40% / .65)";ctx.lineWidth=2;
+    if(w.id==="scythe"){ctx.beginPath();ctx.moveTo(r*.2,-r*.45);ctx.quadraticCurveTo(r*1.9,-r*1.3,r*2.5,-r*.15);ctx.quadraticCurveTo(r*1.65,-r*.65,r*.8,r*.25);ctx.closePath();ctx.fill();ctx.stroke();}
+    else if(w.id==="lance"){ctx.beginPath();ctx.moveTo(r*.25,-r*.42);ctx.lineTo(r*2.7,0);ctx.lineTo(r*.25,r*.42);ctx.closePath();ctx.fill();ctx.stroke();}
+    else{for(const side of [-1,1]){ctx.beginPath();ctx.moveTo(r*.1,side*r*.5);ctx.quadraticCurveTo(r*1.3,side*r*.8,r*(w.id==="rail"?2:1.5),side*r*.18);ctx.lineTo(r*.7,side*r*.1);ctx.closePath();ctx.fill();ctx.stroke();}}
+    if(this.aim.active){ctx.globalAlpha=.32;ctx.setLineDash([5,6]);ctx.beginPath();ctx.moveTo(r*2.8,0);ctx.lineTo(r*4.3,0);ctx.stroke();}
+    ctx.restore();
+    for(const s of this.swings){ctx.save();ctx.globalAlpha=s.t/s.max*.75;ctx.strokeStyle="hsl("+s.hue+" 90% 72%)";ctx.lineWidth=8;ctx.beginPath();ctx.arc(s.x,s.y,s.r,s.a-s.arc,s.a+s.arc);ctx.stroke();ctx.restore();}
+  }
 
   _drawGate(ctx, gt) {
     const t = this.time * 2 + gt.seed * 5;

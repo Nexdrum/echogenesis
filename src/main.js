@@ -1,7 +1,7 @@
 /* FLUX wiring — menus, HUD, input, music visualizer. */
 import { FluxMusic, ZONE_SCORES } from "./audio.js";
 import { Game } from "./game.js";
-import { TouchControls, bindChoiceButton } from "./input.js";
+import { TwinStickControls, bindChoiceButton } from "./input.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
@@ -34,8 +34,7 @@ const ui = {
     $("pressBar").style.width = `${Math.min(100, (s.pressure / s.maxPressure) * 100)}%`;
     $("pressBar").classList.toggle("hot", s.pressure >= 3);
     $("keyEl").textContent = `♪ ${s.key}`;
-    $("dashBar").style.width = `${Math.round(s.dashFrac * 100)}%`;
-    $("wpnEl").textContent=s.weapon?"AUTO · "+s.weapon:"No weapons";
+    $("wpnEl").textContent=s.weapon;
     $("healthBar").style.width=(100*s.hp/s.maxHp)+"%";
     $("healthText").textContent="HP "+Math.ceil(s.hp)+"/"+s.maxHp;
     $("objective").textContent=s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":"Grow → guardian";
@@ -44,9 +43,6 @@ const ui = {
     $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
     const key=s.mutationIcons.map(x=>x.id+":"+x.level+":"+x.super).join("|");
     if(key!==lastInventory){lastInventory=key;const strip=$("mutationStrip");strip.replaceChildren();strip.hidden=!s.mutationIcons.length;for(const item of s.mutationIcons){const chip=document.createElement("span");chip.className="mutation-chip"+(item.super?" super-chip":"");chip.title=item.name+" Lv "+item.level+" — "+item.desc;chip.setAttribute("aria-label",item.name+" level "+item.level);const icon=document.createElement("span"),level=document.createElement("b");icon.textContent=item.glyph;level.textContent=item.super?'★':item.level;chip.append(icon,level);strip.append(chip);}}
-    const shield=$("zapBtn"),dash=$("dashBtn");
-    shield.classList.toggle("ready",s.shieldCd<=0||s.shieldT>0);shield.textContent=s.shieldT>0?"SHIELD ACTIVE":s.shieldCd>0?"SHIELD "+s.shieldCd.toFixed(1)+"s":"SHIELD READY";
-    dash.classList.toggle("ready",s.dashCd<=0);dash.textContent=s.dashCd>0?"DASH "+s.dashCd.toFixed(1)+"s":"DASH READY";
   },
   toast(html) {
     const t = $("toast");
@@ -61,15 +57,15 @@ const ui = {
     requestAnimationFrame(() => { f.style.transition = "opacity .5s"; f.style.opacity = "0"; });
   },
   evolve(picks, type="mutation") {
-    controls.cancelAction();music.setBossTell(0);
+    music.setBossTell(0);
     $("evoHeading").textContent=type==="form"?"Metamorphosis":"New adaptation";
-    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Choose your new body plan and unlock the dive.":"Choose an adaptation. Keep steering with your first finger." ;
+    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Choose your new body plan and unlock the dive.":"Choose a passive adaptation or replace your weapon." ;
     const ov = $("evolveOverlay"), box = $("evolveCards");
     box.innerHTML = "";
     picks.forEach((m) => {
       const d = document.createElement("button");
       d.className = "mut-card"+(m.super?" super-card":"");
-      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?"":`<small>${m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
+      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?"":`<small>${m.weapon?"WEAPON REPLACEMENT":m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
       bindChoiceButton(d,()=>{if(!game.pendingEvolve||!game.pendingChoices?.includes(m))return;game.chooseMutation(m);if(!game.pendingEvolve)ov.hidden=true;});
       box.appendChild(d);
     });
@@ -110,36 +106,26 @@ music.onPluck = (label) => {
   while (trail.children.length > 7) trail.lastChild.remove();
 };
 
-// Gestures share the playfield, but never steal the primary steering pointer.
+// Floating sticks: left movement, right aim/fire, independent pointer capture.
 const canPlay=()=>game.running&&!game.paused&&!game.pendingEvolve&&!game.over&&!game.won;
-const controls=new TouchControls({
- steer(x,y){game.setSteering(x,y);music.setTouch(x/Math.max(1,innerWidth),y/Math.max(1,innerHeight),true);},
- stop(){game.releaseSteering();music.setTouch(.5,.5,false);},
- dash(x,y){if(!canPlay())return;const p=game.player,w=game._screenToWorld(x,y);game.tryDash(Math.hypot(w.x-p.x,w.y-p.y)>3?Math.atan2(w.y-p.y,w.x-p.x):p.face);},
- shield(){if(canPlay())game.tryShield();}
+const controls=new TwinStickControls({
+ move(x,y,sx,sy){game.setMoveVector(x,y);music.setTouch(sx/Math.max(1,innerWidth),sy/Math.max(1,innerHeight),true);},
+ stopMove(){game.releaseSteering();music.setTouch(.5,.5,false);},
+ aim(x,y){game.setAim(x,y);},stopAim(){game.releaseAim();}
 });
 function resetSteering(){controls.reset();game.releaseSteering(true);}
-canvas.addEventListener("pointerdown",e=>{
- if(!canPlay())return;
- if(e.pointerType==="mouse"&&e.button!==0){if(e.button===2){e.preventDefault();game.tryShield();}return;}
- e.preventDefault();controls.down(e.pointerId,e.clientX,e.clientY,performance.now());
- try{canvas.setPointerCapture(e.pointerId);}catch{}
-});
+function renderSticks(){
+ for(const [id,s] of [["moveStick",controls.moveStick],["aimStick",controls.aimStick]]){const el=$(id);el.hidden=!s||!game.running||game.paused||game.pendingEvolve||game.over||game.won;if(s){el.style.left=s.x+"px";el.style.top=s.y+"px";el.firstElementChild.style.transform="translate("+s.dx*38+"px,"+s.dy*38+"px)";}}
+ requestAnimationFrame(renderSticks);
+}
+renderSticks();
+canvas.addEventListener("pointerdown",e=>{if(!canPlay())return;e.preventDefault();controls.down(e.pointerId,e.clientX,e.clientY);try{canvas.setPointerCapture(e.pointerId);}catch{}});
 canvas.addEventListener("pointermove",e=>{if(game.running&&!game.paused&&!game.over&&!game.won)controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
-canvas.addEventListener("pointerup",e=>controls.up(e.pointerId,performance.now()));
-for(const event of ["pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId,performance.now(),true));
+for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId));
 addEventListener("blur",resetSteering);
-addEventListener("keydown", (e) => {
-  game.keys[e.key.toLowerCase()] = true;
-  if (e.code === "Space") { e.preventDefault(); game.tryDash(); }
-  if (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "shift") game.tryShield();
-  if (e.key.toLowerCase() === "m") toggleMute();
-  if (e.key.toLowerCase() === "p") togglePause();
-});
-addEventListener("keyup", (e) => { game.keys[e.key.toLowerCase()] = false; });
-addEventListener("contextmenu", (e) => {
-  if (canPlay()||game.pendingEvolve) e.preventDefault();
-});
+addEventListener("keydown",e=>{game.keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==="m")toggleMute();if(e.key.toLowerCase()==="p")togglePause();});
+addEventListener("keyup",e=>{game.keys[e.key.toLowerCase()]=false;});
+addEventListener("contextmenu",e=>{if(game.running)e.preventDefault();});
 function toggleMute() {
   music.ensure();
   const m = music.toggleMute();
@@ -165,7 +151,7 @@ function beginGame() {
   game.paused = false;
   $("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
   game.start(0);
-  ui.toast("Hold to swim · Second-finger tap: dash · Second-finger hold: shield");
+  ui.toast("Left stick: swim · Right stick: aim and attack");
 }
 
 bindChoiceButton($("skipMutationBtn"),()=>{if(game.skipMutation())$("evolveOverlay").hidden=true;});

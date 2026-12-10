@@ -1,45 +1,11 @@
-// Primary touch owns steering; the secondary finger owns action gestures.
-export const SHIELD_HOLD_MS=250;
-export class TouchControls {
- constructor(actions,timers={set:(fn,ms)=>setTimeout(fn,ms),clear:id=>clearTimeout(id)}){
-  this.actions=actions;this.timers=timers;this.primary=null;this.position=null;this.secondary=new Set();this.action=null;
- }
- down(id,x,y,now){
-  if(this.primary===id||this.secondary.has(id))return;
-  if(this.primary===null){this.primary=id;this.position={x,y};this.actions.steer(x,y);return;}
-  this.secondary.add(id);
-  if(this.action||this.secondary.size!==1)return;
-  const action={id,now,held:false,timer:null};this.action=action;
-  action.timer=this.timers.set(()=>{
-   if(this.action!==action||this.primary===null||!this.secondary.has(id))return;
-   action.held=true;action.timer=null;this.actions.shield();
-  },SHIELD_HOLD_MS);
- }
- move(id,x,y){
-  if(id!==this.primary)return;
-  this.position={x,y};this.actions.steer(x,y);
- }
- cancelAction(){this._cancelAction();}
- _cancelAction(){
-  if(this.action&&this.action.timer!==null)this.timers.clear(this.action.timer);
-  this.action=null;
- }
- up(id,now,cancel=false){
-  if(id===this.primary){
-   this._cancelAction();this.primary=null;this.position=null;this.actions.stop();return;
-  }
-  this.secondary.delete(id);
-  const action=this.action;
-  if(!action||id!==action.id)return;
-  this._cancelAction();
-  if(cancel||this.primary===null||action.held)return;
-  // A timer can be delayed on a busy phone. Classify by elapsed time on release too.
-  if(now-action.now>=SHIELD_HOLD_MS){this.actions.shield();return;}
-  const {x,y}=this.position;this.actions.dash(x,y);
- }
- reset(){this._cancelAction();this.primary=null;this.position=null;this.secondary.clear();this.actions.stop();}
+// Floating independent sticks. Initial touch chooses a role by screen half.
+export class TwinStickControls{
+ constructor(actions,width=()=>innerWidth){this.actions=actions;this.width=width;this.moveStick=null;this.aimStick=null;}
+ down(id,x,y){if(this.moveStick?.id===id||this.aimStick?.id===id)return;const role=x<this.width()/2?"moveStick":"aimStick";if(this[role])return;this[role]={id,x,y,dx:0,dy:0};}
+ move(id,x,y){const role=this.moveStick?.id===id?"moveStick":this.aimStick?.id===id?"aimStick":null;if(!role)return;const s=this[role],dx=x-s.x,dy=y-s.y,d=Math.hypot(dx,dy),r=48;s.dx=dx/Math.max(r,d);s.dy=dy/Math.max(r,d);const active=d>7;this.actions[role==="moveStick"?"move":"aim"](active?s.dx:0,active?s.dy:0,x,y);}
+ up(id){if(this.moveStick?.id===id){this.moveStick=null;this.actions.stopMove();}if(this.aimStick?.id===id){this.aimStick=null;this.actions.stopAim();}}
+ reset(){this.moveStick=null;this.aimStick=null;this.actions.stopMove();this.actions.stopAim();}
 }
-
 // Native click can be suppressed for non-primary touch pointers on Android.
 // Resolve each touch independently on its own release, without disturbing steering.
 export function bindChoiceButton(button,choose){
