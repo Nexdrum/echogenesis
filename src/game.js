@@ -1,6 +1,6 @@
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
-import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat } from "./biology.js";
+import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep } from "./biology.js";
 
 export const ZONE_ART = [
   { sky: ["#0b3b5e", "#061a30", "#02060f"], fog: "rgba(90,200,255,0.05)", mote: "#9fdcff", food: [0.42, 0.5, 0.13], gate: "#5df2c8" },
@@ -192,7 +192,7 @@ export class Game {
       dashing: 0,
       arsenal: {}, coolMul: 1, weaponId:randomWeapon().id, weaponCd:0, aimFace:0, attackT:0,
     };
-    this.releaseSteering(true);this.releaseAim();
+    initWeaponVisual(this.player,true);this.releaseSteering(true);this.releaseAim();
     this._syncR(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
     this._buildWorld();
@@ -329,7 +329,7 @@ export class Game {
   releaseSteering(hard=false){this.pointer.down=false;this.moveVector=null;if(hard&&this.player){this.player.vx=0;this.player.vy=0;}}
   setAim(x,y){const d=Math.hypot(x,y);if(d>.01){this.aim={x:x/d,y:y/d,active:true};if(this.player)this.player.aimFace=Math.atan2(y,x); }else this.releaseAim();}
   releaseAim(){this.aim.active=false;}
-  equipWeapon(id){if(!WEAPONS.some(w=>w.id===id))return false;this.player.weaponId=id;this.player.weaponCd=0;this.player.attackT=0;this.shots=[];this.hazards=[];this.beams=[];return true;}
+  equipWeapon(id){if(!WEAPONS.some(w=>w.id===id))return false;this.player.weaponId=id;this.player.weaponCd=0;this.player.attackT=0;this.shots=[];this.hazards=[];this.beams=[];this.swings=[];initWeaponVisual(this.player);return true;}
   _weaponHit(e,damage,stats,angle=0){
     if(e.mass<=0)return;
     const p=this.player,crit=Math.random()<stats.crit;
@@ -348,25 +348,29 @@ export class Game {
     const p=this.player;p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
     if(!this.aim.active||p.weaponCd>0)return;
     const st=weaponStats(p),w=st.w,a=Math.atan2(this.aim.y,this.aim.x);p.aimFace=a;p.attackT=Math.min(.24,st.interval);p.weaponCd=st.interval;
+    triggerWeaponVisual(p,st,a);
+    const tip=weaponTip(p,this.motionTime,this.beatPulse,a);
     const targets=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer");
-    const beam=(x1,y1,x2,y2,color)=>this.beams.push({x1,y1,x2,y2,life:.14,max:.14,color});
+    const beam=(x1,y1,x2,y2,color)=>this.beams.push({x1,y1,x2,y2,life:.14,max:.14,color,weapon:w.id});
     const lineTargets=(angle,range,width)=>targets.map(e=>{const dx=e.x-p.x,dy=e.y-p.y,along=dx*Math.cos(angle)+dy*Math.sin(angle),side=Math.abs(dx*Math.sin(angle)-dy*Math.cos(angle));return {e,along,side};}).filter(({e,along,side})=>along>=-e.r*.5&&along<=range+e.r*.65&&side<width+e.r*.7).sort((a,b)=>a.along-b.along).map(q=>q.e);
     const spread=j=>(j-(st.count-1)/2)*.15;
     if(w.id==="scythe"||w.id==="lance"){
       for(let j=0;j<st.count;j++){const angle=a+spread(j)*1.8;
         if(w.id==="scythe"){for(const e of targets){const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy),da=Math.atan2(Math.sin(Math.atan2(dy,dx)-angle),Math.cos(Math.atan2(dy,dx)-angle));if(d<=st.reach+e.r*.65&&Math.abs(da)<w.arc+Math.min(.5,e.r/Math.max(1,d)))this._weaponHit(e,st.damage*(j?.72:1),st,angle);}
-          this.swings.push({x:p.x,y:p.y,a:angle,r:st.reach,arc:w.arc,t:.24,max:.24,hue:w.hue});}
-        else{const hits=lineTargets(angle,st.reach,18);for(const e of hits.slice(0,2+st.pierce))this._weaponHit(e,st.damage*(j?.72:1),st,angle);beam(p.x,p.y,p.x+Math.cos(angle)*st.reach,p.y+Math.sin(angle)*st.reach,"#ffe2a0");}
+          this.swings.push({x:p.x,y:p.y,a:angle,r:st.reach,arc:w.arc,t:p.visual.duration,max:p.visual.duration,hue:w.hue,dir:p.visual.dir});}
+        else{const hits=lineTargets(angle,st.reach,18);for(const e of hits.slice(0,2+st.pierce))this._weaponHit(e,st.damage*(j?.72:1),st,angle);const muzzle=weaponTip(p,this.motionTime,this.beatPulse,angle);beam(muzzle.x,muzzle.y,p.x+Math.cos(angle)*st.reach,p.y+Math.sin(angle)*st.reach,"#ffe2a0");}
       }
     }else if(w.id==="rail"){
-      for(let j=0;j<st.count;j++){const angle=a+spread(j);for(const e of lineTargets(angle,st.reach,10).slice(0,3+st.pierce))this._weaponHit(e,st.damage,st,angle);beam(p.x,p.y,p.x+Math.cos(angle)*st.reach,p.y+Math.sin(angle)*st.reach,"#d3a3ff");}
+      for(let j=0;j<st.count;j++){const angle=a+spread(j);for(const e of lineTargets(angle,st.reach,10).slice(0,3+st.pierce))this._weaponHit(e,st.damage,st,angle);const muzzle=weaponTip(p,this.motionTime,this.beatPulse,angle);beam(muzzle.x,muzzle.y,p.x+Math.cos(angle)*st.reach,p.y+Math.sin(angle)*st.reach,"#d3a3ff");}
     }else if(w.id==="arc"){
-      const first=lineTargets(a,st.reach,36)[0];if(first){let from=p,e=first;const seen=new Set();for(let j=0;j<2+st.count+Math.min(6,st.pierce)&&e;j++){seen.add(e);beam(from.x,from.y,e.x,e.y,"#84eeff");this._weaponHit(e,st.damage*(j===0?1:.72),st,Math.atan2(e.y-from.y,e.x-from.x));from=e;e=targets.filter(o=>o.mass>0&&!seen.has(o)&&dist2(o.x,o.y,from.x,from.y)<(st.reach*.65)**2).sort((u,v)=>dist2(u.x,u.y,from.x,from.y)-dist2(v.x,v.y,from.x,from.y))[0];}}else beam(p.x,p.y,p.x+Math.cos(a)*st.reach*.55,p.y+Math.sin(a)*st.reach*.55,"#558fa8");
+      const first=lineTargets(a,st.reach,36)[0];if(first){let from=p,e=first;const seen=new Set();for(let j=0;j<2+st.count+Math.min(6,st.pierce)&&e;j++){seen.add(e);beam(j===0?tip.x:from.x,j===0?tip.y:from.y,e.x,e.y,"#84eeff");this._weaponHit(e,st.damage*(j===0?1:.72),st,Math.atan2(e.y-from.y,e.x-from.x));from=e;e=targets.filter(o=>o.mass>0&&!seen.has(o)&&dist2(o.x,o.y,from.x,from.y)<(st.reach*.65)**2).sort((u,v)=>dist2(u.x,u.y,from.x,from.y)-dist2(v.x,v.y,from.x,from.y))[0];}}else beam(tip.x,tip.y,p.x+Math.cos(a)*st.reach*.55,p.y+Math.sin(a)*st.reach*.55,"#558fa8");
     }else{
       const count=st.count+(w.id==="acid"?2:0);
       for(let j=0;j<count&&this.shots.length<200;j++){const angle=a+(j-(count-1)/2)*(w.id==="acid"?.17:.09),speed=w.speed;
-        this.shots.push({x:p.x+Math.cos(angle)*p.r,y:p.y+Math.sin(angle)*p.r,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:w.id==="acid"?8:4,hue:w.hue,dmg:st.damage,stats:st,angle,acid:w.id==="acid",pierceLeft:st.pierce,hit:new Set(),life:st.reach/speed,remaining:st.reach});}
+        const x0=p.x+Math.cos(angle)*p.r,y0=p.y+Math.sin(angle)*p.r,offset=Math.max(0,(tip.x-x0)*Math.cos(angle)+(tip.y-y0)*Math.sin(angle));
+        this.shots.push({x:tip.x,y:tip.y,launchX:x0,launchY:y0,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:w.id==="acid"?8:4,hue:w.hue,dmg:st.damage,stats:st,angle,acid:w.id==="acid",pierceLeft:st.pierce,hit:new Set(),life:st.reach/speed,remaining:Math.max(1,st.reach-offset)});}
     }
+    if(w.id!=="scythe"&&w.id!=="lance")this._burst(tip.x,tip.y,`hsl(${w.hue} 92% 75%)`,w.id==="acid"?5:3,w.id==="acid"?100:145);
     this.music.weaponNote(w.id);
   }
   _updateEffects(dt){
@@ -737,7 +741,7 @@ export class Game {
     const profile=pressureProfile(this.pressure,this.zone);
     this._maintainEnemyDensity(dt,profile);
     this.frenzy=profile.frenzy;
-    this._updateEffects(dt);this._attackWeapon(dt);
+    advanceWeaponVisual(p,dt);this._updateEffects(dt);this._attackWeapon(dt);
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // Touch target is active only while the primary finger is held.
@@ -826,7 +830,7 @@ export class Game {
 
     // Directional weapon projectiles, swept collision to avoid tunneling on fast beats.
     for(let j=this.shots.length-1;j>=0;j--){
-      const s=this.shots[j],px=s.x,py=s.y;const distance=Math.min(s.remaining,Math.hypot(s.vx,s.vy)*moveDt);
+      const s=this.shots[j],px=s.launchX??s.x,py=s.launchY??s.y;delete s.launchX;delete s.launchY;const distance=Math.min(s.remaining,Math.hypot(s.vx,s.vy)*moveDt);
       s.x+=Math.cos(s.angle)*distance;s.y+=Math.sin(s.angle)*distance;s.remaining-=distance;
       let dead=false;const dx=s.x-px,dy=s.y-py,dd=dx*dx+dy*dy||1;
       const hits=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!s.hit.has(e)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
@@ -1211,17 +1215,14 @@ export class Game {
     ctx.globalCompositeOperation = "lighter";
     for (const f of this.foods) this._drawFood(ctx, f);
     for(const h of this.hazards||[]){ctx.save();ctx.globalAlpha=Math.min(.45,h.life*.2);ctx.fillStyle=h.kind==='acid'?'#8bdb53':'#ffa75c';ctx.beginPath();ctx.arc(h.x,h.y,h.kind==='acid'?h.r:12,0,TAU);ctx.fill();ctx.strokeStyle=h.kind==='acid'?'#bbff78':'#ffce8a';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();}
-    // needler spines
-    for (const s of this.shots) {
-      const hue = s.hue??45;
-      const grd = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 16);
-      grd.addColorStop(0, `hsla(${hue} 100% 75% / 0.9)`);
-      grd.addColorStop(1, `hsla(${hue} 100% 60% / 0)`);
-      ctx.fillStyle = grd;
-      ctx.beginPath(); ctx.arc(s.x, s.y, 16, 0, TAU); ctx.fill();
-      ctx.strokeStyle = "#fff3c4"; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(s.x, s.y);
-      ctx.lineTo(s.x - s.vx * 0.03, s.y - s.vy * 0.03); ctx.stroke();
+    // Distinct organic projectile silhouettes, not generic luminous dots.
+    for(const s of this.shots){
+      const hue=s.hue??45,a=s.angle??0;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(a);
+      const radius=s.acid?17:13,grd=ctx.createRadialGradient(0,0,0,0,0,radius);
+      grd.addColorStop(0,"hsla("+hue+" 95% 80% / .80)");grd.addColorStop(1,"hsla("+hue+" 90% 55% / 0)");ctx.fillStyle=grd;ctx.beginPath();ctx.arc(0,0,radius,0,TAU);ctx.fill();
+      if(s.acid){ctx.fillStyle="hsla("+hue+" 90% 62% / .85)";ctx.strokeStyle="hsla("+hue+" 90% 84% / .8)";ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(9,0);ctx.bezierCurveTo(3,-8,-7,-7,-13,0);ctx.bezierCurveTo(-7,7,3,8,9,0);ctx.fill();ctx.stroke();}
+      else{ctx.fillStyle="hsl("+hue+" 88% 77%)";ctx.beginPath();ctx.moveTo(11,0);ctx.quadraticCurveTo(-1,-4,-15,-1);ctx.lineTo(-9,0);ctx.lineTo(-15,1);ctx.quadraticCurveTo(-1,4,11,0);ctx.fill();ctx.strokeStyle="hsla("+hue+" 95% 92% / .85)";ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-10,0);ctx.lineTo(11,0);ctx.stroke();}
+      ctx.restore();
     }
     // hostile projectiles
     for(const s of this.enemyShots||[]){ctx.fillStyle="#ff668b";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();ctx.strokeStyle="#ffd4e0";ctx.lineWidth=1.5;ctx.stroke();}
@@ -1243,9 +1244,9 @@ export class Game {
     for (const b of this.beams) {
       ctx.globalAlpha = clamp(b.life / b.max, 0, 1);
       ctx.strokeStyle = b.color||"#ffe08a"; ctx.lineWidth = 7; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+      const trace=()=>{ctx.beginPath();ctx.moveTo(b.x1,b.y1);if(b.weapon==="arc"){const dx=b.x2-b.x1,dy=b.y2-b.y1,len=Math.hypot(dx,dy)||1;for(let j=1;j<8;j++){const u=j/8,off=Math.sin(j*7.3+this.motionTime*52)*Math.min(15,len*.07)*Math.sin(Math.PI*u);ctx.lineTo(b.x1+dx*u-dy/len*off,b.y1+dy*u+dx/len*off);}}ctx.lineTo(b.x2,b.y2);ctx.stroke();};
+      if(b.weapon==="lance"){ctx.lineWidth=2.5;ctx.globalAlpha*=.45;trace();}
+      else{trace();ctx.strokeStyle="#ffffff";ctx.lineWidth=2.5;trace();}
     }
     ctx.globalAlpha = 1;
     // particles
@@ -1321,15 +1322,8 @@ export class Game {
   _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.motionTime,this.beatPulse);if(e.guardianBrood){ctx.save();ctx.strokeStyle='#ffd479';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.25,0,TAU);ctx.stroke();if(this.boss){ctx.strokeStyle='rgba(255,215,100,.35)';ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(this.boss.x,this.boss.y);ctx.stroke();}ctx.restore();}if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
   _drawPlayer(ctx,p){
     drawOrganism(ctx,p,this.motionTime,this.beatPulse);
-    const w=weaponStats(p).w,angle=p.aimFace??p.face??0,r=p.r;
-    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(angle);ctx.lineJoin="round";ctx.lineCap="round";
-    const color="hsl("+w.hue+" 85% 72%)";ctx.strokeStyle=color;ctx.fillStyle="hsla("+w.hue+" 65% 40% / .65)";ctx.lineWidth=2;
-    if(w.id==="scythe"){ctx.beginPath();ctx.moveTo(r*.2,-r*.45);ctx.quadraticCurveTo(r*1.9,-r*1.3,r*2.5,-r*.15);ctx.quadraticCurveTo(r*1.65,-r*.65,r*.8,r*.25);ctx.closePath();ctx.fill();ctx.stroke();}
-    else if(w.id==="lance"){ctx.beginPath();ctx.moveTo(r*.25,-r*.42);ctx.lineTo(r*2.7,0);ctx.lineTo(r*.25,r*.42);ctx.closePath();ctx.fill();ctx.stroke();}
-    else{for(const side of [-1,1]){ctx.beginPath();ctx.moveTo(r*.1,side*r*.5);ctx.quadraticCurveTo(r*1.3,side*r*.8,r*(w.id==="rail"?2:1.5),side*r*.18);ctx.lineTo(r*.7,side*r*.1);ctx.closePath();ctx.fill();ctx.stroke();}}
-    if(this.aim.active){ctx.globalAlpha=.32;ctx.setLineDash([5,6]);ctx.beginPath();ctx.moveTo(r*2.8,0);ctx.lineTo(r*4.3,0);ctx.stroke();}
-    ctx.restore();
-    for(const s of this.swings){ctx.save();ctx.globalAlpha=s.t/s.max*.75;ctx.strokeStyle="hsl("+s.hue+" 90% 72%)";ctx.lineWidth=8;ctx.beginPath();ctx.arc(s.x,s.y,s.r,s.a-s.arc,s.a+s.arc);ctx.stroke();ctx.restore();}
+    drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active);
+    for(const s of this.swings)drawWeaponSweep(ctx,s);
   }
 
   _drawGate(ctx, gt) {

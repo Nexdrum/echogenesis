@@ -1,6 +1,6 @@
 # Echogenesis — Songs of the Deep
 
-Development build 1.0.0. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
+Development build 1.1.0. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
 
 Passive pulse, auto-aimed rail and seeking needles operate independently. Dash and temporary shield are active. Vitality is independent of mass; zero HP ends the run.
 
@@ -52,3 +52,6 @@ All eight depth scores retain their original scales, chord progressions and base
 
 ## v1.0.0 — Twin-stick combat
 One random starting weapon; six replaceable weapon organs. Left floating stick moves, right stick aims and attacks while deflected. No dash or shield. 23 universal passive mutations, each with level-10 mastery and an eleventh-pick super form. A replacement weapon is offered at every fifth DNA level or with a 16% chance on other levels, keeping all passives. Ten revised pair synergies and five body plans. Directional melee, ranged, chained and area weapons respond differently to universal stats. Crystal shell breaks under accumulated weapon damage. Existing rhythm, pressure, dive/ascension and touch music retained. New damage values need device balance testing.
+
+## v1.1.0 — Living weapons
+Weapon-colored body membranes blend smoothly at replacement. Six distinct gradient-shaded organic organs share an animation pose with projectile and beam origins: jointed sweeping scythe, recoiling needle tube, extending electric tendril, contracting acid sacs, telescoping bone lance and charging rail ridges. All breathe subtly on the musical beat. Projectile shapes and arc lightning are distinct. Damage, fire intervals and target reach values are unchanged; projectile origins now follow the mouth or muzzle, with range compensation and swept first-step collision. Rendering tests cover every organ and animation state.
