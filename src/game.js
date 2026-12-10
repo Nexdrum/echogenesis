@@ -149,7 +149,7 @@ export class Game {
     this.combo = 0;
     this.comboT = 0;
     this.maxCombo = 0;
-    this.beatPulse = 0;
+    this.beatPulse = 0;this.motionScale=1;this.motionTime=0;
     this.over = false;
     this.won = false;
     this.ascendT = 0;
@@ -191,7 +191,7 @@ export class Game {
     this.score = 0; this.eatenMass = 0;
     this.combo = 0; this.maxCombo = 0;
     this.over = false; this.won = false; this.ascendT = 0;this.endingShown=false;
-    this.time = 0;
+    this.time = 0;this.motionTime=0;this.motionScale=1;this.beatPulse=0;
     this.depthTime = 0; this.pressure = 0; this._trickleT = 0;
     this._apexToast = false; this._smallToastCd = 0;
     this.world = 2600 + zone * 350;
@@ -705,6 +705,7 @@ export class Game {
     let dt = (now - this.loopT) / 1000;
     this.loopT = now;
     dt = Math.min(0.05, dt);
+    const rhythm=this.music.pulseState();this.beatPulse=rhythm.pulse;this.motionScale=rhythm.motion;
     if (!this.paused && !this.pendingEvolve) {
       // fixed-ish substeps for stable collisions
       const steps = dt > 0.02 ? 2 : 1;
@@ -745,6 +746,7 @@ export class Game {
     ctx.save();ctx.font="700 10px system-ui";ctx.textAlign="center";ctx.lineWidth=3;ctx.strokeStyle="#14202e";ctx.fillStyle="#ffd479";ctx.strokeText("DIVE",x,y+17);ctx.fillText("DIVE",x,y+17);ctx.restore();
   }
   _movePlayer(dt){
+    const moveDt=dt*this.motionScale;
     const p=this.player,w=this._screenToWorld(this.pointer.x,this.pointer.y);
     let ax=w.x-p.x,ay=w.y-p.y,ad=Math.hypot(ax,ay);
     let kx=0,ky=0;
@@ -757,7 +759,7 @@ export class Game {
     if(!active){
       // Exact integration of exponential water drag, independent of frame rate.
       // Releasing thrust preserves velocity, but does not keep propelling the organism.
-      const drag=9,decay=Math.exp(-drag*dt),travel=(1-decay)/drag;
+      const drag=9,decay=Math.exp(-drag*moveDt),travel=(1-decay)/drag;
       const nx=p.x+p.vx*travel,ny=p.y+p.vy*travel;
       p.x=clamp(nx,40,this.world-40);p.y=clamp(ny,40,this.world-40);
       p.vx=nx===p.x?p.vx*decay:0;p.vy=ny===p.y?p.vy*decay:0;
@@ -770,13 +772,13 @@ export class Game {
       const speedBase=295*p.speedMul*clamp(26/p.r,.55,1.25);
       const arrive=keyboard||dashing?1:clamp(ad/95,.12,1);
       const spd=speedBase*arrive+(dashing?560*(p.dashBoost||1):0);
-      const lerp=Math.min(1,dt*(dashing?12:8));
+      const lerp=Math.min(1,moveDt*(dashing?12:8));
       p.vx+=(ax*spd-p.vx)*lerp;p.vy+=(ay*spd-p.vy)*lerp;
-      if(this.pointer.down&&!keyboard&&!dashing&&dt>0){
-        const travel=Math.hypot(p.vx,p.vy)*dt;
-        if(travel>ad||ad<12){const v=Math.min(spd,ad/dt);p.vx=ax*v;p.vy=ay*v;}
+      if(this.pointer.down&&!keyboard&&!dashing&&moveDt>0){
+        const travel=Math.hypot(p.vx,p.vy)*moveDt;
+        if(travel>ad||ad<12){const v=Math.min(spd,ad/moveDt);p.vx=ax*v;p.vy=ay*v;}
       }
-      p.x=clamp(p.x+p.vx*dt,40,this.world-40);p.y=clamp(p.y+p.vy*dt,40,this.world-40);
+      p.x=clamp(p.x+p.vx*moveDt,40,this.world-40);p.y=clamp(p.y+p.vy*moveDt,40,this.world-40);
       if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
     }
     p.dashT=Math.max(0,p.dashT-dt);p.dashCd=Math.max(0,p.dashCd-dt);p.iframes=Math.max(0,p.iframes-dt);
@@ -788,7 +790,7 @@ export class Game {
     const p = this.player;
     if (!p || this.over) return;
     if(this.won){if(!this.endingShown)this._advanceAscension(dt);return;}
-    this.beatPulse = Math.max(0, this.beatPulse - dt * 3);
+    const moveDt=dt*this.motionScale;this.motionTime+=moveDt;
 
     // combo decay
     if (this.combo > 0) {
@@ -839,8 +841,8 @@ export class Game {
         if (d2 < R * R && d2 > 1) {
           const d = Math.sqrt(d2);
           const pull=speed*(.2+.8*(1-d/R));
-          f.x += (p.x - f.x) / d * dt * pull;
-          f.y += (p.y - f.y) / d * dt * pull;
+          f.x += (p.x - f.x) / d * moveDt * pull;
+          f.y += (p.y - f.y) / d * moveDt * pull;
         }
       }
     }
@@ -850,9 +852,9 @@ export class Game {
     if(this.ambientClock>=1.2){this.ambientClock=0;if(this.foods.filter(f=>f.ambient).length<ambientFoodTarget(this.zone))this.foods.push(this._mkFood());}
     // foods drift
     for (const f of this.foods) {
-      f.pulse += dt * 3;
-      f.x += (f.vx + Math.sin(this.time * 0.9 + f.wob) * 12) * dt;
-      f.y += (f.vy + Math.cos(this.time * 0.8 + f.wob) * 12) * dt;
+      f.pulse += moveDt * 3;
+      f.x += (f.vx + Math.sin(this.motionTime * 0.9 + f.wob) * 12) * moveDt;
+      f.y += (f.vy + Math.cos(this.motionTime * 0.8 + f.wob) * 12) * moveDt;
       if (f.x < 30) f.vx = Math.abs(f.vx); if (f.x > this.world - 30) f.vx = -Math.abs(f.vx);
       if (f.y < 30) f.vy = Math.abs(f.vy); if (f.y > this.world - 30) f.vy = -Math.abs(f.vy);
     }
@@ -860,10 +862,10 @@ export class Game {
     // critters AI
     for (const e of this.critters) {
       if(e.mass<=0)continue;
-      e.wob += dt * 2; e.biteCd = Math.max(0, e.biteCd - dt); e.flash = Math.max(0, e.flash - dt * 4);
+      e.wob += moveDt * 2; e.biteCd = Math.max(0, e.biteCd - dt); e.flash = Math.max(0, e.flash - dt * 4);
       this._ai(e, dt);
       if(this.over)return;
-      e.x += e.vx * dt; e.y += e.vy * dt;
+      e.x += e.vx * moveDt; e.y += e.vy * moveDt;
       e.x = clamp(e.x, 40, this.world - 40); e.y = clamp(e.y, 40, this.world - 40);
       if (Math.hypot(e.vx, e.vy) > 20) e.face = Math.atan2(e.vy, e.vx);
     }
@@ -917,7 +919,7 @@ export class Game {
       }
     }
     for(let i=this.enemyShots.length-1;i>=0;i--){
-      const s=this.enemyShots[i];s.life-=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;
+      const s=this.enemyShots[i];s.life-=dt;s.x+=s.vx*moveDt;s.y+=s.vy*moveDt;
       const hit=dist2(p.x,p.y,s.x,s.y)<(p.r*.7+s.r)**2;
       if(hit)this._damagePlayer(s.dmg,s.x,s.y);
       if(hit||s.life<=0)this.enemyShots.splice(i,1);
@@ -934,7 +936,7 @@ export class Game {
         s.vx += (dx / d * s.speed - s.vx) * Math.min(1, dt * 5);
         s.vy += (dy / d * s.speed - s.vy) * Math.min(1, dt * 5);
       }
-      s.x += s.vx * dt; s.y += s.vy * dt;
+      s.x += s.vx * moveDt; s.y += s.vy * moveDt;
       let dead = s.life <= 0 || s.x < 0 || s.x > this.world || s.y < 0 || s.y > this.world;
       if (!dead) {
         for (const e of this.critters) {
@@ -968,12 +970,12 @@ export class Game {
       const q = this.particles[i];
       q.life -= dt;
       if (q.life <= 0) { this.particles.splice(i, 1); continue; }
-      q.x += q.vx * dt; q.y += q.vy * dt;
+      q.x += q.vx * moveDt; q.y += q.vy * moveDt;
       q.vx *= (1 - dt * 2.2); q.vy *= (1 - dt * 2.2);
     }
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
-      r.life -= dt; r.r += dt * r.grow;
+      r.life -= dt; r.r += moveDt * r.grow;
       if (r.life <= 0) this.rings.splice(i, 1);
     }
     for (let i = this.beams.length - 1; i >= 0; i--) {
@@ -1213,7 +1215,7 @@ export class Game {
     this.music.setCombo(this.combo);
     this.music.eat({ hue01: f.hue, size01: f.mass / 10, combo: this.combo });
     this._burst(f.x, f.y, `hsl(${Math.floor(f.hue * 360)} 90% 65%)`, 10, 200);
-    this.beatPulse = 1;
+    // Collection plays a note; the kick alone controls the rhythmic world pulse.
     if (this.combo >= 3) this._floater(f.x, f.y - 10, `x${this.combo}`, "#ffd479");
   }
   _eatCritter(e) {
@@ -1229,7 +1231,7 @@ export class Game {
     this.music.eat({ hue01: ((e.hue ?? 0.4) + 0.12) % 1, size01: 0.5, combo: this.combo + 2 });
     this._burst(e.x, e.y, "#ffffff", 24, 380);
     this._floater(e.x, e.y - 14, `+${Math.floor(gain)}`, "#5df2c8");
-    this.beatPulse = 1;
+    // Collection plays a note; the kick alone controls the rhythmic world pulse.
   }
 
   skipMutation(){
@@ -1310,8 +1312,8 @@ export class Game {
     for (const m of this.motes) {
       const px = this.cam.x * (1 - m.z) + m.x * m.z, py = this.cam.y * (1 - m.z) + m.y * m.z;
       if (Math.abs(px - this.cam.x) > w / zx || Math.abs(py - this.cam.y) > h / zx) continue;
-      ctx.globalAlpha = 0.12 + 0.13 * Math.sin(this.time * 1.5 + m.p);
-      ctx.beginPath(); ctx.arc(px, py, m.s / m.z, 0, TAU); ctx.fill();
+      ctx.globalAlpha = Math.max(0,.16+.10*Math.sin(this.motionTime*1.5+m.p)+this.beatPulse*.20);
+      ctx.beginPath(); ctx.arc(px, py, m.s/m.z*(1+this.beatPulse*.24), 0, TAU); ctx.fill();
     }
     ctx.globalAlpha = 1;
 
@@ -1320,7 +1322,7 @@ export class Game {
     ctx.strokeRect(20, 20, this.world - 40, this.world - 40);
     ctx.globalAlpha = 1;
 
-    drawHabitat(ctx,this.habitat||[],this.time,this.cam,w/zx,h/zx);
+    drawHabitat(ctx,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse);
     // gates
     for (const gt of this.gates) this._drawGate(ctx, gt);
 
@@ -1385,16 +1387,16 @@ export class Game {
 
     this._drawDiveGuide(ctx,w,h);
     if(this.won&&!this.endingShown){ctx.fillStyle='rgba(235,255,235,'+Math.min(.93,this.ascendT/2.4)+')';ctx.fillRect(0,0,w,h);}
-    // beat-synced edge glow
-    if (this.beatPulse > 0.02) {
-      ctx.strokeStyle = `rgba(93,242,200,${(this.beatPulse * 0.25).toFixed(3)})`;
-      ctx.lineWidth = 10;
-      ctx.strokeRect(0, 0, w, h);
+    // Soft beat-driven water illumination, not a hard screen flash.
+    if(this.beatPulse>.01&&!this.won){
+      const wash=ctx.createRadialGradient(w*.5,h*.5,0,w*.5,h*.5,Math.max(w,h)*.75);
+      wash.addColorStop(0,art.gate);wash.addColorStop(1,"transparent");
+      ctx.save();ctx.globalAlpha=this.beatPulse*.075;ctx.fillStyle=wash;ctx.fillRect(0,0,w,h);ctx.restore();
     }
   }
 
   _drawFood(ctx, f) {
-    const tw = 0.75 + 0.25 * Math.sin(f.pulse * 2);
+    const tw = (0.75 + 0.25 * Math.sin(f.pulse * 2))*(1+.19*this.beatPulse);
     const hue = Math.floor(f.hue * 360);
     const grd = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 2.2);
     grd.addColorStop(0, `hsla(${hue} 95% 72% / 0.95)`);
@@ -1435,8 +1437,8 @@ export class Game {
       if(q.kind===7){circle(q.x,q.y,90,'#85ffca','rgba(70,255,170,.24)');ctx.fillStyle='#d5ffed';ctx.font='700 14px system-ui';ctx.textAlign='center';ctx.fillText('REFUGE',q.x,q.y);}
     }ctx.restore();
   }
-  _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.time,this.beatPulse);if(e.guardianBrood){ctx.save();ctx.strokeStyle='#ffd479';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.25,0,TAU);ctx.stroke();if(this.boss){ctx.strokeStyle='rgba(255,215,100,.35)';ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(this.boss.x,this.boss.y);ctx.stroke();}ctx.restore();}if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
-  _drawPlayer(ctx,p){drawOrganism(ctx,p,this.time,this.beatPulse);if(p.arsenal.barbs){ctx.save();ctx.fillStyle='#a4e68a';const n=(mastery(p,'barbs')?12:Math.min(6,2+p.arsenal.barbs));for(let i=0;i<n;i++){const a=this.time*2.8+i*TAU/n;ctx.beginPath();ctx.arc(p.x+Math.cos(a)*(p.r+(mastery(p,'barbs')?42:24)),p.y+Math.sin(a)*(p.r+(mastery(p,'barbs')?42:24)),5,0,TAU);ctx.fill();}ctx.restore();}if(p.shieldT>0){ctx.save();ctx.strokeStyle="#adf6ff";ctx.fillStyle="rgba(130,220,255,.12)";ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x,p.y,p.r*1.25,0,TAU);ctx.fill();ctx.stroke();ctx.restore();}}
+  _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.motionTime,this.beatPulse);if(e.guardianBrood){ctx.save();ctx.strokeStyle='#ffd479';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.25,0,TAU);ctx.stroke();if(this.boss){ctx.strokeStyle='rgba(255,215,100,.35)';ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(this.boss.x,this.boss.y);ctx.stroke();}ctx.restore();}if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
+  _drawPlayer(ctx,p){drawOrganism(ctx,p,this.motionTime,this.beatPulse);if(p.arsenal.barbs){ctx.save();ctx.fillStyle='#a4e68a';const n=(mastery(p,'barbs')?12:Math.min(6,2+p.arsenal.barbs));for(let i=0;i<n;i++){const a=this.time*2.8+i*TAU/n;ctx.beginPath();ctx.arc(p.x+Math.cos(a)*(p.r+(mastery(p,'barbs')?42:24)),p.y+Math.sin(a)*(p.r+(mastery(p,'barbs')?42:24)),5,0,TAU);ctx.fill();}ctx.restore();}if(p.shieldT>0){ctx.save();ctx.strokeStyle="#adf6ff";ctx.fillStyle="rgba(130,220,255,.12)";ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x,p.y,p.r*1.25,0,TAU);ctx.fill();ctx.stroke();ctx.restore();}}
 
   _drawGate(ctx, gt) {
     const t = this.time * 2 + gt.seed * 5;

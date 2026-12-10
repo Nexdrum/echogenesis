@@ -33,7 +33,7 @@ const ui = {
     $("pressLv").textContent = s.overpressure>0?`CRITICAL ${mm}:${ss}`:s.pressure > 0 ? `P ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `P 0 · ${mm}:${ss}`;
     $("pressBar").style.width = `${Math.min(100, (s.pressure / s.maxPressure) * 100)}%`;
     $("pressBar").classList.toggle("hot", s.pressure >= 3);
-    $("keyEl").textContent = `🎸 ${s.key}`;
+    $("keyEl").textContent = `♪ ${s.key}`;
     $("dashBar").style.width = `${Math.round(s.dashFrac * 100)}%`;
     $("wpnEl").textContent=s.weapon?"AUTO · "+s.weapon:"No weapons";
     $("healthBar").style.width=(100*s.hp/s.maxHp)+"%";
@@ -100,7 +100,7 @@ const dots = [...document.querySelectorAll("#beatDots i")];
 music.onBeat = (step) => {
   const i = step % 8;
   dots.forEach((d, k) => d.classList.toggle("hit", k === i));
-  game.beatPulse = 1;
+  // The simulation reads the actual scheduled kick timestamp from the audio clock.
 };
 music.onPluck = (label) => {
   const trail = $("noteTrail");

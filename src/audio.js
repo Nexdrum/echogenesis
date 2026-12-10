@@ -19,6 +19,26 @@ export const ZONE_SCORES = [
   { name: "The Maw Beyond",    sub: "Depth 8 · E locrian · 142 BPM", root: 40, bpm: 142, scale: [0, 1, 3, 5, 6, 8, 10],       pad: [[0, 1, 6], [0, 3, 6], [-2, 1, 5], [0, 1, 10]], bassPat: [0, 0, 1, -1, 0, 0, 6, 5], brightness: 0.9 },
 ];
 
+// Each ecosystem keeps its harmonic identity, but has its own EDM groove.
+// Bass entries are [sixteenth, chord-tone index]; stabs play above the bass.
+const EDM_GROOVES=[
+ {bass:[[2,0],[6,0],[10,2],[14,0]],stabs:[2,10],color:.45},
+ {bass:[[2,0],[6,0],[9,0],[10,2],[14,0]],stabs:[2,6,14],color:.53},
+ {bass:[[0,0],[3,0],[6,2],[10,0],[14,1]],stabs:[3,7,11,15],color:.61},
+ {bass:[[2,0],[5,0],[6,0],[10,2],[13,0],[14,0]],stabs:[2,10,15],color:.68},
+ {bass:[[2,0],[6,2],[10,0],[14,1]],stabs:[2,6,10,14],color:.8},
+ {bass:[[0,0],[2,0],[6,0],[8,0],[11,2],[14,1]],stabs:[3,6,11,14],color:.78},
+ {bass:[[2,0],[6,1],[10,2],[14,0]],stabs:[2,7,10,15],color:.72},
+ {bass:[[0,0],[2,0],[5,0],[6,2],[10,0],[13,1],[14,0]],stabs:[2,6,9,14],color:.85}
+];
+// A half-cosine pulse is strongest exactly on the kick and smoothly returns to zero.
+// Its average over a beat is duration / (2 * beat period).
+export function rhythmState(age,period,tempoRatio=1){
+ const duration=Math.min(.20,period*.9),strength=.68;
+ const pulse=age>=0&&age<duration?.5*(1+Math.cos(Math.PI*age/duration)):0;
+ const compensation=1/(1-strength*duration/(2*period));
+ return {pulse,motion:tempoRatio*compensation*(1-strength*pulse),between:tempoRatio*compensation};
+}
 export class FluxMusic {
   constructor() {
     this.ctx = null;
@@ -31,7 +51,7 @@ export class FluxMusic {
     this.timer = null;
     this.onBeat = null; // (step, bar) => UI dots
     this.onPluck = null; // (label) => note trail UI
-    this._lastChord = 0;this.bossDrone=null;this.bossTell=0;this.touchMod={x:.5,y:.5,active:false};
+    this._lastChord = 0;this.kickClock=[];this.bossDrone=null;this.bossTell=0;this.touchMod={x:.5,y:.5,active:false};
   }
 
   ensure() {
@@ -48,12 +68,14 @@ export class FluxMusic {
     this.master.connect(this.comp); this.comp.connect(c.destination);
 
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0.8; this.musicBus.connect(this.master);
+    this.drumBus=c.createGain();this.drumBus.gain.value=.82;this.drumBus.connect(this.master);
+    this.pumpBus=c.createGain();this.pumpBus.gain.value=1;this.pumpBus.connect(this.musicBus);
     this.leadBus = c.createGain(); this.leadBus.gain.value = 0.9; this.leadBus.connect(this.master);
     this.feedbackBus=c.createGain();this.feedbackBus.gain.value=.9;
     this.feedbackOut=c.createGain();this.feedbackOut.gain.value=.18;this.feedbackOut.connect(this.master);
     this.bossBus=c.createGain();this.bossBus.gain.value=0;this.bossBus.connect(this.musicBus);
     this.bossFilter=c.createBiquadFilter();this.bossFilter.type='lowpass';this.bossFilter.frequency.value=420;this.bossFilter.Q.value=1;this.bossFilter.connect(this.bossBus);
-    this.touchFilter=c.createBiquadFilter();this.touchFilter.type='lowpass';this.touchFilter.frequency.value=900;this.touchFilter.Q.value=.4;this.touchFilter.connect(this.musicBus);
+    this.touchFilter=c.createBiquadFilter();this.touchFilter.type='lowpass';this.touchFilter.frequency.value=900;this.touchFilter.Q.value=.4;this.touchFilter.connect(this.pumpBus);
     // Separate weapon-only output. Attenuate AFTER distortion and limit overlapping attacks.
     this.weaponBus=c.createGain();this.weaponBus.gain.value=.9;
     this.weaponOut=c.createGain();this.weaponOut.gain.value=.025;
@@ -113,7 +135,7 @@ export class FluxMusic {
     if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
     this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.setTouch(.5,.5,false);
     // Start the new depth on the first chord, so the shared harmonic clock is unambiguous.
-    this.step=0;
+    this.step=0;this.kickClock=[];
   }
   setTouch(x,y,active=true){
     x=Math.max(0,Math.min(1,x));y=Math.max(0,Math.min(1,y));
@@ -154,6 +176,19 @@ export class FluxMusic {
     return this.muted;
   }
 
+  pulseState(now=this.ctx?.currentTime){
+    if(!Number.isFinite(now))return {pulse:0,motion:1,between:1};
+    let beat=null;
+    for(let i=this.kickClock.length-1;i>=0;i--)if(this.kickClock[i].t<=now){beat=this.kickClock[i];break;}
+    if(!beat||now-beat.t>beat.period*1.6)return {pulse:0,motion:1,between:1};
+    return rhythmState(now-beat.t,beat.period,beat.ratio);
+  }
+  _sidechain(t,period){
+    if(!this.pumpBus)return;
+    const p=this.pumpBus.gain;
+    p.setValueAtTime(1,t);p.linearRampToValueAtTime(.28,t+.008);
+    p.exponentialRampToValueAtTime(1,t+period*.64);
+  }
   // ---- scheduler: bass + drums + pads, generative per zone ----
   startScheduler() {
     if (this.timer) return;
@@ -162,11 +197,11 @@ export class FluxMusic {
     this.timer = setInterval(() => this._pump(), 42);
   }
   _pump() {
-    if (!this.ctx || this.muted && false) { /* keep clock running even muted so rejoin stays in sync */ }
+    if(!this.ctx)return;
     const z = ZONE_SCORES[this.zone];
     const now=this.ctx.currentTime;
     if(this.nextTime<now-.25)this.nextTime=now+.025;
-    this.grid=this.grid.filter(t=>t>=now-.05);
+    this.grid=this.grid.filter(t=>t>=now-.05);this.kickClock=this.kickClock.filter(k=>k.t>=now-2);
     while(this.nextTime<now+.18){
       this.currentBpm+=(this.targetBpm()-this.currentBpm)*.12;
       const spb=60/this.currentBpm/4;this.grid.push(this.nextTime);
@@ -184,31 +219,33 @@ export class FluxMusic {
       const ss = s, bb = bar16 === 0;
       setTimeout(() => this.onBeat && this.onBeat(ss, bb), delayMs);
     }
-    if (this.muted) return;
-    // kick: four on floor, extra at high intensity
-    if (bar16 % 4 === 0 || (this.intensity > 0.6 && bar16 === 14)) this._kick(t, 0.9);
-    // hats: off-8ths + 16th sparkle when intense
-    if (bar16 % 2 === 1) this._hat(t, bar16 % 4 === 3 ? 0.5 : 0.28);
-    if (this.intensity > 0.55 && bar16 % 4 === 2) this._hat(t + 0.02, 0.15);
-    // snare/clap on 2 & 4 from zone 2+
-    if (this.zone >= 1 && (bar16 === 4 || bar16 === 12)) this._clap(t, 0.5);
-    // bass: pattern through root+intervals
-    const pat = z.bassPat[bar16 % z.bassPat.length];
-    if (pat !== -1 && (bar16 % 2 === 0 || this.intensity > 0.5)) {
-      this._bass(t, midiToFreq(z.root - 12 + pat), (0.32 + this.intensity * 0.2)*(this.bossActive?.38:1));
-    }
-    // pad chord each 2 bars
-    if (s % 32 === 0) {
-      const chord = z.pad[Math.floor(s / 32) % z.pad.length];
-      this._pad(t, chord.map((iv) => midiToFreq(z.root + 12 + iv)), 60 / z.bpm * 8);
-      this._lastChord = s;
+    const period=60/z.bpm,groove=EDM_GROOVES[this.zone];
+    const chord=z.pad[Math.floor(s/32)%z.pad.length];
+    // Record the scheduled audio onset, not a JS timer callback. Keep the heartbeat
+    // running when muted and let the simulation read the audio clock directly.
+    if(bar16%4===0){
+      this.kickClock.push({t,period,ratio:z.bpm/ZONE_SCORES[this.zone].bpm});
+      this._sidechain(t,period);
     }
     if(this.bossActive)this._bossLayer(s,t,z);
-    // generative sparkle arp when feasting
-    if (this.intensity > 0.62 && bar16 % 2 === 0 && Math.random() < (this.intensity - 0.55)) {
-      const deg = Math.floor(Math.random() * z.scale.length);
-      const oct = Math.random() < 0.3 ? 24 : 12;
-      this._pluck(midiToFreq(z.root + 24 + oct + z.scale[deg]), t, 0.10, z.brightness);
+    if(this.muted)return;
+    // Strong dry four-on-the-floor foundation; no unsynchronized fill kicks.
+    if(bar16%4===0)this._kick(t,bar16===0?.88:.78);
+    if(bar16%4===2)this._hat(t,.26,true);
+    else if(bar16%2===1)this._hat(t,this.intensity>.65?.13:.075);
+    if(bar16===4||bar16===12)this._clap(t,.34);
+    const bn=groove.bass.find(n=>n[0]===bar16);
+    if(bn){let midi=z.root-12+chord[bn[1]%chord.length];while(midi<28)midi+=12;while(midi>43)midi-=12;
+      this._bass(t,midiToFreq(midi),(.30+.10*this.intensity)*(this.bossActive?.38:1),period*.40,groove.color);}
+    if(s%32===0){
+      this._pad(t,chord.map(iv=>midiToFreq(z.root+12+iv)),period*8);
+      this._lastChord=s;
+    }
+    if(groove.stabs.includes(bar16))this._synthStab(t,chord.map(iv=>midiToFreq(z.root+24+iv)),period*(this.zone>=5?.34:.45),groove.color);
+    // Musical sparkle is still fed by the player, but no longer substitutes for the groove.
+    if(this.intensity>.62&&bar16%2===0&&Math.random()<this.intensity-.55){
+      const deg=Math.floor(Math.random()*z.scale.length),oct=Math.random()<.3?24:12;
+      this._pluck(midiToFreq(z.root+24+oct+z.scale[deg]),t,.075,z.brightness);
     }
   }
 
@@ -236,21 +273,23 @@ export class FluxMusic {
   }
 
   // ---- instruments ----
-  _kick(t, v) {
-    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
-    o.type = "sine";
-    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.12);
-    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-    o.connect(g); g.connect(this.musicBus); o.start(t); o.stop(t + 0.26);
+  _kick(t,v){
+    const c=this.ctx,o=c.createOscillator(),g=c.createGain(),click=c.createOscillator(),cg=c.createGain();
+    o.type="sine";o.frequency.setValueAtTime(180,t);o.frequency.exponentialRampToValueAtTime(58,t+.035);o.frequency.exponentialRampToValueAtTime(43,t+.15);
+    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(v,t+.004);g.gain.exponentialRampToValueAtTime(.19,t+.085);g.gain.exponentialRampToValueAtTime(.001,t+.24);
+    click.type="triangle";click.frequency.setValueAtTime(1700,t);click.frequency.exponentialRampToValueAtTime(100,t+.022);
+    cg.gain.setValueAtTime(.09,t);cg.gain.exponentialRampToValueAtTime(.001,t+.025);
+    const out=this.drumBus||this.musicBus;o.connect(g);g.connect(out);click.connect(cg);cg.connect(out);
+    o.start(t);o.stop(t+.26);click.start(t);click.stop(t+.03);
   }
-  _hat(t, v) {
-    const c = this.ctx, len = Math.floor(c.sampleRate * 0.05);
-    const b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = c.createBufferSource(); src.buffer = b;
-    const f = c.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 7000;
-    const g = c.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-    src.connect(f); f.connect(g); g.connect(this.musicBus); src.start(t);
+  _hat(t,v,open=false){
+    const c=this.ctx,dur=open?.13:.038,len=Math.floor(c.sampleRate*dur);
+    const b=c.createBuffer(1,len,c.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,open?1.4:2);
+    const src=c.createBufferSource();src.buffer=b;
+    const f=c.createBiquadFilter();f.type="highpass";f.frequency.value=open?6200:7900;
+    const g=c.createGain();g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    src.connect(f);f.connect(g);g.connect(this.drumBus||this.musicBus);src.start(t);
   }
   _clap(t, v) {
     const c = this.ctx, len = Math.floor(c.sampleRate * 0.12);
@@ -259,24 +298,32 @@ export class FluxMusic {
     const src = c.createBufferSource(); src.buffer = b;
     const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1800; f.Q.value = 1.2;
     const g = c.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    src.connect(f); f.connect(g); g.connect(this.musicBus); src.start(t);
+    src.connect(f); f.connect(g); g.connect(this.drumBus||this.musicBus); src.start(t);
   }
-  _bass(t, freq, v) {
-    const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
-    o.type = "sine"; o.frequency.value = freq;
-    o2.type = "triangle"; o2.frequency.value = freq * 2.001;
-    const g2 = c.createGain(); g2.gain.value = 0.25;
-    f.type = "lowpass"; f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(180, t + 0.22);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
-    o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(this.musicBus);
-    o.start(t); o.stop(t + 0.3); o2.start(t); o2.stop(t + 0.3);
+  _bass(t,freq,v,dur=.23,color=.6){
+    const c=this.ctx,o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter(),mix=c.createGain();
+    o.type="sine";o.frequency.value=freq;
+    o2.type="sawtooth";o2.frequency.value=freq*2.002;mix.gain.value=.38;
+    f.type="lowpass";f.Q.value=1.15;f.frequency.setValueAtTime(700+color*1750,t);f.frequency.exponentialRampToValueAtTime(210+color*200,t+dur);
+    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.setValueAtTime(v*.78,t+dur*.56);g.gain.exponentialRampToValueAtTime(.001,t+dur+.035);
+    o.connect(f);o2.connect(mix);mix.connect(f);f.connect(g);g.connect(this.pumpBus||this.musicBus);
+    o.start(t);o.stop(t+dur+.05);o2.start(t);o2.stop(t+dur+.05);
+  }
+  _synthStab(t,freqs,dur,color){
+    const c=this.ctx,g=c.createGain(),f=c.createBiquadFilter();
+    f.type="lowpass";f.Q.value=1.15;f.frequency.setValueAtTime(1300+color*2700,t);f.frequency.exponentialRampToValueAtTime(450+color*600,t+dur);
+    const peak=.038+this.intensity*.018;
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(peak,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur+.045);
+    f.connect(g);g.connect(this.touchFilter||this.pumpBus||this.musicBus);
+    for(const fr of freqs){for(const detune of [-.004,.004]){const o=c.createOscillator();o.type="sawtooth";o.frequency.value=fr*(1+detune);o.connect(f);o.start(t);o.stop(t+dur+.06);}}
   }
   _pad(t, freqs, dur) {
     const c = this.ctx;
     const g = c.createGain(), f = c.createBiquadFilter();
     f.type = "lowpass"; f.frequency.value = 6500; f.Q.value = 0.4;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05 + this.intensity * 0.03, t + dur * 0.3);
-    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    const peak=.065+this.intensity*.035;
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(peak,t+.18);
+    g.gain.setValueAtTime(peak,t+Math.max(.2,dur-.18));g.gain.linearRampToValueAtTime(.0001,t+dur);
     f.connect(g); g.connect(this.touchFilter||this.musicBus);
     freqs.forEach((fr) => {
       const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = fr; o.detune.value = (Math.random() * 10 - 5);
