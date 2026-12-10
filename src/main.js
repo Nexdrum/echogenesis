@@ -192,6 +192,8 @@ $("resumeBtn").onclick = togglePause;
 function returnToMenu(){game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
 $("labWinMenuBtn").onclick=returnToMenu;
+$("exportSave").onclick=()=>{const el=$("saveText");el.value=meta.exportBackup();el.focus();el.select();$("saveStatus").textContent="Copy this text and store it privately."};
+$("importSave").onclick=()=>{const value=$("saveText").value.trim();if(!value){$("saveStatus").textContent="Paste a save first.";return;}if(!window.confirm("Replace current Super DNA, unlocks and victory records with this backup?"))return;if(meta.importBackup(value)){refreshMeta();$("saveStatus").textContent="Progression restored and saved.";}else $("saveStatus").textContent="Invalid or unsupported backup, or storage unavailable. Current progression was not replaced.";};
 $("metaBtn").onclick=openMeta;$("metaBack").onclick=()=>{$("metaOverlay").hidden=true;returnToMenu();};$("overMenuBtn").onclick=returnToMenu;refreshMeta();
 
 document.addEventListener("visibilitychange", () => {

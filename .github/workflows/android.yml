@@ -1,4 +1,4 @@
-name: Android development APK
+name: Android signed update APK
 on:
   push:
     branches: [main]
@@ -32,10 +32,42 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Assemble debug APK
-        run: gradle -p android :app:assembleDebug --no-daemon
+      - name: Assemble and verify permanently signed APK
+        env:
+          ECHOGENESIS_SIGNING_SECRET: ${{ secrets.ECHOGENESIS_SIGNING_KEY }}
+          EXPECTED_CERT_SHA256: d3e03cb4b27cc7b65626557b96584aed8a97f8ec3fdb0ac0a71a17bfe9160a08
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$ECHOGENESIS_SIGNING_SECRET" ]]; then
+            echo "::error::Add the permanent ECHOGENESIS_SIGNING_KEY repository secret. Refusing to create an incompatible APK."
+            exit 1
+          fi
+          umask 077
+          keyfile="$(mktemp "$RUNNER_TEMP/echogenesis.XXXXXX.p12")"
+          trap 'rm -f "$keyfile"' EXIT
+          IFS=: read -r ECHOGENESIS_KEY_PASSWORD key_b64 <<< "$ECHOGENESIS_SIGNING_SECRET"
+          if [[ -z "$ECHOGENESIS_KEY_PASSWORD" || -z "$key_b64" ]]; then
+            echo "::error::Invalid signing secret format."
+            exit 1
+          fi
+          echo "::add-mask::$ECHOGENESIS_KEY_PASSWORD"
+          echo "::add-mask::$key_b64"
+          printf '%s' "$key_b64" | base64 --decode > "$keyfile"
+          export ECHOGENESIS_KEY_PASSWORD ECHOGENESIS_KEYSTORE="$keyfile"
+          unset ECHOGENESIS_SIGNING_SECRET key_b64
+          gradle -p android :app:assembleRelease --no-daemon
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          report=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk")
+          actual=$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          if [[ "$actual" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "::error::Signing certificate mismatch. Refusing to publish incompatible update."
+            exit 1
+          fi
+          echo "Verified permanent Echogenesis signing certificate: $actual"
+          cp "$apk" "$RUNNER_TEMP/Echogenesis.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Echogenesis-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Echogenesis-update
+          path: ${{ runner.temp }}/Echogenesis.apk
           if-no-files-found: error

@@ -20,9 +20,19 @@ export function normalizeProfile(raw){
  return {version:1,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
 }
 export function availableContent(id,profile){return !META_CATALOG.some(x=>x.id===id)||!!profile?.unlocked?.includes(id);}
+// Text backups are portable across installs; reject malformed or unsupported data.
+export function parseBackup(text){
+ let raw;try{raw=JSON.parse(text);}catch{return null;}
+ if(!raw||raw.version!==1||!Array.isArray(raw.unlocked)||raw.unlocked.some(id=>typeof id!=="string"))return null;
+ for(const k of ["superDNA","wins","guardians","labyrinthWins"])if(!Number.isSafeInteger(raw[k])||raw[k]<0)return null;
+ if(raw.unlocked.some(id=>!META_CATALOG.some(x=>x.id===id)))return null;
+ return normalizeProfile(raw);
+}
 export class MetaProgress{
  constructor(storage=null){this.storage=storage;this.saved=true;try{this.profile=normalizeProfile(JSON.parse(storage?.getItem(META_KEY)||"null"));}catch{this.profile=normalizeProfile(null);this.saved=false;}}
  save(){try{if(this.storage)this.storage.setItem(META_KEY,JSON.stringify(this.profile));this.saved=!!this.storage;}catch{this.saved=false;}return this.saved;}
+ exportBackup(){return JSON.stringify(this.profile);}
+ importBackup(text){const next=parseBackup(text);if(!next)return false;const old=this.profile;this.profile=next;if(!this.save()){this.profile=old;return false;}return true;}
  guardian(){this.profile.superDNA++;this.profile.guardians++;this.save();return 1;}
  victory(){this.profile.wins++;this.save();}
  labyrinthVictory(){this.profile.labyrinthWins++;this.save();}

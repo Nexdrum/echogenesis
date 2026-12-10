@@ -6,8 +6,27 @@ android {
         applicationId 'com.nexdrum.echogenesis'
         minSdk 23
         targetSdk 35
-        versionCode 27
-        versionName '1.7.0'
+        versionCode 28
+        versionName '1.7.1'
+    }
+    // Never store signing credentials in source control.
+    def keyPath = System.getenv('ECHOGENESIS_KEYSTORE')
+    def signingPassword = System.getenv('ECHOGENESIS_KEY_PASSWORD')
+    if (keyPath && signingPassword) {
+        signingConfigs {
+            permanent {
+                storeFile file(keyPath)
+                storeType 'PKCS12'
+                storePassword signingPassword
+                keyAlias 'echogenesis'
+                keyPassword System.getenv('ECHOGENESIS_KEY_PASSWORD')
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig signingConfigs.permanent
+            }
+        }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/gameAssets'))
