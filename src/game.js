@@ -1,6 +1,7 @@
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
 import { availableContent } from "./meta.js";
+import { LAB_WORLD, generateLabyrinth, seededRandom as seededRoomRandom, roomContains, roomPoint, constrainRoom, roomLineClear, roomRayEnd, roomPathTarget, randomRoomPoint, revealPassage, drawRoomPath, drawRoomWalls, labyrinthMap } from "./labyrinth.js";
 import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, drawHabitatBoundary, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep } from "./biology.js";
 
 export const ZONE_ART = [
@@ -201,7 +202,7 @@ export class Game {
   }
 
   start(zone = 0, tutorial=false) {
-    this.tutorial=null;this.runSuperDNA=0;this.labyrinthEligible=!tutorial&&!!this.meta?.profile.wins;this.resize();
+    this.tutorial=null;this.labyrinth=null;this.runSuperDNA=0;this.labyrinthEligible=!tutorial&&!!this.meta?.profile.wins;this.resize();
     this.zone = zone;
     this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
     this.score = 0; this.eatenMass = 0;
@@ -451,7 +452,7 @@ export class Game {
       if(stats.slow){e.frostT=mastery(p,"frost")?2.5:1.5;e.frostSlow=stats.slow*(e.boss?.4:1);}
       if(stats.force>210&&!e.boss)e.stunT=Math.max(e.stunT||0,.14);
     }
-    if(stats.resonance){const rad=55+stats.reach*.12;for(const other of this.critters)if(other!==e&&other.mass>0&&other.kind!=="grazer"&&dist2(e.x,e.y,other.x,other.y)<(rad+other.r*.5)**2)this._damageCritter(other,hit*stats.resonance,0,0,stats.bypass);if(this.rings.length<70)this.rings.push({x:e.x,y:e.y,r:12,grow:rad*3,life:.3,max:.3,color:"#c2a0ff"});}
+    if(stats.resonance){const rad=55+stats.reach*.12;for(const other of this.critters)if(other!==e&&other.mass>0&&other.kind!=="grazer"&&dist2(e.x,e.y,other.x,other.y)<(rad+other.r*.5)**2&&this._lineClear(e.x,e.y,other.x,other.y))this._damageCritter(other,hit*stats.resonance,0,0,stats.bypass);if(this.rings.length<70)this.rings.push({x:e.x,y:e.y,r:12,grow:rad*3,life:.3,max:.3,color:"#c2a0ff"});}
   }
   _attackWeapon(dt){
     const p=this.player;p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
@@ -459,7 +460,7 @@ export class Game {
     const st=weaponStats(p),w=st.w,a=Math.atan2(this.aim.y,this.aim.x);p.aimFace=a;p.attackT=Math.min(.24,st.interval);p.weaponCd=st.interval;
     triggerWeaponVisual(p,st,a);
     const tip=weaponTip(p,this.motionTime,this.beatPulse,a);
-    const targets=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer");
+    const targets=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&this._lineClear(p.x,p.y,e.x,e.y));
     const beam=(x1,y1,x2,y2,color)=>this.beams.push({x1,y1,x2,y2,life:.14,max:.14,color,weapon:w.id});
     const lineTargets=(angle,range,width)=>targets.map(e=>{const dx=e.x-p.x,dy=e.y-p.y,along=dx*Math.cos(angle)+dy*Math.sin(angle),side=Math.abs(dx*Math.sin(angle)-dy*Math.cos(angle));return {e,along,side};}).filter(({e,along,side})=>along>=-e.r*.5&&along<=range+e.r*.65&&side<width+e.r*.7).sort((a,b)=>a.along-b.along).map(q=>q.e);
     const spread=j=>(j-(st.count-1)/2)*.15;
@@ -476,7 +477,7 @@ export class Game {
     }else if(w.id==="rail"){
       for(let j=0;j<st.count;j++){const angle=a+spread(j);for(const e of lineTargets(angle,st.reach,10).slice(0,3+st.pierce))this._weaponHit(e,st.damage,st,angle);const muzzle=weaponTip(p,this.motionTime,this.beatPulse,angle);beam(muzzle.x,muzzle.y,p.x+Math.cos(angle)*st.reach,p.y+Math.sin(angle)*st.reach,"#d3a3ff");}
     }else if(w.id==="arc"){
-      const first=lineTargets(a,st.reach,36)[0];if(first){let from=p,e=first;const seen=new Set();for(let j=0;j<2+st.count+Math.min(6,st.pierce)&&e;j++){seen.add(e);beam(j===0?tip.x:from.x,j===0?tip.y:from.y,e.x,e.y,"#84eeff");this._weaponHit(e,st.damage*(j===0?1:.72),st,Math.atan2(e.y-from.y,e.x-from.x));from=e;e=targets.filter(o=>o.mass>0&&!seen.has(o)&&dist2(o.x,o.y,from.x,from.y)<(st.reach*.65)**2).sort((u,v)=>dist2(u.x,u.y,from.x,from.y)-dist2(v.x,v.y,from.x,from.y))[0];}}else beam(tip.x,tip.y,p.x+Math.cos(a)*st.reach*.55,p.y+Math.sin(a)*st.reach*.55,"#558fa8");
+      const first=lineTargets(a,st.reach,36)[0];if(first){let from=p,e=first;const seen=new Set();for(let j=0;j<2+st.count+Math.min(6,st.pierce)&&e;j++){seen.add(e);beam(j===0?tip.x:from.x,j===0?tip.y:from.y,e.x,e.y,"#84eeff");this._weaponHit(e,st.damage*(j===0?1:.72),st,Math.atan2(e.y-from.y,e.x-from.x));from=e;e=targets.filter(o=>o.mass>0&&!seen.has(o)&&dist2(o.x,o.y,from.x,from.y)<(st.reach*.65)**2&&this._lineClear(from.x,from.y,o.x,o.y)).sort((u,v)=>dist2(u.x,u.y,from.x,from.y)-dist2(v.x,v.y,from.x,from.y))[0];}}else beam(tip.x,tip.y,p.x+Math.cos(a)*st.reach*.55,p.y+Math.sin(a)*st.reach*.55,"#558fa8");
     }else{
       const count=st.count+(w.id==="acid"?2:0);
       for(let j=0;j<count&&this.shots.length<200;j++){const angle=a+(j-(count-1)/2)*(w.id==="acid"?.17:.09),speed=w.speed;
@@ -486,10 +487,10 @@ export class Game {
     if(w.id!=="scythe"&&w.id!=="lance")this._burst(tip.x,tip.y,`hsla(${w.hue} 76% 68% / .42)`,w.id==="acid"?5:3,w.id==="acid"?100:145);
     this.music.weaponNote(w.id);
   }
-  _sporeBurst(s){const rad=72+s.stats.reach*.10;for(const e of this.critters)if(e.mass>0&&e.kind!=="grazer"&&dist2(s.x,s.y,e.x,e.y)<(rad+e.r*.5)**2)this._weaponHit(e,s.dmg,s.stats,Math.atan2(e.y-s.y,e.x-s.x));this.rings.push({x:s.x,y:s.y,r:8,grow:rad*4,life:.25,max:.25,color:"#e7af79"});}
+  _sporeBurst(s){const rad=72+s.stats.reach*.10;for(const e of this.critters)if(e.mass>0&&e.kind!=="grazer"&&dist2(s.x,s.y,e.x,e.y)<(rad+e.r*.5)**2&&this._lineClear(s.x,s.y,e.x,e.y))this._weaponHit(e,s.dmg,s.stats,Math.atan2(e.y-s.y,e.x-s.x));this.rings.push({x:s.x,y:s.y,r:8,grow:rad*4,life:.25,max:.25,color:"#e7af79"});}
   _updateEffects(dt){
     for(const e of this.critters){if(e.mass<=0)continue;e.frostT=Math.max(0,(e.frostT||0)-dt);if(e.poisonT>0){const active=Math.min(dt,e.poisonT);e.poisonT-=active;this._damageCritter(e,e.poisonDps*active,0,0);if(e.poisonT<=0)e.poisonDps=0;}}
-    for(let j=this.hazards.length-1;j>=0;j--){const h=this.hazards[j];h.life-=dt;h.tick-=dt;if(h.kind==="gravity"){for(const e of this.critters){const d=Math.hypot(h.x-e.x,h.y-e.y);if(e.mass>0&&!e.boss&&e.kind!=="grazer"&&d<h.r&&d>1){e.vx+=(h.x-e.x)/d*dt*440;e.vy+=(h.y-e.y)/d*dt*440;}}if(h.life<=0){this._sporeBurst({...h,stats:h.stats});this.hazards.splice(j,1);}continue;}if(h.life<=0){this.hazards.splice(j,1);continue;}if(h.tick<=0){h.tick=.35;for(const e of this.critters)if(e.mass>0&&e.kind!=="grazer"&&dist2(e.x,e.y,h.x,h.y)<(h.r+e.r*.5)**2)this._weaponHit(e,h.dmg,h.stats,h.angle);}}
+    for(let j=this.hazards.length-1;j>=0;j--){const h=this.hazards[j];h.life-=dt;h.tick-=dt;if(h.kind==="gravity"){for(const e of this.critters){const d=Math.hypot(h.x-e.x,h.y-e.y);if(e.mass>0&&!e.boss&&e.kind!=="grazer"&&d<h.r&&d>1&&this._lineClear(h.x,h.y,e.x,e.y)){e.vx+=(h.x-e.x)/d*dt*440;e.vy+=(h.y-e.y)/d*dt*440;}}if(h.life<=0){this._sporeBurst({...h,stats:h.stats});this.hazards.splice(j,1);}continue;}if(h.life<=0){this.hazards.splice(j,1);continue;}if(h.tick<=0){h.tick=.35;for(const e of this.critters)if(e.mass>0&&e.kind!=="grazer"&&dist2(e.x,e.y,h.x,h.y)<(h.r+e.r*.5)**2&&this._lineClear(h.x,h.y,e.x,e.y))this._weaponHit(e,h.dmg,h.stats,h.angle);}}
     if(this.hazards.length>40)this.hazards.splice(0,this.hazards.length-40);
     this.swings=this.swings.filter(s=>(s.t-=dt)>0);
   }
@@ -506,6 +507,7 @@ export class Game {
     if(p.hp<=0)this._die();return true;
   }
   _recordDepthNode(){
+    if(this.labyrinth)return;
     this.depthNodes=Math.min(ROW_SIZE,this.depthNodes+1);
     if(this.depthNodes===ROW_SIZE&&!this.bossesSpawned)this._spawnBoss();
   }
@@ -519,9 +521,9 @@ export class Game {
     e.attackT=2.2;e.chargeT=0;e.aimT=0;e.attackIndex=0;e.pattern=null;e.specialCd=this.tutorial?2:6;e.special=null;e.recovery=0;e.shellT=0;e.hue=[.06,.72,.84,.96,.45,.04,.56,.92][z];this.boss=e;this.critters.push(e);
     this.music.setBoss(true);this.music.alarm();this.ui.toast("<b>"+e.name+"</b> · "+BOSS_SPECIALS[z][1]);
   }
-  _gateReady(){return this.bossesDefeated>0&&this.formRewardClaimed&&!this.boss;}
+  _gateReady(){if(this.labyrinth)return false;return this.bossesDefeated>0&&this.formRewardClaimed&&!this.boss;}
   _offerFormReward(){
-    if(!this.formRewardPending||this.pendingEvolve||this.over||this.won)return false;
+    if(this.labyrinth||!this.formRewardPending||this.pendingEvolve||this.over||this.won)return false;
     this.pendingEvolve=true;this.pendingChoices=formsFor(this.player);this.ui.evolve(this.pendingChoices,"form");return true;
   }
   _applyOverpressure(dt){
@@ -608,7 +610,7 @@ export class Game {
     if(e.mass<=0)return;
     if(this.player.choirUntil>this.time)dmg*=mastery(this.player,'choir')?2:1+.12*(this.player.choir||0);
     if(e.kind==='bulwark')dmg*=.68+.32*bypass;
-    if(e.boss){if(e.shellT>0)dmg*=.22+.78*bypass;if(e.recovery>0)dmg*=1.35;e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0)this._killCritter(e,true);return;}
+    if(e.boss){if(e.architect&&this.critters.some(c=>c.labKind==="organ"&&c.mass>0))dmg*=.24+.12*bypass;if(e.shellT>0)dmg*=.22+.78*bypass;if(e.recovery>0)dmg*=1.35;e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0)this._killCritter(e,true);return;}
     if(e.mass-dmg<=4){this._killCritter(e,true);return;}
     e.mass -= dmg;
     e.flash = 1;
@@ -620,10 +622,12 @@ export class Game {
   _killCritter(e, byWeapon) {
     if(e.mass<=0)return;
     e.mass = 0; // swept by the dead-filter in _ai
+    if(this.labyrinth&&e.labKind==="splitter"){for(let i=0;i<2;i++){const a=i*Math.PI;const q=this._point(e.x+Math.cos(a)*42,e.y+Math.sin(a)*42,45);this._spawnLabEnemy("fragment",q.x,q.y,.75);}}
     if(byWeapon&&this.player.choir)this.player.choirUntil=this.time+(mastery(this.player,'choir')?12:4);
     if(e.kind==='burster'&&byWeapon){for(let i=0;i<8&&this.enemyShots.length<160;i++){const a=i*TAU/8;this.enemyShots.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175,r:5,life:2,dmg:7+this.zone});}}
     if(byWeapon&&this.player.killHeal)this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.killHeal);
-    if(e.boss){if(!this.tutorial&&this.meta){this.runSuperDNA+=this.meta.guardian();this.ui.metaChanged?.();}this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];for(const child of this.critters)if(child.guardianBrood)child.guardianBrood=false;this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!"+(!this.tutorial&&this.meta?" · +1 Super DNA":""));this.music.chime("evolve");}
+    if(e.boss&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];for(const other of this.critters)if(other!==e)other.mass=0;this.labyrinth.bossDefeated=true;if(this.meta){this.runSuperDNA+=this.meta.guardian();this.meta.labyrinthVictory();this.ui.metaChanged?.();}this.ui.toast("Architect defeated · +1 Super DNA");}
+    else if(e.boss){if(!this.tutorial&&this.meta){this.runSuperDNA+=this.meta.guardian();this.ui.metaChanged?.();}this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];for(const child of this.critters)if(child.guardianBrood)child.guardianBrood=false;this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!"+(!this.tutorial&&this.meta?" · +1 Super DNA":""));this.music.chime("evolve");}
     this._burst(e.x, e.y, "#ffffff", 26, 420);
     this._burst(e.x, e.y, "#ffd479", 14, 300);
     if (byWeapon) {
@@ -634,12 +638,12 @@ export class Game {
       this.music.eat({ hue01: e.hue ?? 0.4, size01: 0.7, combo: this.combo });
       this.eatenMass += 12;
       this._floater(e.x, e.y - 14, "SNIPE", "#ffe08a");
-      const orbs=(e.boss?14:e.kind==="leviathan"||e.kind==="brood"?6:3)+(this.player.extraDrops||0);
+      const orbs=this.labyrinth?Math.min(4,2+Math.floor((this.player.extraDrops||0)/2)):(e.boss?14:e.kind==="leviathan"||e.kind==="brood"?6:3)+(this.player.extraDrops||0);
       for (let i = 0; i < orbs; i++) {
         this.foods.push({
-          kind: "food", ambient:false, ...arenaPoint(this.world,e.x+rand(-30,30),e.y+rand(-30,30),20),
+          kind: "food", ambient:false, ...this._point(e.x+rand(-30,30),e.y+rand(-30,30),20),
           vx: rand(-60, 60), vy: rand(-60, 60),
-          mass: 6, energyScale:(1+this.zone*.30)*(this.player.killNutrition||1), r: 5 + Math.sqrt(6) * 2.2,
+          mass: 6, energyScale:(this.labyrinth?1.1:1+this.zone*.30)*(this.player.killNutrition||1), r: 5 + Math.sqrt(6) * 2.2,
           hue: (e.hue ?? 0.4), pulse: rand(0, 9), wob: rand(0, 9), born: this.time,
         });
       }
@@ -735,6 +739,119 @@ export class Game {
     if(this.ascendT>=2.4&&!this.endingShown){this.endingShown=true;const p=this.player;this.ui.win(this._scoreTotal(),{nodes:p.nodes,mastered:mutationInventory(p.muts).filter(m=>m.super).length,synergies:p.synergies.length,combo:this.maxCombo,form:p.form,superDNA:this.runSuperDNA,labyrinthEligible:this.labyrinthEligible});}
   }
 
+  enterLabyrinth(seed=Date.now()){
+    if(!this.won||!this.endingShown||!this.labyrinthEligible||this.tutorial||this.labyrinth||!this.player||!this.meta?.profile.wins)return false;
+    this.labyrinth=generateLabyrinth(seed);this.won=false;this.over=false;this.paused=false;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
+    this.world=LAB_WORLD;this.pressure=0;this.depthTime=0;this.overpressure=0;this.formRewardPending=false;this.formRewardClaimed=false;this.depthNodes=0;
+    this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.maxHp*.25);this.releaseSteering(true);this.releaseAim();
+    this._enterLabRoom(0);this.ui.toast("<b>THE LABYRINTH</b> · Seek the hidden passages. Clear each chamber to reopen its exits.");return true;
+  }
+  _enterLabRoom(id,from=null){
+    const lab=this.labyrinth,old=this._room();if(old&&old.visited)old.food=this.foods.filter(f=>!f.ambient).map(f=>({...f}));
+    const room=lab.rooms[id],fresh=!room.visited;lab.current=id;room.visited=true;lab.transition=.65;
+    this.critters=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.particles=[];this.floaters=[];this.gates=[];this.foods=room.food.map(f=>({...f}));this.boss=null;
+    const p=this.player,door=room.links.find(l=>l.to===from),spawn=door?roomPoint(room,door.x-door.nx*105,door.y-door.ny*105,60):room.center;
+    Object.assign(p,spawn,{vx:0,vy:0,iframes:Math.max(p.iframes||0,1.25),trail:[],prismTarget:null,prismCharge:0});this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.05;
+    const rng=seededRoomRandom(room.seed);this.habitat=[];this.motes=[];
+    for(let i=0;i<room.cells.length*8;i++){const q=randomRoomPoint(room,rng,45);this.habitat.push({...q,s:30+rng()*48,kind:["rib","crystal","pods","flesh","arch"][i%5],hue:[290,178,28][room.theme]+rng()*20,seed:rng()*TAU,angle:rng()*TAU,layer:1});}
+    for(let i=0;i<40;i++)this.motes.push({...randomRoomPoint(room,rng,12),s:1+rng()*2,p:rng()*9,z:.4+rng()*.4});
+    if(fresh&&!room.cleared){
+      if(room.type==="boss")this._spawnArchitect();
+      else if(room.type==="heal"||room.type==="secret"){room.cleared=true;}
+      else{const kinds=["crawler","splitter","tunneler","turret","symbiont","chorister"],n=3+Math.min(4,Math.floor(room.depth/3));
+        for(let i=0;i<n;i++){let q=randomRoomPoint(room,rng,95);for(let j=0;j<12&&Math.hypot(q.x-p.x,q.y-p.y)<210;j++)q=randomRoomPoint(room,rng,95);if(Math.hypot(q.x-p.x,q.y-p.y)<180)q=room.cells.map(([x,y])=>({x:520+(x+.5)*520,y:520+(y+.5)*520})).sort((a,b)=>dist2(b.x,b.y,p.x,p.y)-dist2(a.x,a.y,p.x,p.y))[0];this._spawnLabEnemy(kinds[(i+room.depth+Math.floor(rng()*6))%6],q.x,q.y);}
+      }
+    }
+    this.music.setLabyrinth?.(room.theme,room.type==="boss"?3:room.cleared?0:1);this.music.setBoss(!!this.boss);
+    this.ui.hud(this._hudState());this.ui.toast(room.type==="boss"?"<b>THE PRIMORDIAL ARCHITECT</b>":room.cleared?"Chamber open · explore":"<b>CHAMBER SEALED</b> · eliminate all hostiles");
+  }
+  _spawnLabEnemy(kind,x,y,scale=1){
+    const e=this._mkCritter("hunter"),room=this._room(),d=room.depth;
+    const cfg={crawler:[240,185,.82],splitter:[310,110,.96],tunneler:[270,150,.10],turret:[240,0,.54],symbiont:[230,100,.34],chorister:[260,125,.68],fragment:[95,205,.96],organ:[1900,0,.16]}[kind];
+    Object.assign(e,roomPoint(room,x,y,55),{labKind:kind,kind:"hunter",mass:(cfg[0]+d*34)*scale,hue:cfg[2],labSpeed:cfg[1],labCd:1.1+Math.random()*1.7,labTell:0,vx:0,vy:0,aggressive:true,biteMul:kind==="organ"?.5:1.45});
+    e.labMax=e.mass;this._syncR(e);this._contain(e,e.r+10);this.critters.push(e);return e;
+  }
+  _labBullet(x,y,angle,speed=270,dmg=22,r=7){
+    if(this.enemyShots.length<140)this.enemyShots.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life:4,r,dmg});
+  }
+  _labEnemyAI(e,dt){
+    const p=this.player,room=this._room(),kind=e.labKind||"crawler",dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,a=Math.atan2(dy,dx);
+    e.labCd-=dt;
+    if(e.stunT>0){e.stunT-=dt;e.vx*=Math.max(0,1-dt*7);e.vy*=Math.max(0,1-dt*7);return;}
+    const line=this._lineClear(e.x,e.y,p.x,p.y,8),nav=roomPathTarget(room,e.x,e.y,p.x,p.y,e.r+10),na=Math.atan2(nav.y-e.y,nav.x-e.x);
+    let speed=e.labSpeed||0,heading=line?a:na;
+    if(kind==="crawler"&&line){heading+=Math.sin(this.time*2+e.seed)*.48;}
+    if(kind==="turret"||kind==="organ"){speed=0;if(e.labCd<=0&&line){for(let j=-1;j<=1;j++)this._labBullet(e.x,e.y,a+j*.24,275,kind==="organ"?29:23);e.labCd=2.3;}}
+    if(kind==="tunneler"){if(e.labTell>0){e.labTell-=dt;speed=0;if(e.labTell<=0){e.labRush=.55;e.labAngle=a;}}else if(e.labRush>0){e.labRush-=dt;heading=e.labAngle;speed=390;}else if(e.labCd<=0&&line&&d<550){e.labTell=.65;e.labCd=3.1;speed=0;}}
+    if(kind==="symbiont"){const ally=this.critters.filter(o=>o!==e&&!o.boss&&o.mass>0&&o.labKind!=="organ").sort((u,v)=>u.mass-v.mass)[0];if(ally){const dist=Math.hypot(ally.x-e.x,ally.y-e.y);if(dist<210&&this._lineClear(e.x,e.y,ally.x,ally.y))ally.mass=Math.min(ally.labMax||ally.mass,ally.mass+dt*28);else{const q=roomPathTarget(room,e.x,e.y,ally.x,ally.y,e.r+10);heading=Math.atan2(q.y-e.y,q.x-e.x);}}}
+    if(kind==="chorister"&&line){if(d<210)heading=a+Math.PI;else if(d<340)heading=a+Math.PI*.5;if(e.labCd<=0){this._labBullet(e.x,e.y,a,310,27);for(const o of this.critters)if(o!==e&&o.mass>0&&!o.boss&&Math.hypot(o.x-e.x,o.y-e.y)<250){const angle=Math.atan2(p.y-o.y,p.x-o.x);if(this._lineClear(o.x,o.y,p.x,p.y))this._labBullet(o.x,o.y,angle,245,19);}e.labCd=3.4;}}
+    e.labMax=e.labMax||e.mass;e.vx+=(Math.cos(heading)*speed-e.vx)*Math.min(1,dt*4);e.vy+=(Math.sin(heading)*speed-e.vy)*Math.min(1,dt*4);
+  }
+  _labyrinthTick(dt){
+    const lab=this.labyrinth,room=this._room(),p=this.player;lab.transition=Math.max(0,lab.transition-dt);
+    if(!room.cleared&&!this.critters.some(e=>e.mass>0)){
+      room.cleared=true;lab.cleared++;this.enemyShots=[];this.music.setLabyrinth?.(room.theme,0);this.music.chime("evolve");this.ui.toast("Chamber cleansed · passages reopened");
+    }
+    if(lab.bossDefeated&&!lab.finished){lab.finished=true;this.won=true;this.endingShown=true;this.releaseSteering(true);this.releaseAim();this.music.setBoss(false);this.music.chime("win");this.ui.labyrinthWin?.({rooms:lab.cleared,discoveries:lab.discovered,superDNA:this.runSuperDNA});return true;}
+    if(!room.cleared)return false;
+    if((room.type==="heal"||room.type==="secret")&&!room.claimed&&Math.hypot(p.x-room.center.x,p.y-room.center.y)<65){
+      room.claimed=true;
+      if(room.type==="heal"){p.hp=Math.min(p.maxHp,p.hp+p.maxHp*.35);this.ui.toast("Symbiotic sanctuary · 35% vitality restored");}
+      else if(room.reward==="cache"){p.dnaXP+=dnaCost(p)*.65;this.ui.toast("Hidden DNA cache · evolution energy recovered");}
+      else{const id=room.reward,name=WEAPONS.find(w=>w.id===id).name,newUnlock=this.meta?.discover(id);this.ui.metaChanged?.();this.ui.toast(newUnlock?(this.meta.saved?name+" permanently unlocked · equipped":name+" unlocked for now · save unavailable"):name+" discovered · equipped");if(this.meta?.profile.unlocked.includes(id))this.equipWeapon(id);}
+      this.music.chime("evolve");this._burst(p.x,p.y,"#d7ffe6",30,200);
+    }
+    for(const l of room.links){
+      if(l.secret&&!l.revealed&&Math.hypot(p.x-l.x,p.y-l.y)<90){revealPassage(lab,room,l);this.music.chime("evolve");this.ui.toast(l.to===lab.boss?"Hidden heart revealed · the Architect awaits":"Hidden membrane revealed · secret passage");}
+      if(l.revealed&&lab.transition<=0&&Math.hypot(p.x-l.x,p.y-l.y)<l.r){this._enterLabRoom(l.to,room.id);return true;}
+    }
+    return false;
+  }
+  _spawnArchitect(){
+    const e=this._mkCritter("leviathan"),room=this._room();Object.assign(e,room.center,{architect:true,boss:true,name:"The Primordial Architect",mass:450,r:124,hue:.82,maxHp:260000,hp:260000,vx:0,vy:0,labPhase:0,labCd:2.6,labIndex:0,mechanic:"Architect · Phase I",special:null,recovery:0,shellT:0,aimT:0});
+    this.boss=e;this.critters.push(e);
+  }
+  _architectAI(e,dt){
+    const p=this.player,phase=e.hp/e.maxHp<.32?2:e.hp/e.maxHp<.66?1:0;
+    if(phase!==e.labPhase){e.labPhase=phase;e.labCd=1.4;e.special=null;e.mechanic="Architect · Phase "+["I","II","III"][phase];this.music.setLabyrinth?.(this._room().theme,3+phase);this.ui.toast("<b>ARCHITECT PHASE "+["I","II","III"][phase]+"</b>");}
+    e.recovery=Math.max(0,(e.recovery||0)-dt);
+    const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,a=Math.atan2(dy,dx);
+    if(e.special){const q=e.special;q.t-=dt;e.vx*=Math.max(0,1-dt*7);e.vy*=Math.max(0,1-dt*7);this.music.setBossTell(.2+.8*(1-Math.max(0,q.t)/q.total));if(q.t<=0){e.special=null;this._resolveArchitect(e,q);}return;}
+    if(e.recovery>0){e.vx*=Math.max(0,1-dt*6);e.vy*=Math.max(0,1-dt*6);return;}
+    e.vx+=(dx/d*(75+phase*23)-e.vx)*dt*2;e.vy+=(dy/d*(75+phase*23)-e.vy)*dt*2;e.labCd-=dt;
+    if(e.labCd>0)return;
+    const patterns=phase===0?["lattice","organs","burst"]:phase===1?["lattice","collapse","organs","spiral"]:["refuge","lattice","collapse","spiral","organs"];
+    const kind=patterns[e.labIndex++%patterns.length],q={kind,a,x:p.x,y:p.y,t:kind==="refuge"?2.35:kind==="collapse"?1.65:1.2};
+    if(kind==="refuge")Object.assign(q,this._point(p.x+Math.cos(a+Math.PI*.5)*200,p.y+Math.sin(a+Math.PI*.5)*200,110));
+    if(kind==="collapse")q.circles=Array.from({length:5},(_,i)=>({...this._point(p.x+Math.cos(i*TAU/5)*145*(i>0),p.y+Math.sin(i*TAU/5)*145*(i>0),80),r:85}));
+    q.total=q.t;e.special=q;e.labCd=phase===2?2.2:phase===1?2.8:3.5;e.mechanic={lattice:"Neural lattice · avoid rays",organs:"Regeneration · destroy organs",burst:"Pulse barrage · evade",collapse:"Tissue collapse · leave circles",spiral:"Spiral barrage · weave",refuge:"Extinction · reach refuge"}[kind];this.ui.toast(e.mechanic);
+  }
+  _resolveArchitect(e,q){
+    const p=this.player,phase=e.labPhase,dist=(x,y)=>Math.hypot(p.x-x,p.y-y);e.recovery=.85;this.music.setBossTell(1);
+    if(q.kind==="lattice"){const n=phase?6:4;for(let i=0;i<n;i++){const a=q.a+i*TAU/n,dx=Math.cos(a),dy=Math.sin(a),x=p.x-e.x,y=p.y-e.y;this.beams.push({x1:e.x,y1:e.y,x2:e.x+dx*1400,y2:e.y+dy*1400,life:.35,max:.35,color:"#db80ff"});if(x*dx+y*dy>0&&Math.abs(x*dy-y*dx)<44)this._damagePlayer(58,e.x,e.y);}}
+    if(q.kind==="organs"){const existing=this.critters.filter(c=>c.labKind==="organ"&&c.mass>0).length;for(let i=0;i<Math.max(0,3-existing);i++){const a=i*TAU/3+q.a,v=this._point(e.x+Math.cos(a)*205,e.y+Math.sin(a)*205,65);const organ=this._spawnLabEnemy("organ",v.x,v.y,1+phase*.5);organ.hue=.16;}e.recovery=.4;}
+    if(q.kind==="collapse"){for(const v of q.circles){this.rings.push({x:v.x,y:v.y,r:v.r,grow:45,life:.5,max:.5,color:"#ff855c"});if(dist(v.x,v.y)<v.r)this._damagePlayer(64,v.x,v.y);}}
+    if(q.kind==="burst"||q.kind==="spiral"){const n=phase===2?24:18;for(let i=0;i<n;i++){const a=q.a+i*TAU/n;this._labBullet(e.x,e.y,a,240+(q.kind==="spiral"?i*9:0),30+phase*5,8);if(phase===2&&i%2===0)this._labBullet(e.x,e.y,a+.12,170,25,6);}}
+    if(q.kind==="refuge"){this.rings.push({x:q.x,y:q.y,r:100,grow:0,life:.55,max:.55,color:"#85ffca"});if(dist(q.x,q.y)>100)this._damagePlayer(95,e.x,e.y);}
+  }
+  _drawArchitectWarning(ctx,e){
+    const q=e.special;ctx.save();const circle=(x,y,r,s,f)=>{ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fillStyle=f;ctx.fill();ctx.strokeStyle=s;ctx.lineWidth=3;ctx.setLineDash([8,6]);ctx.stroke();ctx.setLineDash([]);};
+    if(this.critters.some(c=>c.labKind==="organ"&&c.mass>0))circle(e.x,e.y,e.r*1.2,"#ffd479","#ffe07318");
+    if(q){if(q.kind==="lattice"){ctx.strokeStyle="#d98bff";ctx.globalAlpha=.22;ctx.lineWidth=88;const n=e.labPhase?6:4;for(let i=0;i<n;i++){const a=q.a+i*TAU/n;ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(e.x+Math.cos(a)*1400,e.y+Math.sin(a)*1400);ctx.stroke();}ctx.globalAlpha=1;}
+      else if(q.kind==="collapse")for(const v of q.circles)circle(v.x,v.y,v.r,"#ff986d","#ff724b24");
+      else if(q.kind==="refuge"){circle(q.x,q.y,100,"#85ffca","#6effab32");ctx.fillStyle="#d5ffed";ctx.font="700 15px system-ui";ctx.textAlign="center";ctx.fillText("REFUGE",q.x,q.y);}
+      else circle(e.x,e.y,e.r+24,"#ffd479","#ffd47918");}
+    ctx.restore();
+  }
+  _drawLabReward(ctx){
+    const room=this._room();if(room.claimed||!(room.type==="secret"||room.type==="heal"))return;const {x,y}=room.center,r=26+Math.sin(this.motionTime*4)*4;ctx.save();ctx.strokeStyle="#b9f9d3";ctx.fillStyle="#6ef6bd44";ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.stroke();ctx.font="700 11px system-ui";ctx.textAlign="center";ctx.fillStyle="#d6ffe9";ctx.fillText(room.type==="heal"?"SANCTUARY":"ANCIENT ORGAN",x,y+r+15);ctx.restore();
+  }
+  _drawLabGuide(ctx,w,h){
+    const room=this._room();if(!room.cleared||this.won)return;
+    const p=this.player,doors=room.links.filter(l=>l.revealed),target=doors.sort((a,b)=>Number(this.labyrinth.rooms[a.to].visited)-Number(this.labyrinth.rooms[b.to].visited)||dist2(p.x,p.y,a.x,a.y)-dist2(p.x,p.y,b.x,b.y))[0];if(!target)return;const q=this._worldToScreen(target.x,target.y);if(q.x>15&&q.x<w-15&&q.y>85&&q.y<h-40)return;
+    const waypoint=roomPathTarget(room,p.x,p.y,target.x,target.y,p.r+8),pos=this._worldToScreen(p.x,p.y),a=Math.atan2(waypoint.y-p.y,waypoint.x-p.x);ctx.save();ctx.translate(pos.x+Math.cos(a)*58,pos.y+Math.sin(a)*58);ctx.rotate(a);ctx.fillStyle="#8ee8cb";ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-6,-5);ctx.lineTo(-6,5);ctx.closePath();ctx.fill();ctx.restore();
+  }
+
   _scoreTotal() {
     return Math.floor(this.eatenMass + this.maxCombo * 25 + this.zone * 400 + (this.player ? this.player.mass : 0));
   }
@@ -743,7 +860,7 @@ export class Game {
     const dna = clamp(p.dnaXP / dnaCost(p), 0, 1);
     const wname=weaponStats(p).w.name;
     return {
-      tutorial:!!this.tutorial,zone: this.zone, zoneName: this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: ZONE_SCORES[this.zone].sub,
+      labyrinth:this.labyrinth?{room:this._room().shape,cleared:this.labyrinth.cleared,visited:this.labyrinth.rooms.filter(r=>r.visited).length,locked:!this._room().cleared,remaining:this.critters.filter(e=>e.mass>0).length,map:labyrinthMap(this.labyrinth),objective:this.boss?.mechanic||(this._room().cleared?(this._room().reward&&!this._room().claimed?"Discover the secret":"Explore passages"):"Clear the chamber")}:null,tutorial:!!this.tutorial,zone: this.zone, zoneName: this.labyrinth?"The Labyrinth":this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: ZONE_SCORES[this.zone].sub,
       mass: p.mass, stage: this.depthNodes, stages: ROW_SIZE, mutationLevel:p.nodes, dnaXP:p.dnaXP, dnaNeeded:dnaCost(p), form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
       score: this._scoreTotal(), muts: p.muts.map((m) => m.glyph).join(" "),mutationIcons:mutationInventory(p.muts),
       
@@ -787,6 +904,7 @@ export class Game {
     cam.x=clamp(cam.x,p.x-limitX,p.x+limitX);cam.y=clamp(cam.y,p.y-limitY,p.y+limitY);
   }
   _diveGuide(){
+    if(this.labyrinth)return null;
     if(!this.player||this.boss||!this.bossesDefeated||this.over||this.won||this.zone>=ZONE_SCORES.length-1)return null;
     const p=this.player;let target=null,best=Infinity;
     for(const gate of this.gates){if(gate.ascension)continue;const d=dist2(p.x,p.y,gate.x,gate.y);if(d<best){target=gate;best=d;}}
@@ -801,6 +919,11 @@ export class Game {
     ctx.fillStyle="#ffd479";ctx.strokeStyle="#182b35";ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,-6);ctx.lineTo(-3,0);ctx.lineTo(-7,6);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore();
     ctx.save();ctx.font="700 10px system-ui";ctx.textAlign="center";ctx.lineWidth=3;ctx.strokeStyle="#14202e";ctx.fillStyle="#ffd479";ctx.strokeText("DIVE",x,y+17);ctx.fillText("DIVE",x,y+17);ctx.restore();
   }
+  _room(){return this.labyrinth?.rooms[this.labyrinth.current]||null;}
+  _point(x,y,margin=0){return this.labyrinth?roomPoint(this._room(),x,y,margin):arenaPoint(this.world,x,y,margin);}
+  _inside(x,y,margin=0){return this.labyrinth?roomContains(this._room(),x,y,margin):arenaContains(this.world,x,y,margin);}
+  _contain(e,margin=0,bounce=0){return this.labyrinth?constrainRoom(this._room(),e,margin,bounce):constrainArena(this.world,e,margin,bounce);}
+  _lineClear(x,y,xx,yy,margin=0){return !this.labyrinth||roomLineClear(this._room(),x,y,xx,yy,margin);}
   _movePlayer(dt){
     const moveDt=dt*this.motionScale,p=this.player;
     let x=0,y=0;
@@ -813,7 +936,7 @@ export class Game {
     const tx=x*speed,ty=y*speed,oldX=p.vx,oldY=p.vy;
     const nx=p.x+tx*moveDt+(oldX-tx)*travel,ny=p.y+ty*moveDt+(oldY-ty)*travel;
     p.x=nx;p.y=ny;p.vx=tx+(oldX-tx)*decay;p.vy=ty+(oldY-ty)*decay;
-    constrainArena(this.world,p,Math.max(40,p.r+8));
+    this._contain(p,Math.max(this.labyrinth?24:40,p.r+8));
     if(length<.01&&Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
     if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
     p.iframes=Math.max(0,p.iframes-dt);
@@ -835,7 +958,7 @@ export class Game {
       }
     }
     // ---- depth pressure: lingering draws teeth; diving resets the clock ----
-    if(!this.tutorial)this.depthTime += dt;
+    if(!this.tutorial&&!this.labyrinth)this.depthTime += dt;
     this._smallToastCd = Math.max(0, this._smallToastCd - dt);
     const over = Math.max(0, this.depthTime - this.pressGraceSec);
     const newPress = Math.min(this.maxPressure, Math.floor(over / this.pressTickSec));
@@ -855,10 +978,10 @@ export class Game {
       // pressure wave spawns at the edges, never on top of the player
       for(let i=0;i<[0,2,3,4,6,10,16][this.pressure];i++)this._spawnPressureBeast();
     }
-    if(!this.tutorial&&this._applyOverpressure(dt))return;
+    if(!this.tutorial&&!this.labyrinth&&this._applyOverpressure(dt))return;
     // Continuous pressure director: spawn near the player, not scripted waves.
     const profile=pressureProfile(this.pressure,this.zone);
-    if(!this.tutorial)this._maintainEnemyDensity(dt,profile);
+    if(!this.tutorial&&!this.labyrinth)this._maintainEnemyDensity(dt,profile);
     this.frenzy=profile.frenzy;
     advanceWeaponVisual(p,dt);this._updateEffects(dt);this._attackWeapon(dt);
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
@@ -882,13 +1005,13 @@ export class Game {
 
     // Ambient plankton regenerates slowly; kill drops never generate free food.
     this.ambientClock+=dt;
-    if(!this.tutorial&&this.ambientClock>=1.2){this.ambientClock=0;if(this.foods.filter(f=>f.ambient).length<ambientFoodTarget(this.zone))this.foods.push(this._mkFood());}
+    if(!this.tutorial&&!this.labyrinth&&this.ambientClock>=1.2){this.ambientClock=0;if(this.foods.filter(f=>f.ambient).length<ambientFoodTarget(this.zone))this.foods.push(this._mkFood());}
     // foods drift
     for (const f of this.foods) {
       f.pulse += moveDt * 3;
       f.x += (f.vx + Math.sin(this.motionTime * 0.9 + f.wob) * 12) * moveDt;
       f.y += (f.vy + Math.cos(this.motionTime * 0.8 + f.wob) * 12) * moveDt;
-      constrainArena(this.world,f,Math.max(20,f.r),.65);
+      this._contain(f,Math.max(this.labyrinth?16:20,f.r),.65);
     }
 
     // critters AI
@@ -898,7 +1021,7 @@ export class Game {
       this._ai(e, dt);
       if(this.over)return;
       const frost=e.frostT>0?1-e.frostSlow:1;e.x += e.vx * moveDt*frost; e.y += e.vy * moveDt*frost;
-      constrainArena(this.world,e,Math.max(40,e.r+8));
+      this._contain(e,Math.max(this.labyrinth?24:40,e.r+8));
       if (Math.hypot(e.vx, e.vy) > 20) e.face = Math.atan2(e.vy, e.vx);
     }
 
@@ -939,10 +1062,11 @@ export class Game {
       }
     }
     for(let i=this.enemyShots.length-1;i>=0;i--){
-      const s=this.enemyShots[i];s.life-=dt;s.x+=s.vx*moveDt;s.y+=s.vy*moveDt;
+      const s=this.enemyShots[i],ox=s.x,oy=s.y;s.life-=dt;s.x+=s.vx*moveDt;s.y+=s.vy*moveDt;
+      if(this.labyrinth&&!this._lineClear(ox,oy,s.x,s.y,s.r)){this.enemyShots.splice(i,1);continue;}
       const hit=dist2(p.x,p.y,s.x,s.y)<(p.r*.7+s.r)**2;
       if(hit)this._damagePlayer(s.dmg,s.x,s.y);
-      if(hit||s.life<=0||!arenaContains(this.world,s.x,s.y,s.r))this.enemyShots.splice(i,1);
+      if(hit||s.life<=0||!this._inside(s.x,s.y,s.r))this.enemyShots.splice(i,1);
       if(this.over)return;
     }
 
@@ -954,15 +1078,17 @@ export class Game {
       if(s.organ==="crown")s.r=Math.min(55,s.r+moveDt*45);
       const distance=Math.min(s.remaining,Math.hypot(s.vx,s.vy)*moveDt);
       s.x+=Math.cos(s.angle)*distance;s.y+=Math.sin(s.angle)*distance;s.remaining-=distance;
+      const ray=this.labyrinth?roomRayEnd(this._room(),px,py,s.x,s.y,Math.min(8,s.r)):null;if(ray){s.x=ray.x;s.y=ray.y;}
       let dead=false;const dx=s.x-px,dy=s.y-py,dd=dx*dx+dy*dy||1;
-      const hits=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!s.hit.has(e)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
+      const hits=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!s.hit.has(e)&&this._lineClear(px,py,e.x,e.y,0)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
       for(const {e,u} of hits){s.hit.add(e);if(s.organ==="mortar"||s.organ==="gravity"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}this._weaponHit(e,s.dmg,s.stats,s.angle);if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
-      const wall=!arenaContains(this.world,s.x,s.y,s.r);if(wall)Object.assign(s,arenaPoint(this.world,s.x,s.y,s.r));dead=dead||s.remaining<=.01||wall;
+      const wall=!!ray?.wall||!this._inside(s.x,s.y,s.r);if(wall)Object.assign(s,this._point(s.x,s.y,s.r));dead=dead||s.remaining<=.01||wall;
       if(dead){if(s.organ==="mortar")this._sporeBurst(s);if(s.organ==="gravity")this.hazards.push({kind:"gravity",x:s.x,y:s.y,r:100+s.stats.reach*.08,dmg:s.dmg,stats:s.stats,angle:s.angle,life:1.15,tick:0});if(s.acid)this.hazards.push({kind:"acid",x:s.x,y:s.y,r:32+s.stats.reach*.12,dmg:s.dmg*.42,stats:s.stats,angle:s.angle,life:2.2,tick:0});this.shots.splice(j,1);}
     }
 
     // Boss reward takes precedence over other choices and the gate.
     this._tutorialTick();
+    if(this.labyrinth&&this._labyrinthTick(dt))return;
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // Depth guardian is defeated and its one-time form reward claimed; dive or continue feeding.
     for(const gate of this.gates){
@@ -1023,6 +1149,7 @@ export class Game {
   }
   _ai(e, dt) {
     const p = this.player;
+    if(this.labyrinth){if(e.architect){for(const o of this.critters)if(o.labKind==="organ"&&o.mass>0)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*.0008*dt);this._architectAI(e,dt);}else this._labEnemyAI(e,dt);return;}
     if(e.training){e.vx=e.vy=0;return;}
     if(e.boss){this._bossAI(e,dt);return;}
     if(e.guardianBrood&&this.boss){const boss=this.boss;boss.hp=Math.min(boss.maxHp,boss.hp+boss.maxHp*.004*dt);const dx=boss.x-e.x,dy=boss.y-e.y,d=Math.hypot(dx,dy)||1,desired=135;e.vx+=(dx/d*(d-desired)*1.2-e.vx)*Math.min(1,dt*3);e.vy+=(dy/d*(d-desired)*1.2-e.vy)*Math.min(1,dt*3);return;}
@@ -1272,7 +1399,7 @@ export class Game {
     this.over = true;this.ui.hud(this._hudState());
     this.music.setBoss(false);this.music.gameover();
     this._burst(this.player.x, this.player.y, "#ff6b81", 60, 500);
-    setTimeout(() => this.ui.over(this._scoreTotal(), this.maxCombo, this.zone,this.runSuperDNA), 900);
+    setTimeout(() => this.ui.over(this._scoreTotal(), this.maxCombo, this.zone,this.runSuperDNA,!!this.labyrinth), 900);
   }
 
   _burst(x, y, color, n, spd) {
@@ -1304,7 +1431,7 @@ export class Game {
     const ctx = this.ctx, dpr = this.dpr;
     const w = this.canvas.width / dpr, h = this.canvas.height / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const art = ZONE_ART[this.zone];
+    const art = this.labyrinth?{sky:["#21112e","#130d25","#080611"],mote:"#c397ff",gate:"#ce98f9"}:ZONE_ART[this.zone];
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, art.sky[0]); g.addColorStop(0.55, art.sky[1]); g.addColorStop(1, art.sky[2]);
     ctx.fillStyle = g;
@@ -1314,7 +1441,7 @@ export class Game {
     ctx.save();
     ctx.translate(w / 2, h / 2); ctx.scale(zx, zx); ctx.translate(-this.cam.x, -this.cam.y);
 
-    ctx.save();ctx.beginPath();ctx.arc(this.world*.5,this.world*.5,this.world*.5,0,TAU);ctx.clip();
+    ctx.save();if(this.labyrinth)drawRoomPath(ctx,this._room());else{ctx.beginPath();ctx.arc(this.world*.5,this.world*.5,this.world*.5,0,TAU);}ctx.clip();
     // parallax motes
     ctx.fillStyle = art.mote;
     for (const m of this.motes) {
@@ -1348,7 +1475,8 @@ export class Game {
     for(const s of this.enemyShots||[]){ctx.fillStyle="#ff668b";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();ctx.strokeStyle="#ffd4e0";ctx.lineWidth=1.5;ctx.stroke();}
     // cull offscreen anatomy
     for (const e of this.critters) if(Math.abs(e.x-this.cam.x)<w/zx/2+e.r*5 && Math.abs(e.y-this.cam.y)<h/zx/2+e.r*5)this._drawCritter(ctx, e, false);
-    if(this.boss)this._drawBossWarning(ctx,this.boss);
+    if(this.boss){if(this.boss.architect)this._drawArchitectWarning(ctx,this.boss);else this._drawBossWarning(ctx,this.boss);}
+    if(this.labyrinth)this._drawLabReward(ctx);
     // player trail + body
     if (this.player && !this.over) this._drawPlayer(ctx, this.player);
     // shockwave rings + rail beams
@@ -1385,10 +1513,10 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
-    ctx.restore();drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse);
+    ctx.restore();if(this.labyrinth)drawRoomWalls(ctx,this._room(),this.beatPulse,this.cam,w/zx,h/zx);else drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse);
     ctx.restore();
 
-    this._drawDiveGuide(ctx,w,h);this._drawTutorialGuide(ctx,w,h);
+    this._drawDiveGuide(ctx,w,h);this._drawTutorialGuide(ctx,w,h);if(this.labyrinth)this._drawLabGuide(ctx,w,h);
     if(this.won&&!this.endingShown){ctx.fillStyle='rgba(235,255,235,'+Math.min(.93,this.ascendT/2.4)+')';ctx.fillRect(0,0,w,h);}
     // Soft beat-driven water illumination, not a hard screen flash.
     if(this.beatPulse>.01&&!this.won){
@@ -1440,7 +1568,7 @@ export class Game {
       if(q.kind===7){circle(q.x,q.y,90,'#85ffca','rgba(70,255,170,.24)');ctx.fillStyle='#d5ffed';ctx.font='700 14px system-ui';ctx.textAlign='center';ctx.fillText('REFUGE',q.x,q.y);}
     }ctx.restore();
   }
-  _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.motionTime,this.beatPulse);if(e.guardianBrood){ctx.save();ctx.strokeStyle='#ffd479';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.25,0,TAU);ctx.stroke();if(this.boss){ctx.strokeStyle='rgba(255,215,100,.35)';ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(this.boss.x,this.boss.y);ctx.stroke();}ctx.restore();}if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
+  _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.motionTime,this.beatPulse);if(e.labKind||e.architect){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.face||0);const hue=e.hue*360;ctx.strokeStyle="hsla("+hue+" 74% 74% / .55)";ctx.fillStyle="hsla("+hue+" 66% 55% / .25)";ctx.lineWidth=1.8;const n=e.architect?10:{crawler:6,splitter:3,tunneler:4,turret:5,symbiont:4,chorister:7,fragment:3,organ:8}[e.labKind]||4;for(let j=0;j<n;j++){const a=j*TAU/n,rr=e.r*(e.architect?1.22:1.0);ctx.beginPath();ctx.ellipse(Math.cos(a)*rr,Math.sin(a)*rr,e.r*.33,e.r*.16,a,0,TAU);ctx.fill();ctx.stroke();}if(e.labTell>0){ctx.strokeStyle="#ffb28a";ctx.beginPath();ctx.arc(0,0,e.r*1.5,0,TAU);ctx.stroke();}ctx.restore();}if(e.guardianBrood){ctx.save();ctx.strokeStyle='#ffd479';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.25,0,TAU);ctx.stroke();if(this.boss){ctx.strokeStyle='rgba(255,215,100,.35)';ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(this.boss.x,this.boss.y);ctx.stroke();}ctx.restore();}if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
   _drawPlayer(ctx,p){
     drawOrganism(ctx,p,this.motionTime,this.beatPulse);
     drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active);

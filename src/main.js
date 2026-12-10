@@ -16,15 +16,16 @@ const ui = {
     if (now - lastHud < 90) return;
     lastHud = now;
     $("depthName").textContent = s.zoneName;
+    $("labMap").hidden=!s.labyrinth;if(s.labyrinth)renderLabMap(s.labyrinth.map);
     $("depthSub").textContent = s.zoneSub;
     $("dnaBar").style.width = `${Math.round(s.dna * 100)}%`;
     $("scoreEl").textContent = s.score.toLocaleString();
     $("comboEl").textContent = s.combo >= 2 ? `♪ x${s.combo} MELODY` : "";
     $("mutEl").textContent = s.form+" · Gen "+s.generation+" · "+s.synergyNames;
     $("evoStatus").textContent = "DNA "+s.mutationLevel+" · "+Math.floor(s.dnaXP)+"/"+s.dnaNeeded;
-    $("growthStatus").textContent="GROW "+s.stage+"/"+s.stages;
+    $("growthStatus").textContent=s.labyrinth?"ROOM "+s.labyrinth.visited+" · "+s.labyrinth.cleared+" CLEARED":"GROW "+s.stage+"/"+s.stages;
     // stage pips grow with the expanded evolution track
-    const pips = $("stagePips");
+    const pips = $("stagePips");pips.hidden=!!s.labyrinth;
     if (pips.children.length !== s.stages) {
       pips.innerHTML = "";
       for (let i = 0; i < s.stages; i++) pips.appendChild(document.createElement("i"));
@@ -32,14 +33,14 @@ const ui = {
     [...pips.children].forEach((el, i) => el.classList.toggle("on", i < s.stage));
     // depth pressure readout
     const mm = Math.floor(s.depthTime / 60), ss = Math.floor(s.depthTime % 60).toString().padStart(2, "0");
-    $("pressLv").textContent = s.tutorial?"PRACTICE":s.overpressure>0?`CRITICAL ${mm}:${ss}`:s.pressure > 0 ? `P ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `P 0 · ${mm}:${ss}`;
-    $("pressBar").style.width = `${Math.min(100, (s.pressure / s.maxPressure) * 100)}%`;
+    $("pressLv").textContent = s.labyrinth?(s.labyrinth.locked?s.labyrinth.remaining+" HOSTILES":"OPEN"):s.tutorial?"PRACTICE":s.overpressure>0?`CRITICAL ${mm}:${ss}`:s.pressure > 0 ? `P ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `P 0 · ${mm}:${ss}`;
+    $("pressBar").style.width = `${s.labyrinth?(s.labyrinth.locked?100:0):Math.min(100, (s.pressure / s.maxPressure) * 100)}%`;
     $("pressBar").classList.toggle("hot", s.pressure >= 3);
     $("keyEl").textContent = `♪ ${s.key}`;
     $("wpnEl").textContent=s.weapon;
     $("healthBar").style.width=(100*s.hp/s.maxHp)+"%";
     $("healthText").textContent="HP "+Math.ceil(s.hp)+"/"+s.maxHp;
-    $("objective").textContent=s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":"Grow → guardian";
+    $("objective").textContent=s.labyrinth?s.labyrinth.objective:s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":"Grow → guardian";
     $("bossWrap").hidden=!s.bossName;
     $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";
     $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
@@ -77,19 +78,20 @@ const ui = {
     ov.hidden = false;
   },
   metaChanged(){refreshMeta();},
-  over(score, maxCombo, zone,superDNA=0) {
+  over(score, maxCombo, zone,superDNA=0,labyrinth=false) {
     resetSteering();
     $("finalScore").textContent = score.toLocaleString();
-    $("finalStats").textContent = `Max melody x${maxCombo} · reached depth ${zone + 1} of ${ZONE_SCORES.length} · +${superDNA} Super DNA`;
+    $("finalStats").textContent = `Max melody x${maxCombo} · ${labyrinth?"Labyrinth expedition ended":"reached depth "+(zone+1)+" of "+ZONE_SCORES.length} · +${superDNA} Super DNA`;
     $("overOverlay").hidden = false;
   },
   win(score,stats) {
     resetSteering();
     $("winScore").textContent = "Score "+score.toLocaleString();
-    $("winMeta").textContent=`+${stats.superDNA||0} Super DNA · ${meta.profile.superDNA} available. ${stats.labyrinthEligible?"Labyrinth eligibility earned. The chamber expansion is not yet available.":"First recorded victory! Future completed dives qualify for the Labyrinth expansion."}`;
+    $("winMeta").textContent=`+${stats.superDNA||0} Super DNA · ${meta.profile.superDNA} available. ${stats.labyrinthEligible?"The Labyrinth passage is open.":"First recorded victory! Complete another run to challenge the Labyrinth."}`;
     $("winStats").textContent=stats.form+" · "+stats.nodes+" DNA levels · "+stats.mastered+" super forms · "+stats.synergies+" synergies · Max melody ×"+stats.combo;
-    $("winOverlay").hidden = false;
+    $("labyrinthBtn").hidden=!stats.labyrinthEligible;$("winOverlay").hidden = false;
   },
+  labyrinthWin(stats){resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run";$("labWinOverlay").hidden=false;},
 };
 
 const game = new Game(canvas, music, ui, meta);
@@ -145,8 +147,9 @@ function togglePause() {
   $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";
 }
 
+function renderLabMap(map){const cv=$("labMap"),ctx=cv.getContext("2d");ctx.clearRect(0,0,cv.width,cv.height);const here=map.rooms.find(r=>r.id===map.current);if(!here)return;const minX=Math.min(...map.rooms.map(r=>r.x)),maxX=Math.max(...map.rooms.map(r=>r.x)),minY=Math.min(...map.rooms.map(r=>r.y)),maxY=Math.max(...map.rooms.map(r=>r.y)),s=Math.min(15,(cv.width-18)/Math.max(1,maxX-minX),(cv.height-18)/Math.max(1,maxY-minY));const xy=r=>[cv.width/2+(r.x-(minX+maxX)/2)*s,cv.height/2+(r.y-(minY+maxY)/2)*s];ctx.strokeStyle="#627d8d";ctx.lineWidth=2;for(const [a,b] of map.links){const u=map.rooms.find(r=>r.id===a),v=map.rooms.find(r=>r.id===b);if(u&&v){ctx.beginPath();ctx.moveTo(...xy(u));ctx.lineTo(...xy(v));ctx.stroke();}}for(const r of map.rooms){const [x,y]=xy(r);ctx.fillStyle=r.id===map.current?"#d8fff1":r.visited?(r.cleared?"#68bdac":"#e78295"):"#405466";const size=Math.min(10,s*.67);ctx.fillRect(x-size/2,y-size/2,size,size);if(r.type==="secret"){ctx.fillStyle="#ffd479";ctx.fillRect(x-2,y-2,4,4);}}}
 function refreshMeta(){
- const p=meta.profile;$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
+ const p=meta.profile;$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories · "+p.labyrinthWins+" Labyrinth victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
  $("metaStatus").textContent=meta.saved?"Unlocks are saved on this device.": "Storage unavailable — progress may not persist.";
  const box=$("metaCards");box.replaceChildren();
  for(const item of META_CATALOG){const unlocked=p.unlocked.includes(item.id),card=document.createElement("div");card.className="meta-card";const title=document.createElement("strong");title.textContent=item.name;const desc=document.createElement("p");desc.textContent=item.desc;const btn=document.createElement("button");btn.className="ghost-btn";btn.textContent=unlocked?"Unlocked":item.secret?"Hidden in Labyrinth":item.cost+" Super DNA";btn.disabled=unlocked||item.secret||p.superDNA<item.cost;btn.onclick=()=>{if(meta.purchase(item.id))refreshMeta();else{$("metaStatus").textContent="Unable to save this unlock. Your Super DNA was not spent.";}};card.append(title,desc,btn);box.append(card);}
@@ -160,7 +163,7 @@ function beginGame(tutorial=false) {
   if (music.ctx.state === "suspended") music.ctx.resume();
   $("menuOverlay").hidden = true;$("metaOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;
   $("overOverlay").hidden = true;
-  $("winOverlay").hidden = true;
+  $("winOverlay").hidden = true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;
   $("pauseOverlay").hidden = true;
   game.paused = false;
   $("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
@@ -178,8 +181,9 @@ $("tutorialMenuBtn").onclick=returnToMenu;
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){game.running=false;game.tutorial=null;resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
+function returnToMenu(){game.running=false;game.tutorial=null;game.labyrinth=null;music.setZone(0);resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
+$("labyrinthBtn").onclick=()=>{resetSteering();if(game.enterLabyrinth()){$("winOverlay").hidden=true;}};$("labWinMenuBtn").onclick=returnToMenu;
 $("metaBtn").onclick=openMeta;$("metaBack").onclick=()=>{$("metaOverlay").hidden=true;returnToMenu();};$("winMenuBtn").onclick=returnToMenu;$("overMenuBtn").onclick=returnToMenu;refreshMeta();
 
 document.addEventListener("visibilitychange", () => {

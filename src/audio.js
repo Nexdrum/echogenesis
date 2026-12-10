@@ -31,6 +31,16 @@ const EDM_GROOVES=[
  {bass:[[2,0],[6,1],[10,2],[14,0]],stabs:[2,7,10,15],color:.72},
  {bass:[[0,0],[2,0],[5,0],[6,2],[10,0],[13,1],[14,0]],stabs:[2,6,9,14],color:.85}
 ];
+export const LAB_SCORES=[
+ {name:"The Labyrinth",sub:"Violet passage · 148 BPM",root:41,bpm:148,scale:[0,1,3,5,6,8,10],pad:[[0,3,6],[1,5,8],[0,6,10],[-2,1,5]],brightness:.76},
+ {name:"The Labyrinth",sub:"Neural passage · 148 BPM",root:41,bpm:148,scale:[0,1,3,5,6,8,10],pad:[[0,3,6],[5,8,12],[1,5,8],[0,6,10]],brightness:.9},
+ {name:"The Labyrinth",sub:"Amber passage · 148 BPM",root:41,bpm:148,scale:[0,1,3,5,6,8,10],pad:[[0,6,10],[3,6,10],[1,5,8],[0,3,6]],brightness:.84}
+];
+const LAB_GROOVES=[
+ {bass:[[0,0],[2,0],[5,0],[7,1],[10,0],[13,2],[15,0]],stabs:[3,7,11,14],color:.82},
+ {bass:[[1,0],[2,0],[3,0],[6,0],[9,2],[10,0],[14,0],[15,1]],stabs:[2,5,10,15],color:.9},
+ {bass:[[0,0],[3,1],[6,0],[8,0],[11,2],[14,0]],stabs:[3,6,9,12,15],color:.74}
+];
 // A half-cosine pulse is strongest exactly on the kick and smoothly returns to zero.
 // Its average over a beat is duration / (2 * beat period).
 export function rhythmState(age,period,tempoRatio=1){
@@ -59,7 +69,7 @@ export class FluxMusic {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.zone = 0; this.bossActive=false; this.pressure=0; this.grid=[]; this.currentBpm=92;
+    this.zone = 0;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.currentBpm=92;
     this.intensity = 0.4; // 0..1 driven by combo + depth
     this.combo = 0;
     this.step = 0;
@@ -151,9 +161,11 @@ export class FluxMusic {
     return buf;
   }
 
+  score(){return this.labTheme===null?ZONE_SCORES[this.zone]:LAB_SCORES[this.labTheme];}
+  setLabyrinth(theme,level=0){const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
   setZone(i) {
-    this.zone = Math.max(0, Math.min(ZONE_SCORES.length - 1, i));
-    const z = ZONE_SCORES[this.zone];
+    this.labTheme=null;this.labIntensity=0;this.zone = Math.max(0, Math.min(ZONE_SCORES.length - 1, i));
+    const z = this.score();
     this.pressure=0;this.currentBpm=z.bpm;
     if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
     this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.lastWeaponSlot=null;this.feedbackSlots.clear();this.growthChimeUntil=0;
@@ -206,7 +218,7 @@ export class FluxMusic {
     for(const o of d.voices)try{o.stop(t+1.1);}catch{}
   }
   setPressure(level) { this.pressure=Math.max(0,Math.min(6,level)); }
-  targetBpm(){return ZONE_SCORES[this.zone].bpm*(1+this.pressure*.04);}
+  targetBpm(){return this.score().bpm*(this.labTheme===null?1+this.pressure*.04:1+Math.max(0,this.labIntensity-2)*.025);}
   setIntensity(v) { this.intensity = Math.max(0, Math.min(1, v)); }
   setCombo(n) { this.combo = n; this.setIntensity(Math.min(1, 0.35 + n * 0.05 + this.zone * 0.1)); }
   toggleMute() {
@@ -237,7 +249,7 @@ export class FluxMusic {
   }
   _pump() {
     if(!this.ctx)return;
-    const z = ZONE_SCORES[this.zone];
+    const z = this.score();
     const now=this.ctx.currentTime;
     if(this.nextTime<now-.25)this.nextTime=now+.025;
     this.grid=this.grid.filter(t=>t>=now-.05);this.kickClock=this.kickClock.filter(k=>k.t>=now-2);
@@ -259,12 +271,12 @@ export class FluxMusic {
       const ss = s, bb = bar16 === 0;
       setTimeout(() => this.onBeat && this.onBeat(ss, bb), delayMs);
     }
-    const period=60/z.bpm,groove=EDM_GROOVES[this.zone];
+    const period=60/z.bpm,groove=this.labTheme===null?EDM_GROOVES[this.zone]:LAB_GROOVES[this.labTheme];
     const chord=z.pad[Math.floor(s/32)%z.pad.length];
     // Record the scheduled audio onset, not a JS timer callback. Keep the heartbeat
     // running when muted and let the simulation read the audio clock directly.
     if(bar16%4===0){
-      this.kickClock.push({t,period,ratio:z.bpm/ZONE_SCORES[this.zone].bpm});
+      this.kickClock.push({t,period,ratio:z.bpm/this.score().bpm});
       this._sidechain(t,period);
     }
     if(this.bossActive)this._bossLayer(s,t,z);
@@ -282,6 +294,7 @@ export class FluxMusic {
       this._lastChord=s;
     }
     if(groove.stabs.includes(bar16))this._synthStab(t,chord.map(iv=>midiToFreq(z.root+24+iv)),period*(this.zone>=5?.34:.45),groove.color);
+    if(this.labTheme!==null&&this.labIntensity>=1&&bar16%4===3){const idx=(bar16+Math.floor(s/16))%z.scale.length;this._labPulse(t,midiToFreq(z.root+36+z.scale[idx]),period,this.labIntensity);}
     // Musical sparkle is still fed by the player, but no longer substitutes for the groove.
     if(this.intensity>.62&&bar16%2===0&&Math.random()<this.intensity-.55){
       const deg=Math.floor(Math.random()*z.scale.length),oct=Math.random()<.3?24:12;
@@ -289,6 +302,7 @@ export class FluxMusic {
     }
   }
 
+  _labPulse(t,freq,period,level){const c=this.ctx;if(!c?.createOscillator||!this.weaponInstrumentBus)return;const o=c.createOscillator(),mod=c.createOscillator(),depth=c.createGain(),g=c.createGain();o.type="sine";mod.type="sine";o.frequency.value=freq;mod.frequency.value=freq*2;depth.gain.setValueAtTime(freq*(.35+level*.11),t);depth.gain.exponentialRampToValueAtTime(freq*.04,t+period*.25);mod.connect(depth);depth.connect(o.frequency);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.17+Math.min(.08,level*.015),t+.009);g.gain.exponentialRampToValueAtTime(.001,t+period*.35);o.connect(g);g.connect(this.weaponInstrumentBus);o.start(t);mod.start(t);o.stop(t+period*.38);mod.stop(t+period*.38);}
   _bossLayer(s,t,z){
     // Persistent voices: no repeated pluck envelope or rhythmic retrigger.
     // Follow the same two-bar chord clock as the background pads, even if
@@ -404,7 +418,7 @@ export class FluxMusic {
   eat({ hue01 = 0.5, size01 = 0.4, combo = 0 } = {}) {
     if (!this.ctx||this.muted) return;
     const c = this.ctx, t = this._nextGridTime();
-    const z = ZONE_SCORES[this.zone];
+    const z = this.score();
     const flavor = Math.floor(hue01 * (z.scale.length - 1));
     const degree = (flavor + combo) % z.scale.length;
     const octave = 12 * (1 + Math.floor(combo / z.scale.length) % 2); // climbs as combo grows
@@ -437,7 +451,7 @@ export class FluxMusic {
   }
   chime(kind = "evolve") {
     if(!this.ctx||this.muted)return;
-    const z=ZONE_SCORES[this.zone],t=this._nextGridTime(),step=60/(this.currentBpm||z.bpm)/4;
+    const z=this.score(),t=this._nextGridTime(),step=60/(this.currentBpm||z.bpm)/4;
     const notes=[0,1,2,3,0].map((d,i)=>z.root+36+z.scale[d%z.scale.length]+(i===4?12:0));
     const sequence=kind==="dive"?notes.slice(0,4).reverse():notes;
     // Do not layer multiple growth fanfares over one another.
@@ -449,7 +463,7 @@ export class FluxMusic {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime + 0.01;
     [12, 7, 3, 0, -5].forEach((s, i) => {
-      const m = ZONE_SCORES[this.zone].root + 36 + s;
+      const m = this.score().root + 36 + s;
       this._feedbackNote(m,t+i*.16,.42,.5);
     });
   }
@@ -457,7 +471,7 @@ export class FluxMusic {
   alarm() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime + 0.01;
-    const r = ZONE_SCORES[this.zone].root + 24;
+    const r = this.score().root + 24;
     [0, 1, 0, -2].forEach((s, i) => {
       const o = c.createOscillator(), g = c.createGain();
       o.type = "sawtooth"; o.frequency.value = midiToFreq(r + s);
@@ -490,7 +504,7 @@ export class FluxMusic {
   zapFire() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime;
-    const z = ZONE_SCORES[this.zone];
+    const z = this.score();
     this._pluck(midiToFreq(z.root + 48 + z.scale[z.scale.length - 1]), t, 0.3, 0.9,1,"weapon");
     const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
     o.type = "sawtooth";
@@ -503,7 +517,7 @@ export class FluxMusic {
   needle() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime;
-    const z = ZONE_SCORES[this.zone];
+    const z = this.score();
     // Many new weapons share this cue; coalesce near-simultaneous ticks.
     if(t-(this.lastNeedleTime??-100)<.085)return;this.lastNeedleTime=t;
     const deg = z.scale[Math.floor(Math.random() * z.scale.length)];
@@ -516,7 +530,7 @@ export class FluxMusic {
     // One musical accent per weapon per subdivision, even at maximum attack speed.
     if(this.lastWeaponSlot?.id===id&&Math.abs(this.lastWeaponSlot.t-t)<.001)return;
     this.lastWeaponSlot={id,t};
-    const z=ZONE_SCORES[this.zone],base=z.root+v.octave,degree=v.degree%z.scale.length;
+    const z=this.score(),base=z.root+v.octave,degree=v.degree%z.scale.length;
     const f=c.createBiquadFilter(),g=c.createGain();f.type="lowpass";f.Q.value=v.q;
     f.frequency.setValueAtTime(v.cutoff,t);f.frequency.exponentialRampToValueAtTime(v.end,t+v.decay);
     g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v.peak,t+v.attack);g.gain.exponentialRampToValueAtTime(.0001,t+v.decay);
@@ -543,7 +557,7 @@ export class FluxMusic {
     }
   }
   keyLabel() {
-    const z = ZONE_SCORES[this.zone];
+    const z = this.score();
     return `${NOTE_NAMES[z.root % 12]} · ${Math.round(this.currentBpm)} BPM`;
   }
 }
