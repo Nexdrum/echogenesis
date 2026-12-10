@@ -188,7 +188,7 @@ const HABITATS=[
 ];
 export function buildHabitat(zone,world){
  const theme=HABITATS[zone],out=[];
- for(let i=0;i<75+zone*7;i++)out.push({x:Math.random()*world,y:Math.random()*world,s:28+Math.random()*85,kind:theme.kinds[i%theme.kinds.length],hue:theme.hues[i%theme.hues.length],seed:Math.random()*TAU,layer:i%3===0?.68:1,angle:Math.random()*TAU});
+ for(let i=0;i<75+zone*7;i++){const a=Math.random()*TAU,r=Math.sqrt(Math.random())*(world*.5-100);out.push({x:world*.5+Math.cos(a)*r,y:world*.5+Math.sin(a)*r,s:28+Math.random()*85,kind:theme.kinds[i%theme.kinds.length],hue:theme.hues[i%theme.hues.length],seed:Math.random()*TAU,layer:i%3===0?.68:1,angle:Math.random()*TAU});}
  return out;
 }
 export function drawHabitat(c,props,t,cam,w,h,beat=0){
@@ -214,4 +214,36 @@ export function drawHabitat(c,props,t,cam,w,h,beat=0){
   }
   c.restore();
  }
+}
+
+const RIM_THEMES=[
+ {h:156,k:["rock","coral","grass"],l:18},{h:195,k:["rock","kelp","pods"],l:16},
+ {h:293,k:["shelf","coral","bloom"],l:19},{h:330,k:["shelf","bloom","pods"],l:15},
+ {h:171,k:["rock","crystal","arch"],l:19},{h:20,k:["shelf","vent","rock"],l:17},
+ {h:202,k:["crystal","rock","arch"],l:22},{h:322,k:["flesh","rib","flesh"],l:14}
+];
+const rimHash=(i,z)=>{const v=Math.sin(i*127.1+z*311.7)*43758.5453;return v-Math.floor(v);};
+export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0){
+ const theme=RIM_THEMES[zone],R=world*.5,C=R,N=Math.max(80,Math.ceil(TAU*R/84)),step=TAU/N;
+ if(R-Math.hypot(cam.x-C,cam.y-C)>Math.hypot(w,h)*.5+220)return;
+ const col=(l,alpha=1,hue=theme.h)=>"hsla("+hue+" 46% "+l+"% / "+alpha+")";
+ c.save();c.globalCompositeOperation="source-over";c.globalAlpha=1;
+ c.beginPath();c.rect(cam.x-w*.5-250,cam.y-h*.5-250,w+500,h+500);c.moveTo(C+R,C);c.arc(C,C,R,0,TAU);c.fillStyle=col(5);c.fill("evenodd");
+ const props=[];
+ for(let i=0;i<N;i++){
+  const angle=i*step,xx=C+Math.cos(angle)*R,yy=C+Math.sin(angle)*R;
+  if(Math.abs(xx-cam.x)>w*.5+240||Math.abs(yy-cam.y)>h*.5+240)continue;
+  const seed=rimHash(i,zone),next=rimHash((i+1)%N,zone),halfW=R*step*.54,thick=135+seed*100;
+  c.save();c.translate(xx,yy);c.rotate(angle+Math.PI*.5);
+  const inside=-3-seed*12,grad=c.createLinearGradient(0,-thick,0,inside);
+  grad.addColorStop(0,col(5));grad.addColorStop(.48,col(theme.l*.64));grad.addColorStop(1,col(theme.l+seed*8+beat*2));
+  c.fillStyle=grad;c.strokeStyle=col(theme.l+10,.32);c.lineWidth=1.2;
+  // positive local y points inward; thick terrain extends outward.
+  c.beginPath();c.moveTo(-halfW-6,inside);c.lineTo(-halfW*.55,inside-4);c.lineTo(0,inside+seed*8);c.lineTo(halfW*.65,inside-3);c.lineTo(halfW+6,-3-next*12);c.lineTo(halfW+19,-thick);c.lineTo(-halfW-19,-thick);c.closePath();c.fill();c.stroke();
+  for(let j=0;j<3;j++){const k=rimHash(i*7+j+83,zone),x=(k-.5)*halfW*1.8,y=-18-j*33-k*18;c.beginPath();c.moveTo(x-halfW*.24,y-10);c.lineTo(x+halfW*.06,y);c.lineTo(x+halfW*.21,y-13);c.strokeStyle=col(theme.l+15,.18);c.lineWidth=1.4;c.stroke();}
+  if(zone===7){for(let j=0;j<3;j++){const x=(j-1)*halfW*.7,y=-24-rimHash(i+j*4,zone)*26;c.beginPath();c.ellipse(x,y,14+seed*12,9+seed*7,seed,0,TAU);c.fillStyle=col(30,.32);c.fill();c.strokeStyle=col(42,.36);c.stroke();}}
+  c.restore();
+  const offset=18+seed*15;props.push({x:C+Math.cos(angle)*(R+offset),y:C+Math.sin(angle)*(R+offset),angle:angle-Math.PI*.5,layer:1,s:44+seed*43,kind:theme.k[i%theme.k.length],hue:theme.h+(seed-.5)*32,seed:seed*TAU});
+ }
+ drawHabitat(c,props,t,cam,w,h,beat);c.restore();
 }

@@ -48,6 +48,7 @@ export const WEAPON_VOICES={
  lance:{degree:0,octave:12,types:["triangle","sine"],weights:[.64,.36],attack:.005,decay:.21,cutoff:1700,end:500,q:.8,peak:.46},
  rail:{degree:4,octave:24,types:["sawtooth","square"],weights:[.72,.28],attack:.006,decay:.30,cutoff:4500,end:900,q:1.4,peak:.33}
 };
+export function outputCeilingCurve(){const curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1,m=Math.abs(x);curve[i]=Math.sign(x)*(m<=.65?m:.65+.24*Math.tanh((m-.65)/.24));}return curve;}
 export class FluxMusic {
   constructor() {
     this.ctx = null;
@@ -60,7 +61,7 @@ export class FluxMusic {
     this.timer = null;
     this.onBeat = null; // (step, bar) => UI dots
     this.onPluck = null; // (label) => note trail UI
-    this._lastChord = 0;this.kickClock=[];this.bossDrone=null;this.bossTell=0;this.touchMod={x:.5,y:.5,active:false};this.moveMod={x:0,y:0,active:false};this.aimMod={x:0,y:0,active:false};
+    this._lastChord = 0;this.kickClock=[];this.bossDrone=null;this.bossTell=0;this.touchMod={x:.5,y:.5,active:false};this.moveMod={x:0,y:0,active:false};this.aimMod={x:0,y:0,active:false};this.feedbackSlots=new Map();
   }
 
   ensure() {
@@ -74,14 +75,14 @@ export class FluxMusic {
     this.master = c.createGain(); this.master.gain.value = 0.9;
     this.comp = c.createDynamicsCompressor();
     this.comp.threshold.value = -18; this.comp.ratio.value = 6;
-    this.master.connect(this.comp); this.comp.connect(c.destination);
+    this.master.connect(this.comp);this.outputCeiling=c.createWaveShaper();this.outputCeiling.curve=outputCeilingCurve();this.comp.connect(this.outputCeiling);this.outputCeiling.connect(c.destination);
 
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0.8; this.musicBus.connect(this.master);
     this.drumBus=c.createGain();this.drumBus.gain.value=.82;this.drumBus.connect(this.master);
     this.pumpBus=c.createGain();this.pumpBus.gain.value=1;this.pumpBus.connect(this.musicBus);
     this.leadBus = c.createGain(); this.leadBus.gain.value = 0.9; this.leadBus.connect(this.master);
     this.feedbackBus=c.createGain();this.feedbackBus.gain.value=.9;
-    this.feedbackOut=c.createGain();this.feedbackOut.gain.value=.18;this.feedbackOut.connect(this.master);
+    this.feedbackOut=c.createGain();this.feedbackOut.gain.value=.12;
     this.bossBus=c.createGain();this.bossBus.gain.value=0;this.bossBus.connect(this.musicBus);
     this.bossFilter=c.createBiquadFilter();this.bossFilter.type='lowpass';this.bossFilter.frequency.value=420;this.bossFilter.Q.value=1;this.bossFilter.connect(this.bossBus);
     this.touchFilter=c.createBiquadFilter();this.touchFilter.type='lowpass';this.touchFilter.frequency.value=900;this.touchFilter.Q.value=.4;this.touchFilter.connect(this.pumpBus);
@@ -98,6 +99,7 @@ export class FluxMusic {
     this.weaponOut.connect(this.weaponLimiter);this.weaponLimiter.connect(this.master);
     // Clean musical weapon voices bypass the very quiet legacy SFX attenuation.
     this.weaponInstrumentBus=c.createGain();this.weaponInstrumentBus.gain.value=.12;this.weaponInstrumentBus.connect(this.weaponLimiter);
+    this.feedbackBus.gain.value=1;this.feedbackBus.connect(this.feedbackOut);this.feedbackOut.connect(this.weaponLimiter);
 
     // dubby dotted-eighth delay for the guitar — the Everyday Shooter glue
     this.delay = c.createDelay(1.0);
@@ -120,9 +122,7 @@ export class FluxMusic {
     this.leadBus.disconnect();
     this.leadBus.connect(this.shaper); this.shaper.connect(this.master);
     this.leadBus.connect(this.delay); this.leadBus.connect(this.verb);
-    const feedbackDrive=c.createWaveShaper();feedbackDrive.curve=this._driveCurve(28);this.feedbackBus.connect(feedbackDrive);feedbackDrive.connect(this.feedbackOut);
-    const feedbackWet=c.createGain();feedbackWet.gain.value=.12;this.feedbackBus.connect(feedbackWet);feedbackWet.connect(this.delay);feedbackWet.connect(this.verb);
-
+    // DNA guitar uses the same clean limited instrument path, without wet bypass.
     const weaponDrive=c.createWaveShaper();weaponDrive.curve=this._driveCurve(28);this.weaponBus.connect(weaponDrive);weaponDrive.connect(this.weaponOut);
     // Weapons have no long delay/reverb tails; preserve the DNA melody and music mix.
     this._tellZone=-1;this.setBossTell(0);this.setMoveMod(0,0,false);this.setAimMod(0,0,false);
@@ -150,7 +150,7 @@ export class FluxMusic {
     const z = ZONE_SCORES[this.zone];
     this.pressure=0;this.currentBpm=z.bpm;
     if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
-    this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.lastWeaponSlot=null;
+    this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.lastWeaponSlot=null;this.feedbackSlots.clear();
     if(this.ctx&&this.stabDelay)this.stabDelay.delayTime.setTargetAtTime(60/z.bpm*.75,this.ctx.currentTime,.08);
     // Start the new depth on the first chord, so the shared harmonic clock is unambiguous.
     this.step=0;this.kickClock=[];
@@ -372,25 +372,31 @@ export class FluxMusic {
     f.frequency.setValueAtTime(600 + bright * 5200 + vel * 2200, t);
     f.frequency.exponentialRampToValueAtTime(700 + bright * 900, t + 0.28);
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vel * level, t + 0.006);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    const dna=feedback===true,tail=dna?.26:.9;
+    g.gain.linearRampToValueAtTime(dna?Math.min(.44,vel*level):vel*level,t+.006);
+    g.gain.exponentialRampToValueAtTime(.001,t+tail);
     const o1 = c.createOscillator(); o1.type = "sawtooth"; o1.frequency.value = freq;
     const o2 = c.createOscillator(); o2.type = "square"; o2.frequency.value = freq * 1.003;
     const g2 = c.createGain(); g2.gain.value = 0.35;
     o1.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(feedback==="weapon"?this.weaponBus:feedback?this.feedbackBus:this.leadBus);
-    o1.start(t); o1.stop(t + 1); o2.start(t); o2.stop(t + 1);
+    o1.start(t);o1.stop(t+tail+.04);o2.start(t);o2.stop(t+tail+.04);
     // pick attack tick
     const len = Math.floor(c.sampleRate * 0.015), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
     const n = c.createBufferSource(); n.buffer = b;
-    const ng = c.createGain(); ng.gain.setValueAtTime(vel * 0.5 * level, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
+    const ng = c.createGain(); ng.gain.setValueAtTime(vel * (dna?.17:.5) * level,t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
     n.connect(ng); ng.connect(feedback==="weapon"?this.weaponBus:feedback?this.feedbackBus:this.leadBus); n.start(t);
   }
 
+  _feedbackNote(midi,t,velocity,brightness){
+    const now=this.ctx.currentTime;for(const k of this.feedbackSlots.keys())if(k<(now-.5)*100)this.feedbackSlots.delete(k);
+    const slot=Math.round(t*100),count=this.feedbackSlots.get(slot)||0;if(count>=2)return false;
+    this.feedbackSlots.set(slot,count+1);this._pluck(midiToFreq(midi),t,velocity*(count?.7:1),brightness,.65,true);return true;
+  }
   // ---- gameplay voices (the Everyday Shooter part) ----
   /** An eat becomes a guitar note. hue01 picks scale flavor, combo climbs the neck. */
   eat({ hue01 = 0.5, size01 = 0.4, combo = 0 } = {}) {
-    if (!this.ctx) return;
+    if (!this.ctx||this.muted) return;
     const c = this.ctx, t = this._nextGridTime();
     const z = ZONE_SCORES[this.zone];
     const flavor = Math.floor(hue01 * (z.scale.length - 1));
@@ -398,7 +404,7 @@ export class FluxMusic {
     const octave = 12 * (1 + Math.floor(combo / z.scale.length) % 2); // climbs as combo grows
     const midi = z.root + 24 + octave + z.scale[degree];
     const vel = Math.min(0.75, 0.34 + size01 * 0.3 + Math.min(0.25, combo * 0.012));
-    this._pluck(midiToFreq(midi), t, vel, z.brightness, 0.65,true);
+    if(!this._feedbackNote(midi,t,vel,z.brightness))return;
     const label = midiName(midi);
     const delayMs = Math.max(0, (t - c.currentTime) * 1000);
     setTimeout(() => this.onPluck && this.onPluck(label), delayMs);
@@ -424,15 +430,11 @@ export class FluxMusic {
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.4);
   }
   chime(kind = "evolve") {
-    if (!this.ctx || this.muted) return;
-    const c = this.ctx, t = c.currentTime + 0.01;
-    const z = ZONE_SCORES[this.zone];
-    const notes = kind === "evolve"
-      ? [0, 4, 7, 12, 16].map((s) => z.root + 36 + s)
-      : kind === "dive"
-        ? [12, 7, 4, 0].map((s) => z.root + 36 + s)
-        : [0, 7, 12, 19, 24].map((s) => z.root + 36 + s);
-    notes.forEach((m, i) => this._pluck(midiToFreq(m), t + i * (kind === "dive" ? 0.11 : 0.09), 0.42, z.brightness, 0.65,true));
+    if(!this.ctx||this.muted)return;
+    const z=ZONE_SCORES[this.zone],t=this._nextGridTime(),step=60/(this.currentBpm||z.bpm)/4;
+    const notes=[0,1,2,3,0].map((d,i)=>z.root+36+z.scale[d%z.scale.length]+(i===4?12:0));
+    const sequence=kind==="dive"?notes.slice(0,4).reverse():notes;
+    sequence.forEach((m,i)=>this._feedbackNote(m,t+i*step,.50,z.brightness));
   }
   gameover() {
     if (!this.ctx || this.muted) return;

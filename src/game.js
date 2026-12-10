@@ -1,6 +1,6 @@
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
-import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep } from "./biology.js";
+import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, drawHabitatBoundary, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep } from "./biology.js";
 
 export const ZONE_ART = [
   { sky: ["#0b3b5e", "#061a30", "#02060f"], fog: "rgba(90,200,255,0.05)", mote: "#9fdcff", food: [0.42, 0.5, 0.13], gate: "#5df2c8" },
@@ -82,11 +82,24 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist2 = (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; };
 
+// A circular arena, with radial collision and tangential sliding.
+export function arenaPoint(world,x,y,margin=0){
+ const c=world*.5,R=Math.max(0,c-margin),dx=x-c,dy=y-c,d=Math.hypot(dx,dy);
+ return d<=R||d===0?{x,y}:{x:c+dx*R/d,y:c+dy*R/d};
+}
+export function arenaContains(world,x,y,margin=0){return Math.hypot(x-world*.5,y-world*.5)<=Math.max(0,world*.5-margin)+1e-7;}
+export function constrainArena(world,e,margin=0,bounce=0){
+ const q=arenaPoint(world,e.x,e.y,margin),dx=e.x-q.x,dy=e.y-q.y,d=Math.hypot(dx,dy);
+ if(d<1e-8)return false;
+ e.x=q.x;e.y=q.y;const nx=dx/d,ny=dy/d,normal=(e.vx||0)*nx+(e.vy||0)*ny;
+ if(normal>0){e.vx=(e.vx||0)-(1+bounce)*normal*nx;e.vy=(e.vy||0)-(1+bounce)*normal*ny;}return true;
+}
+function randomArenaPoint(world,margin=0){const a=Math.random()*TAU,r=Math.sqrt(Math.random())*Math.max(0,world*.5-margin);return {x:world*.5+Math.cos(a)*r,y:world*.5+Math.sin(a)*r};}
 export function massToR(mass) { return Math.min(48,10 + Math.sqrt(Math.max(1, mass)) * 1.8); }
 export const playerRadius=mass=>17+9*(1-Math.exp(-Math.max(0,mass-28)/90));
 export const guardianRadius=zone=>82+zone*4;
 // Fixed depth curve: don't punish a player for acquiring powerful mutations.
-export const guardianHP=zone=>[650,1700,3500,6500,11000,19000,32000,52000][zone];
+export const guardianHP=zone=>[2400,6000,12000,23000,40000,68000,110000,175000][zone];
 export const ambientFoodTarget=zone=>Math.round((88+zone*12)*[1,.8,.65,.5,.35,.2,.1,0][zone]);
 export function mutationInventory(muts){
  const byId=new Map();for(const m of muts){const entry=byId.get(m.id)||{id:m.id,name:m.name,glyph:m.glyph,desc:m.desc,level:0,super:false};if(m.super){entry.super=true;entry.name=m.name;entry.desc=m.desc;}else entry.level=Math.min(10,entry.level+1);byId.set(m.id,entry);}return [...byId.values()];
@@ -210,7 +223,7 @@ export class Game {
     this.depthNodes=0;this.bossesSpawned=0;this.bossesDefeated=0;this.formRewardPending=false;this.formRewardClaimed=false;this.boss=null;this.enemyShots=[];this.spawnClock=0;this.overpressure=0;this._stressWarning=false;this._apexToast=false;
     this.foods = []; this.critters = []; this.particles = []; this.floaters = [];
     this.ambientClock=0;this.habitat=buildHabitat(z,this.world);this.hazards=[];this.swings=[];this.motes = [];
-    for (let i = 0; i < 130; i++) this.motes.push({ x: Math.random() * this.world, y: Math.random() * this.world, s: rand(1, 3), p: rand(0, 9), z: rand(0.2, 0.6) });
+    for (let i = 0; i < 130; i++) this.motes.push({ ...randomArenaPoint(this.world), s: rand(1, 3), p: rand(0, 9), z: rand(0.2, 0.6) });
     const foodN = ambientFoodTarget(z);
     for (let i = 0; i < foodN; i++) this.foods.push(this._mkFood(true));
     // starter cluster so the first seconds feel rewarding (flow-like)
@@ -219,7 +232,7 @@ export class Game {
         const f = this._mkFood(true);
         f.x = clamp(this.player.x + rand(-320, 320), 60, this.world - 60);
         f.y = clamp(this.player.y + rand(-320, 320), 60, this.world - 60);
-        this.foods.push(f);
+        constrainArena(this.world,f,Math.max(20,f.r));this.foods.push(f);
       }
     }
     const comp = [
@@ -239,7 +252,7 @@ export class Game {
           const m = this._mkCritter("mite");
           m.x = clamp(cx + rand(-160, 160), 60, this.world - 60);
           m.y = clamp(cy + rand(-160, 160), 60, this.world - 60);
-          this.critters.push(m);
+          constrainArena(this.world,m,Math.max(40,m.r));this.critters.push(m);
         }
       } else {
         for (let i = 0; i < n; i++) this.critters.push(this._mkCritter(kind));
@@ -267,6 +280,7 @@ export class Game {
       // ascension gate in the middle of the core
       this.gates.push({ x: this.world / 2 + 500, y: this.world / 2 - 300, r: 64, chan: 0, seed: 1, ascension: true });
     }
+    for(const gate of this.gates)Object.assign(gate,arenaPoint(this.world,gate.x,gate.y,gate.r+30));
   }
 
   _mkFood(anywhere = false) {
@@ -275,7 +289,7 @@ export class Game {
     const huePick = palette[Math.floor(Math.random() * palette.length)];
     const mass = rand(2, 7); // physical size; nutrition increases independently with depth
     return {
-      kind: "food", ambient:true, x: rand(60, this.world - 60), y: rand(60, this.world - 60),
+      kind: "food", ambient:true, ...randomArenaPoint(this.world,60),
       vx: rand(-14, 14), vy: rand(-14, 14),
       mass, r: 5 + Math.sqrt(mass) * 2.2,
       hue: (huePick + rand(-0.03, 0.03) + 1) % 1,
@@ -285,7 +299,7 @@ export class Game {
   }
 
   _mkCritter(kind) {
-    const edge = () => rand(200, this.world - 200);
+    const spawn=randomArenaPoint(this.world,200),target=randomArenaPoint(this.world,80);
     let mass;
     if (kind === "grazer") mass = rand(14, 60 + this.zone * 22);
     else if (kind === "hunter") mass = this.zone === 0 ? rand(30, 72) : rand(50, 130 + this.zone * 55);
@@ -295,10 +309,10 @@ export class Game {
     else if(kind==='leviathan')mass=rand(700,1100+this.zone*60);
     else mass=({skitter:36,burster:48,leech:52,bulwark:105,harrier:68,brood:140,mimic:74}[kind]||60)+this.zone*9;
     const e = {
-      kind, x: edge(), y: edge(), vx: 0, vy: 0,
+      kind, ...spawn, vx: 0, vy: 0,
       mass, r: massToR(mass), face: rand(0, TAU),
       seed: rand(0, 100), wob: rand(0, 9),
-      stateT: 0, tx: edge(), ty: edge(), biteCd: 0, flash: 0,
+      stateT: 0, tx: target.x, ty: target.y, biteCd: 0, flash: 0,
       mode: "stalk", modeT: 0, lungeCd: rand(1, 2), lx: 1, ly: 0,
       biteThresh: kind === "urchin" ? 0.7 : kind === "lancer" ? 1.0 : 1.04,
       biteMul: kind === "urchin" ? 2.0 : kind === "lancer" ? 1.25 : 1,
@@ -316,7 +330,8 @@ export class Game {
     if (this.player && dist2(e.x, e.y, this.player.x, this.player.y) < 500 * 500) { e.x = this.world - e.x; e.y = this.world - e.y; }
     // hostiles shouldn't start much bigger than a new player (fair entry)
     if ((kind === "hunter" || kind === "lancer" || kind === "urchin") && this.player && e.mass > this.player.mass * 4.5) { e.mass = this.player.mass * rand(1.6, 3.2); this._syncR(e); }
-    return e;
+    if(this.player&&Math.hypot(e.x-this.player.x,e.y-this.player.y)<250)this._placeThreatNearPlayer(e);
+    constrainArena(this.world,e,Math.max(40,e.r));return e;
   }
   _syncR(e) {
     if(e.boss){e.r=guardianRadius(this.zone);return;}
@@ -400,7 +415,7 @@ export class Game {
     const p=this.player,z=this.zone,e=this._mkCritter("leviathan"),a=Math.random()*TAU;
     e.boss=true;e.depthIndex=z;e.thorned=z>=2;e.name=["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"][z];
     e.x=clamp(p.x+Math.cos(a)*500,130,this.world-130);e.y=clamp(p.y+Math.sin(a)*500,130,this.world-130);
-    e.mass=200+z*45;this._syncR(e);e.maxHp=guardianHP(z);e.hp=e.maxHp;
+    e.mass=200+z*45;this._syncR(e);constrainArena(this.world,e,e.r+8);if(Math.hypot(e.x-p.x,e.y-p.y)<300)this._placeThreatNearPlayer(e);e.maxHp=guardianHP(z);e.hp=e.maxHp;
     e.attackT=2.2;e.chargeT=0;e.aimT=0;e.attackIndex=0;e.pattern=null;e.specialCd=6;e.special=null;e.recovery=0;e.shellT=0;e.hue=[.06,.72,.84,.96,.45,.04,.56,.92][z];this.boss=e;this.critters.push(e);
     this.music.setBoss(true);this.music.alarm();this.ui.toast("<b>"+e.name+"</b> · "+BOSS_SPECIALS[z][1]);
   }
@@ -457,8 +472,9 @@ export class Game {
     e.specialCd=[9,10,13,11,10,10,12,12][z]*(e.hp/e.maxHp<.45?.8:1);
     const a=Math.atan2(p.y-e.y,p.x-e.x),q={kind:z,t:[.9,1.15,1.1,1.35,1.1,1.35,.9,1.8][z],x:p.x,y:p.y,a};
     if(z===4)q.a=a+Math.PI/4;
-    if(z===5)q.circles=Array.from({length:5},(_,i)=>({x:clamp(p.x+Math.cos(a+i*TAU/4)*160*(i!==0),60,this.world-60),y:clamp(p.y+Math.sin(a+i*TAU/4)*160*(i!==0),60,this.world-60),r:78}));
-    if(z===7){q.x=clamp(p.x+Math.cos(a+Math.PI*.5)*210,90,this.world-90);q.y=clamp(p.y+Math.sin(a+Math.PI*.5)*210,90,this.world-90);}
+    if(z===1)Object.assign(q,arenaPoint(this.world,q.x,q.y,e.r+8));
+    if(z===5)q.circles=Array.from({length:5},(_,i)=>({...arenaPoint(this.world,p.x+Math.cos(a+i*TAU/4)*160*(i!==0),p.y+Math.sin(a+i*TAU/4)*160*(i!==0),78),r:78}));
+    if(z===7)Object.assign(q,arenaPoint(this.world,p.x+Math.cos(a+Math.PI*.5)*210,p.y+Math.sin(a+Math.PI*.5)*210,100));
     if(z===7){q.t=2.1;}q.total=q.t;e.special=q;e.flash=1;this.music.setBossTell(.22);this.ui.toast("<b>"+BOSS_SPECIALS[z][0].toUpperCase()+"</b> · "+BOSS_SPECIALS[z][1]);return true;
   }
   _resolveBossSpecial(e,q){
@@ -467,8 +483,8 @@ export class Game {
     const ring=(x,y,r,color)=>this.rings.push({x,y,r,grow:40,life:.65,max:.65,color});
     const hit=(dmg,x,y)=>this._damagePlayer(dmg,x,y);
     if(z===0){e.chargeT=.85;e.lx=Math.cos(q.a);e.ly=Math.sin(q.a);e.recoverAfterCharge=true;}
-    if(z===1){e.x=clamp(q.x,110,this.world-110);e.y=clamp(q.y,110,this.world-110);ring(e.x,e.y,115,"#d8a4ff");if(dist(e.x,e.y)<125)hit(24,e.x,e.y);e.recovery=1.35;}
-    if(z===2){const existing=this.critters.filter(c=>c.guardianBrood&&c.mass>0).length;for(let i=0;i<Math.min(3,6-existing);i++){const child=this._mkCritter("brood");child.x=clamp(e.x+Math.cos(i*TAU/3)*145,60,this.world-60);child.y=clamp(e.y+Math.sin(i*TAU/3)*145,60,this.world-60);child.guardianBrood=true;child.mass=55+this.zone*10;child.hue=.16;this._syncR(child);this.critters.push(child);}e.recovery=1;}
+    if(z===1){Object.assign(e,arenaPoint(this.world,q.x,q.y,e.r+8));ring(e.x,e.y,115,"#d8a4ff");if(dist(e.x,e.y)<125)hit(24,e.x,e.y);e.recovery=1.35;}
+    if(z===2){const existing=this.critters.filter(c=>c.guardianBrood&&c.mass>0).length;for(let i=0;i<Math.min(3,6-existing);i++){const child=this._mkCritter("brood");child.x=clamp(e.x+Math.cos(i*TAU/3)*145,60,this.world-60);child.y=clamp(e.y+Math.sin(i*TAU/3)*145,60,this.world-60);child.guardianBrood=true;child.mass=55+this.zone*10;child.hue=.16;this._syncR(child);constrainArena(this.world,child,Math.max(40,child.r));this.critters.push(child);}e.recovery=1;}
     if(z===3){ring(q.x,q.y,145,"#ff7795");if(dist(q.x,q.y)<145)hit(42,q.x,q.y);e.recovery=1.1;}
     if(z===4){for(let i=0;i<4;i++){const a=q.a+i*TAU/4,dx=Math.cos(a),dy=Math.sin(a),px=p.x-e.x,py=p.y-e.y,along=px*dx+py*dy;this.beams.push({x1:e.x,y1:e.y,x2:e.x+dx*650,y2:e.y+dy*650,life:.35,max:.35,color:"#8cfff2"});if(along>0&&along<650&&Math.abs(px*dy-py*dx)<42)hit(48,e.x,e.y);}e.recovery=.9;}
     if(z===5){for(const v of q.circles){ring(v.x,v.y,v.r,"#ff8d40");if(dist(v.x,v.y)<v.r)hit(55,v.x,v.y);}e.recovery=1.1;}
@@ -520,7 +536,7 @@ export class Game {
       const orbs=(e.boss?14:e.kind==="leviathan"||e.kind==="brood"?6:3)+(this.player.extraDrops||0);
       for (let i = 0; i < orbs; i++) {
         this.foods.push({
-          kind: "food", ambient:false, x: e.x + rand(-30, 30), y: e.y + rand(-30, 30),
+          kind: "food", ambient:false, ...arenaPoint(this.world,e.x+rand(-30,30),e.y+rand(-30,30),20),
           vx: rand(-60, 60), vy: rand(-60, 60),
           mass: 6, energyScale:(1+this.zone*.30)*(this.player.killNutrition||1), r: 5 + Math.sqrt(6) * 2.2,
           hue: (e.hue ?? 0.4), pulse: rand(0, 9), wob: rand(0, 9), born: this.time,
@@ -535,7 +551,7 @@ export class Game {
     let best=null,bestD=-1;
     for(let i=0;i<12;i++){
       const a=Math.random()*TAU,range=rand(290,510);
-      const x=clamp(p.x+Math.cos(a)*range,60,this.world-60),y=clamp(p.y+Math.sin(a)*range,60,this.world-60),d=dist2(x,y,p.x,p.y);
+      const {x,y}=arenaPoint(this.world,p.x+Math.cos(a)*range,p.y+Math.sin(a)*range,Math.max(60,e.r+8)),d=dist2(x,y,p.x,p.y);
       if(d>=270**2){best={x,y};break;}if(d>bestD){bestD=d;best={x,y};}
     }
     e.x=best.x;e.y=best.y;e.vx=0;e.vy=0;
@@ -693,8 +709,8 @@ export class Game {
     const speed=310*p.speedMul*clamp(26/p.r,.55,1.25);
     const tx=x*speed,ty=y*speed,oldX=p.vx,oldY=p.vy;
     const nx=p.x+tx*moveDt+(oldX-tx)*travel,ny=p.y+ty*moveDt+(oldY-ty)*travel;
-    p.x=clamp(nx,40,this.world-40);p.y=clamp(ny,40,this.world-40);
-    p.vx=nx===p.x?tx+(oldX-tx)*decay:0;p.vy=ny===p.y?ty+(oldY-ty)*decay:0;
+    p.x=nx;p.y=ny;p.vx=tx+(oldX-tx)*decay;p.vy=ty+(oldY-ty)*decay;
+    constrainArena(this.world,p,Math.max(40,p.r+8));
     if(length<.01&&Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
     if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
     p.iframes=Math.max(0,p.iframes-dt);
@@ -769,8 +785,7 @@ export class Game {
       f.pulse += moveDt * 3;
       f.x += (f.vx + Math.sin(this.motionTime * 0.9 + f.wob) * 12) * moveDt;
       f.y += (f.vy + Math.cos(this.motionTime * 0.8 + f.wob) * 12) * moveDt;
-      if (f.x < 30) f.vx = Math.abs(f.vx); if (f.x > this.world - 30) f.vx = -Math.abs(f.vx);
-      if (f.y < 30) f.vy = Math.abs(f.vy); if (f.y > this.world - 30) f.vy = -Math.abs(f.vy);
+      constrainArena(this.world,f,Math.max(20,f.r),.65);
     }
 
     // critters AI
@@ -780,7 +795,7 @@ export class Game {
       this._ai(e, dt);
       if(this.over)return;
       const frost=e.frostT>0?1-e.frostSlow:1;e.x += e.vx * moveDt*frost; e.y += e.vy * moveDt*frost;
-      e.x = clamp(e.x, 40, this.world - 40); e.y = clamp(e.y, 40, this.world - 40);
+      constrainArena(this.world,e,Math.max(40,e.r+8));
       if (Math.hypot(e.vx, e.vy) > 20) e.face = Math.atan2(e.vy, e.vx);
     }
 
@@ -824,7 +839,7 @@ export class Game {
       const s=this.enemyShots[i];s.life-=dt;s.x+=s.vx*moveDt;s.y+=s.vy*moveDt;
       const hit=dist2(p.x,p.y,s.x,s.y)<(p.r*.7+s.r)**2;
       if(hit)this._damagePlayer(s.dmg,s.x,s.y);
-      if(hit||s.life<=0)this.enemyShots.splice(i,1);
+      if(hit||s.life<=0||!arenaContains(this.world,s.x,s.y,s.r))this.enemyShots.splice(i,1);
       if(this.over)return;
     }
 
@@ -835,7 +850,7 @@ export class Game {
       let dead=false;const dx=s.x-px,dy=s.y-py,dd=dx*dx+dy*dy||1;
       const hits=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!s.hit.has(e)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
       for(const {e,u} of hits){s.hit.add(e);this._weaponHit(e,s.dmg,s.stats,s.angle);if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
-      dead=dead||s.remaining<=.01||s.x<0||s.y<0||s.x>this.world||s.y>this.world;
+      const wall=!arenaContains(this.world,s.x,s.y,s.r);if(wall)Object.assign(s,arenaPoint(this.world,s.x,s.y,s.r));dead=dead||s.remaining<=.01||wall;
       if(dead){if(s.acid)this.hazards.push({kind:"acid",x:s.x,y:s.y,r:32+s.stats.reach*.12,dmg:s.dmg*.42,stats:s.stats,angle:s.angle,life:2.2,tick:0});this.shots.splice(j,1);}
     }
 
@@ -894,7 +909,7 @@ export class Game {
     if(e.kind==="skitter")speed*=Math.sin(this.time*4+e.seed)>.5?1.7:.65;
     if(e.kind==="mimic"&&d>230){speed=0;e.flash=.2;}
     if(e.kind==="harrier"){if(d<270){tx=-dx/d;ty=-dy/d;}else if(d<440){tx=-dy/d;ty=dx/d;}if(d<550&&e.specialT<=0&&this.enemyShots.length<160){e.specialT=2.5;this.enemyShots.push({x:e.x,y:e.y,vx:dx/d*230,vy:dy/d*230,r:6,life:3,dmg:8+z});}}
-    if(e.kind==="brood"&&d<600&&e.specialT<=0){e.specialT=5;if(this.critters.length<pressureProfile(this.pressure,z).cap+12){const child=this._mkCritter("skitter");child.x=e.x+rand(-30,30);child.y=e.y+rand(-30,30);child.mass*=.65;this._syncR(child);this.critters.push(child);}}
+    if(e.kind==="brood"&&d<600&&e.specialT<=0){e.specialT=5;if(this.critters.length<pressureProfile(this.pressure,z).cap+12){const child=this._mkCritter("skitter");child.x=e.x+rand(-30,30);child.y=e.y+rand(-30,30);child.mass*=.65;this._syncR(child);constrainArena(this.world,child,Math.max(40,child.r));this.critters.push(child);}}
     if(e.kind==="leech"&&d<p.r+e.r+10&&e.specialT<=0){e.specialT=1.2;if(this._damagePlayer(6+z,e.x,e.y)){e.mass+=3;this._syncR(e);}}
     e.vx+=(tx*speed-e.vx)*Math.min(1,dt*2.5);e.vy+=(ty*speed-e.vy)*Math.min(1,dt*2.5);
   }
@@ -973,8 +988,7 @@ export class Game {
       } else {
         if (e.stateT <= 0) {
           e.stateT = rand(1.5, 4);
-          e.tx = clamp(e.x + rand(-420, 420), 60, this.world - 60);
-          e.ty = clamp(e.y + rand(-420, 420), 60, this.world - 60);
+          const target=arenaPoint(this.world,e.x+rand(-420,420),e.y+rand(-420,420),Math.max(60,e.r+8));e.tx=target.x;e.ty=target.y;
         }
         const dx2 = e.tx - e.x, dy2 = e.ty - e.y, d = Math.hypot(dx2, dy2) || 1;
         e.vx += (dx2 / d * spd * 0.5 - e.vx) * dt * 1.6;
@@ -1002,7 +1016,7 @@ export class Game {
       // grazer eats ambient food
       if (meal && meal.kind === "food" && mealD2 < (e.r + 14) * (e.r + 14)) {
         e.mass += meal.mass * 0.5; this._syncR(e);
-        meal.x = rand(60, this.world - 60); meal.y = rand(60, this.world - 60); // recycled, not removed
+        Object.assign(meal,randomArenaPoint(this.world,60)); // recycled, not removed
       }
     } else if (e.kind === "hunter") {
       for (const o of this.critters) {
@@ -1030,7 +1044,7 @@ export class Game {
       }
       if (meal && meal.kind === "food" && mealD2 < (e.r + 14) * (e.r + 14)) {
         e.mass += meal.mass * 0.5; this._syncR(e);
-        meal.x = rand(60, this.world - 60); meal.y = rand(60, this.world - 60);
+        Object.assign(meal,randomArenaPoint(this.world,60));
       }
     } else if (e.kind === "mite") {
       // choir mites: graze plankton, and swarm toward a hot melody
@@ -1045,7 +1059,7 @@ export class Game {
       }
       if (meal && meal.kind === "food" && mealD2 < (e.r + 14) * (e.r + 14)) {
         e.mass += meal.mass * 0.6; this._syncR(e);
-        meal.x = rand(60, this.world - 60); meal.y = rand(60, this.world - 60);
+        Object.assign(meal,randomArenaPoint(this.world,60));
       }
     }
     // sweep dead
@@ -1070,8 +1084,7 @@ export class Game {
     } else {
       if (e.stateT <= 0) {
         e.stateT = rand(1.5, 4);
-        e.tx = clamp(e.x + rand(-420, 420), 60, this.world - 60);
-        e.ty = clamp(e.y + rand(-420, 420), 60, this.world - 60);
+        const target=arenaPoint(this.world,e.x+rand(-420,420),e.y+rand(-420,420),Math.max(60,e.r+8));e.tx=target.x;e.ty=target.y;
       }
       const dx2 = e.tx - e.x, dy2 = e.ty - e.y, d = Math.hypot(dx2, dy2) || 1;
       e.vx += (dx2 / d * spd * 0.5 - e.vx) * dt * 1.6;
@@ -1192,6 +1205,7 @@ export class Game {
     ctx.save();
     ctx.translate(w / 2, h / 2); ctx.scale(zx, zx); ctx.translate(-this.cam.x, -this.cam.y);
 
+    ctx.save();ctx.beginPath();ctx.arc(this.world*.5,this.world*.5,this.world*.5,0,TAU);ctx.clip();
     // parallax motes
     ctx.fillStyle = art.mote;
     for (const m of this.motes) {
@@ -1200,11 +1214,6 @@ export class Game {
       ctx.globalAlpha = Math.max(0,.16+.10*Math.sin(this.motionTime*1.5+m.p)+this.beatPulse*.20);
       ctx.beginPath(); ctx.arc(px, py, m.s/m.z*(1+this.beatPulse*.24), 0, TAU); ctx.fill();
     }
-    ctx.globalAlpha = 1;
-
-    // world bounds glow
-    ctx.strokeStyle = art.gate; ctx.globalAlpha = 0.35; ctx.lineWidth = 6;
-    ctx.strokeRect(20, 20, this.world - 40, this.world - 40);
     ctx.globalAlpha = 1;
 
     drawHabitat(ctx,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse);
@@ -1265,6 +1274,7 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
+    ctx.restore();drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse);
     ctx.restore();
 
     this._drawDiveGuide(ctx,w,h);
