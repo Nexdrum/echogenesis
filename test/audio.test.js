@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {FluxMusic,ZONE_SCORES,rhythmState,WEAPON_VOICES,outputCeilingCurve,LAB_SCORES} from "../src/audio.js";
+import {FluxMusic,ZONE_SCORES,rhythmState,WEAPON_VOICES,outputCeilingCurve,LAB_SCORES,MENU_SCORE} from "../src/audio.js";
 test("mutation and collection notes use identical quiet feedback routing",()=>{const m=new FluxMusic();m.ctx={currentTime:1};m._nextGridTime=()=>1.1;const calls=[];m._pluck=(...args)=>calls.push(args);m.eat({size01:.4});m.chime("evolve");assert.equal(calls.length,6);for(const call of calls){assert.equal(call[4],.65);assert.equal(call[5],true);}});
 const mockParam=()=>({value:0,targets:[],setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){this.value=v;},setTargetAtTime(v){this.value=v;this.targets.push(v);}});
 function mockNode(){return {gain:mockParam(),frequency:mockParam(),Q:mockParam(),connect(){},start(){this.started=true;},stop(){this.stopped=true;}};}
@@ -39,3 +39,5 @@ test("guardian spawn and pressure stings use the controlled musical instrument b
 });
 
 test("Labyrinth has separate score, beat-synchronized pulse and escalating boss tempo without changing campaign scores",()=>{const m=new FluxMusic();m.setLabyrinth(2,1);assert.equal(m.score(),LAB_SCORES[2]);assert.equal(m.targetBpm(),148);m.setLabyrinth(2,5);assert.ok(m.targetBpm()>148);m.setZone(7);assert.equal(m.score(),ZONE_SCORES[7]);assert.equal(m.targetBpm(),142);});
+
+test("menu overture is separate and returns to the original campaign score",()=>{const m=new FluxMusic();m.setMenu();assert.equal(m.score(),MENU_SCORE);assert.equal(m.targetBpm(),126);m.setZone(0);assert.equal(m.score(),ZONE_SCORES[0]);m.setLabyrinth(1,3);assert.equal(m.score(),LAB_SCORES[1]);m.setMenu();assert.equal(m.score(),MENU_SCORE);});

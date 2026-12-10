@@ -4,9 +4,9 @@ import {Game,MUTATIONS,pressureProfile,sonarProfile,ambientFoodTarget,mutationIn
 function fixture(){
  globalThis.innerWidth=800;globalThis.innerHeight=600;
  const music=new Proxy({},{get:()=>()=>{}});
- const game=new Game({getContext:()=>({})},music,{toast(){},hurt(){},hud(){},over(){},evolve(){}});
+ const game=new Game({getContext:()=>({})},music,{toast(){},hurt(){},hud(){},over(){},evolve(){},win(){}});
  game._burst=()=>{};game._floater=()=>{};game.running=true;
- game.player={kind:"player",x:500,y:500,vx:0,vy:0,r:20,hp:100,maxHp:100,mass:28,stage:1,iframes:0,shieldCd:0,shieldT:0,arsenal:{},coolMul:1,pulseCd:0,railCd:0,needler:0,nodes:0,dnaXP:0,muts:[],forms:[],synergies:[],speedMul:1,mawMul:1,dashCdMul:1,spines:0,lure:0,stealth:0,form:"Primitive"};
+ game.player={kind:"player",x:500,y:500,vx:0,vy:0,r:20,hp:100,maxHp:100,mass:28,stage:1,iframes:0,shieldCd:0,shieldT:0,arsenal:{},coolMul:1,pulseCd:0,railCd:0,needler:0,nodes:0,dnaXP:0,muts:[],forms:[],synergies:[],speedMul:1,mawMul:1,dashCdMul:1,spines:0,lure:0,stealth:0,form:"Primitive",trail:[]};
  game.depthNodes=0;game.formRewardPending=false;game.formRewardClaimed=false;game.bossesDefeated=0;game.bossesSpawned=0;game.enemyShots=[];game.overpressure=0;game._stressWarning=false;game._hudState=()=>({});
  return game;
 }
@@ -104,3 +104,6 @@ test("actual doorway traversal saves food, seals combat and permanently reveals 
 
 test("gravity ancient guardian uses own weapon and cannot grant final victory",()=>{const g=fixture();const unlocked=[];g.meta={profile:{wins:1,unlocked},discover(id){unlocked.push(id);return true;},saved:true};g.won=g.endingShown=g.labyrinthEligible=true;g.enterLabyrinth(4);const room=g.labyrinth.rooms.find(r=>r.reward==="gravity");g._enterLabRoom(room.id);assert.ok(g.boss.ancient);assert.equal(g.boss.weaponId,"gravity");assert.equal(g.boss.maxHp,165000);g._damageCritter(g.boss,1e9,0,0);Object.assign(g.player,room.center);g._labyrinthTick(.1);assert.ok(unlocked.includes("gravity"));assert.ok(!g.labyrinth.bossDefeated);});
 test("Labyrinth combat has at least eight stronger enemies and no automatic guardian nodes",()=>{const g=fixture();g.meta={profile:{wins:1,unlocked:[]}};g.won=g.endingShown=g.labyrinthEligible=true;g.enterLabyrinth(9);g._enterLabRoom(g._room().links[0].to,0);assert.ok(g.critters.length>=8);assert.ok(g.critters.every(e=>e.mass>=1000));g._recordDepthNode();assert.equal(g.depthNodes,0);});
+
+test("ascension creates physical exit and eligible Labyrinth portals with no duplicate win",()=>{const g=fixture();let wins=0,exits=0;g.meta={profile:{wins:1,unlocked:[]},victory(){wins++;}};g.ui.exitDepths=()=>exits++;g.labyrinthEligible=true;g._beginAscension();g._advanceAscension(3);assert.ok(g.postAscension);assert.equal(g.gates.length,2);assert.ok(g.gates.some(q=>q.labyrinthPortal));assert.ok(g.gates.some(q=>q.exitDepths));assert.equal(wins,1);const exit=g.gates.find(q=>q.exitDepths);Object.assign(g.player,{x:exit.x,y:exit.y});g._ascensionPortalTick(1.1);assert.equal(exits,1);assert.equal(wins,1);});
+test("first victory has exit only; portal opens Labyrinth on later victory",()=>{const g=fixture();g.meta={profile:{wins:1,unlocked:[]},victory(){}};g._beginAscension();g._advanceAscension(3);assert.equal(g.gates.length,1);assert.ok(g.gates[0].exitDepths);const n=fixture();n.meta=g.meta;n.labyrinthEligible=true;n._beginAscension();n._advanceAscension(3);const gate=n.gates.find(q=>q.labyrinthPortal);Object.assign(n.player,{x:gate.x,y:gate.y});n._ascensionPortalTick(1.1);assert.ok(n.labyrinth);assert.equal(n.postAscension,false);});

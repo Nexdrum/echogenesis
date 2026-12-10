@@ -202,7 +202,7 @@ export class Game {
   }
 
   start(zone = 0, tutorial=false) {
-    this.tutorial=null;this.labyrinth=null;this.runSuperDNA=0;this.labyrinthEligible=!tutorial&&!!this.meta?.profile.wins;this.resize();
+    this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.labyrinthEligible=!tutorial&&!!this.meta?.profile.wins;this.resize();
     this.zone = zone;
     this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
     this.score = 0; this.eatenMass = 0;
@@ -727,7 +727,7 @@ export class Game {
   _beginAscension() {
     if(this.won||this.over)return;
     if(!this.tutorial&&this.meta){this.meta.victory();this.ui.metaChanged?.();}
-    this.won=true;this.ascendT=0;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
+    this.won=true;this.postAscension=false;this.ascendT=0;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
     this.music.setBoss(false);this.music.setPressure(0);this.music.chime("win");
     this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];
     this.player.vx=this.player.vy=0;
@@ -738,12 +738,17 @@ export class Game {
     this.ascendT+=dt;this.cam.zoom+=(.65-this.cam.zoom)*Math.min(1,dt*.7);
     for(const q of this.particles){q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=Math.max(0,1-dt*1.5);q.vy*=Math.max(0,1-dt*1.5);}
     this.particles=this.particles.filter(q=>q.life>0);
-    if(this.ascendT>=2.4&&!this.endingShown){this.endingShown=true;const p=this.player;this.ui.win(this._scoreTotal(),{nodes:p.nodes,mastered:mutationInventory(p.muts).filter(m=>m.super).length,synergies:p.synergies.length,combo:this.maxCombo,form:p.form,superDNA:this.runSuperDNA,labyrinthEligible:this.labyrinthEligible});}
+    if(this.ascendT>=2.4&&!this.endingShown){this.endingShown=true;this.postAscension=true;const p=this.player;this.critters=[];this.foods=[];const anchor=arenaPoint(this.world,p.x,p.y,280);const a=Math.atan2(this.world*.5-p.y,this.world*.5-p.x),dx=Math.cos(a),dy=Math.sin(a);this.gates=[{x:anchor.x+dx*100-dy*112,y:anchor.y+dy*100+dx*112,r:70,seed:1,chan:0,exitDepths:true}];if(this.labyrinthEligible)this.gates.push({x:anchor.x+dx*100+dy*112,y:anchor.y+dy*100-dx*112,r:76,seed:2,chan:0,labyrinthPortal:true});this.ui.win?.(this._scoreTotal(),{nodes:p.nodes,mastered:mutationInventory(p.muts).filter(m=>m.super).length,synergies:p.synergies.length,combo:this.maxCombo,form:p.form,superDNA:this.runSuperDNA,labyrinthEligible:this.labyrinthEligible});}
   }
 
+  _ascensionPortalTick(dt){
+    this.motionTime+=dt*this.motionScale;this._movePlayer(dt);const p=this.player;
+    for(const gate of this.gates){if(dist2(p.x,p.y,gate.x,gate.y)<gate.r*gate.r){gate.chan+=dt;if(gate.chan>=1){if(gate.labyrinthPortal){this.enterLabyrinth();return;}if(gate.exitDepths){this.postAscension=false;this.running=false;this.ui.exitDepths?.();return;}}}else gate.chan=Math.max(0,gate.chan-dt*2);}
+    this.ui.hud(this._hudState());
+  }
   enterLabyrinth(seed=Date.now()){
     if(!this.won||!this.endingShown||!this.labyrinthEligible||this.tutorial||this.labyrinth||!this.player||!this.meta?.profile.wins)return false;
-    this.labyrinth=generateLabyrinth(seed);this.won=false;this.over=false;this.paused=false;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
+    this.labyrinth=generateLabyrinth(seed);this.postAscension=false;this.won=false;this.over=false;this.paused=false;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
     this.world=LAB_WORLD;this.pressure=0;this.depthTime=0;this.overpressure=0;this.formRewardPending=false;this.formRewardClaimed=false;this.depthNodes=0;
     this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.maxHp*.25);this.releaseSteering(true);this.releaseAim();
     this._enterLabRoom(0);this.ui.toast("<b>THE LABYRINTH</b> · Seek the hidden passages. Clear each chamber to reopen its exits.");return true;
@@ -895,7 +900,7 @@ export class Game {
       key: this.music.keyLabel(),
       pressure: this.pressure, maxPressure: this.maxPressure,
       depthTime: this.depthTime, pressGrace: this.pressGraceSec, pressTick: this.pressTickSec,
-      weapon: wname,hp:p.hp,maxHp:p.maxHp,gateReady:this._gateReady(),bossName:this.boss?.name,bossMechanic:this.boss?.special?BOSS_SPECIALS[this.zone][0]:this.boss?.shellT>0?'Crystal Shell':this.boss?.recovery>0?'Exposed':'',bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,bossPhase:this.boss?.architect?this.boss.labPhase:null,bossPhaseHp:this.boss?.phaseHp||null,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
+      weapon: wname,hp:p.hp,maxHp:p.maxHp,gateReady:this._gateReady(),bossName:this.boss?.name,bossMechanic:this.boss?.special?BOSS_SPECIALS[this.zone][0]:this.boss?.shellT>0?'Crystal Shell':this.boss?.recovery>0?'Exposed':'',bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,bossPhase:this.boss?.architect?this.boss.labPhase:null,bossPhaseHp:this.boss?.phaseHp||null,postAscension:!!this.postAscension,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
       needler: p.needler || 0,
     };
   }
@@ -912,7 +917,7 @@ export class Game {
       const steps = dt > 0.02 ? 2 : 1;
       for (let i = 0; i < steps && !this.pendingEvolve; i++) this._step(dt / steps);
     }
-    if(this.player&&!this.won&&!this.over)this._followCamera(dt);
+    if(this.player&&(!this.won||this.postAscension)&&!this.over)this._followCamera(dt);
     this._render();
     if (this.running) {
       const myRun = this._runId;
@@ -932,6 +937,7 @@ export class Game {
     cam.x=clamp(cam.x,p.x-limitX,p.x+limitX);cam.y=clamp(cam.y,p.y-limitY,p.y+limitY);
   }
   _diveGuide(){
+    if(this.postAscension){const p=this.player,gate=this.gates.slice().sort((a,b)=>dist2(p.x,p.y,a.x,a.y)-dist2(p.x,p.y,b.x,b.y))[0];if(gate&&dist2(p.x,p.y,gate.x,gate.y)>gate.r*gate.r)return {gate,angle:Math.atan2(gate.y-p.y,gate.x-p.x),distance:Math.hypot(gate.x-p.x,gate.y-p.y)};return null;}
     if(this.labyrinth)return null;
     if(!this.player||this.boss||!this.bossesDefeated||this.over||this.won||this.zone>=ZONE_SCORES.length-1)return null;
     const p=this.player;let target=null,best=Infinity;
@@ -940,12 +946,13 @@ export class Game {
     return {gate:target,angle:Math.atan2(target.y-p.y,target.x-p.x),distance:Math.sqrt(best)};
   }
   _drawDiveGuide(ctx,w,h){
+    if(this.postAscension){for(const gate of this.gates){const screen=this._worldToScreen(gate.x,gate.y);if(screen.x>35&&screen.x<w-35&&screen.y>75&&screen.y<h-65)continue;const p=this.player,origin=this._worldToScreen(p.x,p.y),a=Math.atan2(gate.y-p.y,gate.x-p.x),offset=p.r*this.cam.zoom+35,x=origin.x+Math.cos(a)*offset,y=origin.y+Math.sin(a)*offset;ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle=gate.labyrinthPortal?'#d6a4ff':'#ffd479';ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-6,-5);ctx.lineTo(-6,5);ctx.closePath();ctx.fill();ctx.restore();ctx.save();ctx.font='700 9px system-ui';ctx.textAlign='center';ctx.fillStyle=gate.labyrinthPortal?'#d6a4ff':'#ffd479';ctx.fillText(gate.labyrinthPortal?'LABYRINTH':'EXIT',x,y+15);ctx.restore();}return;}
     const guide=this._diveGuide();if(!guide)return;
     const p=this.player,screen=this._worldToScreen(p.x,p.y),a=guide.angle;
     const offset=p.r*this.cam.zoom+29,x=screen.x+Math.cos(a)*offset,y=screen.y+Math.sin(a)*offset;
     ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.lineJoin="round";ctx.lineWidth=2;
     ctx.fillStyle="#ffd479";ctx.strokeStyle="#182b35";ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,-6);ctx.lineTo(-3,0);ctx.lineTo(-7,6);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore();
-    ctx.save();ctx.font="700 10px system-ui";ctx.textAlign="center";ctx.lineWidth=3;ctx.strokeStyle="#14202e";ctx.fillStyle="#ffd479";ctx.strokeText("DIVE",x,y+17);ctx.fillText("DIVE",x,y+17);ctx.restore();
+    ctx.save();ctx.font="700 10px system-ui";ctx.textAlign="center";ctx.lineWidth=3;ctx.strokeStyle="#14202e";ctx.fillStyle="#ffd479";const label=guide.gate.labyrinthPortal?"LABYRINTH":guide.gate.exitDepths?"EXIT":"DIVE";ctx.strokeText(label,x,y+17);ctx.fillText(label,x,y+17);ctx.restore();
   }
   _room(){return this.labyrinth?.rooms[this.labyrinth.current]||null;}
   _point(x,y,margin=0){return this.labyrinth?roomPoint(this._room(),x,y,margin):arenaPoint(this.world,x,y,margin);}
@@ -974,7 +981,7 @@ export class Game {
     this.time += dt;
     const p = this.player;
     if (!p || this.over) return;
-    if(this.won){if(!this.endingShown)this._advanceAscension(dt);return;}
+    if(this.won){if(!this.endingShown)this._advanceAscension(dt);else if(this.postAscension)this._ascensionPortalTick(dt);return;}
     const moveDt=dt*this.motionScale;this.motionTime+=moveDt;
 
     // combo decay

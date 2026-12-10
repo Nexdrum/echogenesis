@@ -31,6 +31,8 @@ const EDM_GROOVES=[
  {bass:[[2,0],[6,1],[10,2],[14,0]],stabs:[2,7,10,15],color:.72},
  {bass:[[0,0],[2,0],[5,0],[6,2],[10,0],[13,1],[14,0]],stabs:[2,6,9,14],color:.85}
 ];
+export const MENU_SCORE={name:"Echogenesis",sub:"Overture · 126 BPM",root:45,bpm:126,scale:[0,2,3,5,7,9,10],pad:[[0,3,7,10],[5,9,12,16],[3,7,10,14],[7,10,14,17]],brightness:.78};
+const MENU_GROOVE={bass:[[2,0],[6,0],[9,2],[10,0],[14,1]],stabs:[3,6,11,14],color:.64};
 export const LAB_SCORES=[
  {name:"The Labyrinth",sub:"Violet passage · 148 BPM",root:41,bpm:148,scale:[0,1,3,5,6,8,10],pad:[[0,3,6],[1,5,8],[0,6,10],[-2,1,5]],brightness:.76},
  {name:"The Labyrinth",sub:"Neural passage · 148 BPM",root:41,bpm:148,scale:[0,1,3,5,6,8,10],pad:[[0,3,6],[5,8,12],[1,5,8],[0,6,10]],brightness:.9},
@@ -69,7 +71,7 @@ export class FluxMusic {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.zone = 0;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.currentBpm=92;
+    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.currentBpm=92;
     this.intensity = 0.4; // 0..1 driven by combo + depth
     this.combo = 0;
     this.step = 0;
@@ -161,10 +163,11 @@ export class FluxMusic {
     return buf;
   }
 
-  score(){return this.labTheme===null?ZONE_SCORES[this.zone]:LAB_SCORES[this.labTheme];}
-  setLabyrinth(theme,level=0){const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
+  score(){return this.menuMode?MENU_SCORE:this.labTheme===null?ZONE_SCORES[this.zone]:LAB_SCORES[this.labTheme];}
+  setMenu(){this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=MENU_SCORE.bpm;this.kickClock=[];}
+  setLabyrinth(theme,level=0){this.menuMode=false;const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
   setZone(i) {
-    this.labTheme=null;this.labIntensity=0;this.zone = Math.max(0, Math.min(ZONE_SCORES.length - 1, i));
+    this.menuMode=false;this.labTheme=null;this.labIntensity=0;this.zone = Math.max(0, Math.min(ZONE_SCORES.length - 1, i));
     const z = this.score();
     this.pressure=0;this.currentBpm=z.bpm;
     if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
@@ -271,7 +274,7 @@ export class FluxMusic {
       const ss = s, bb = bar16 === 0;
       setTimeout(() => this.onBeat && this.onBeat(ss, bb), delayMs);
     }
-    const period=60/z.bpm,groove=this.labTheme===null?EDM_GROOVES[this.zone]:LAB_GROOVES[this.labTheme];
+    const period=60/z.bpm,groove=this.menuMode?MENU_GROOVE:this.labTheme===null?EDM_GROOVES[this.zone]:LAB_GROOVES[this.labTheme];
     const chord=z.pad[Math.floor(s/32)%z.pad.length];
     // Record the scheduled audio onset, not a JS timer callback. Keep the heartbeat
     // running when muted and let the simulation read the audio clock directly.
@@ -294,6 +297,7 @@ export class FluxMusic {
       this._lastChord=s;
     }
     if(groove.stabs.includes(bar16))this._synthStab(t,chord.map(iv=>midiToFreq(z.root+24+iv)),period*(this.zone>=5?.34:.45),groove.color);
+    if(this.menuMode&&[1,5,7,9,13,15].includes(bar16)){const melody=[0,2,4,5,4,2,1,3],deg=melody[(Math.floor(s/2)+bar)%melody.length];this._labPulse(t,midiToFreq(z.root+36+z.scale[deg]),period,1);}
     if(this.labTheme!==null&&this.labIntensity>=1&&bar16%4===3){const idx=(bar16+Math.floor(s/16))%z.scale.length;this._labPulse(t,midiToFreq(z.root+36+z.scale[idx]),period,this.labIntensity);}
     // Musical sparkle is still fed by the player, but no longer substitutes for the groove.
     if(this.intensity>.62&&bar16%2===0&&Math.random()<this.intensity-.55){

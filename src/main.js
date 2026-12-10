@@ -40,7 +40,7 @@ const ui = {
     $("wpnEl").textContent=s.weapon;
     $("healthBar").style.width=(100*s.hp/s.maxHp)+"%";
     $("healthText").textContent="HP "+Math.ceil(s.hp)+"/"+s.maxHp;
-    $("objective").textContent=s.labyrinth?s.labyrinth.objective:s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":"Grow → guardian";
+    $("objective").textContent=s.postAscension?"ASCENSION · CHOOSE A PORTAL":s.labyrinth?s.labyrinth.objective:s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":"Grow → guardian";
     $("bossWrap").hidden=!s.bossName;
     $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";$("bossBar").hidden=s.bossPhase!==null&&s.bossPhase!==undefined;const phases=$("bossPhases");phases.hidden=!$("bossBar").hidden;if(!phases.hidden){[...phases.children].forEach((bar,i)=>{bar.classList.toggle("active",i===s.bossPhase);bar.firstElementChild.style.width=(i<s.bossPhase?0:i===s.bossPhase?100*s.bossHp/s.bossMaxHp:100)+"%";});$("bossPhaseLabel").textContent="ARCHITECT · "+["I","II","III"][s.bossPhase]+" · "+Math.ceil(s.bossHp).toLocaleString()+" / "+s.bossMaxHp.toLocaleString();}else $("bossPhaseLabel").textContent="";
     $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
@@ -85,12 +85,10 @@ const ui = {
     $("overOverlay").hidden = false;
   },
   win(score,stats) {
-    resetSteering();
-    $("winScore").textContent = "Score "+score.toLocaleString();
-    $("winMeta").textContent=`+${stats.superDNA||0} Super DNA · ${meta.profile.superDNA} available. ${stats.labyrinthEligible?"The Labyrinth passage is open.":"First recorded victory! Complete another run to challenge the Labyrinth."}`;
-    $("winStats").textContent=stats.form+" · "+stats.nodes+" DNA levels · "+stats.mastered+" super forms · "+stats.synergies+" synergies · Max melody ×"+stats.combo;
-    $("labyrinthBtn").hidden=!stats.labyrinthEligible;$("winOverlay").hidden = false;
+    resetSteering();$("winOverlay").hidden=true;
+    ui.toast("<b>ASCENSION COMPLETE</b> · "+(stats.labyrinthEligible?"Swim into Challenge the Labyrinth or Exit the Depths.":"Exit the Depths · future victories open the Labyrinth."));
   },
+  exitDepths(){returnToMenu();},
   labyrinthWin(stats){resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run";$("labWinOverlay").hidden=false;},
 };
 
@@ -115,7 +113,7 @@ music.onPluck = (label) => {
 };
 
 // Floating sticks: left movement, right aim/fire, independent pointer capture.
-const canPlay=()=>game.running&&!game.paused&&!game.pendingEvolve&&!game.over&&!game.won;
+const canPlay=()=>game.running&&!game.paused&&!game.pendingEvolve&&!game.over&&(!game.won||game.postAscension);
 const controls=new TwinStickControls({
  move(x,y){game.setMoveVector(x,y);music.setMoveMod(x,y,Math.hypot(x,y)>.01);},
  stopMove(){game.releaseSteering();music.setMoveMod(0,0,false);},
@@ -123,12 +121,12 @@ const controls=new TwinStickControls({
 });
 function resetSteering(){controls.reset();game.releaseSteering(true);}
 function renderSticks(){
- for(const [id,s] of [["moveStick",controls.moveStick],["aimStick",controls.aimStick]]){const el=$(id);el.hidden=!s||!game.running||game.paused||game.pendingEvolve||game.over||game.won;if(s){el.style.left=s.x+"px";el.style.top=s.y+"px";el.firstElementChild.style.transform="translate("+s.dx*38+"px,"+s.dy*38+"px)";}}
+ for(const [id,s] of [["moveStick",controls.moveStick],["aimStick",controls.aimStick]]){const el=$(id);el.hidden=!s||!game.running||game.paused||game.pendingEvolve||game.over||(game.won&&!game.postAscension);if(s){el.style.left=s.x+"px";el.style.top=s.y+"px";el.firstElementChild.style.transform="translate("+s.dx*38+"px,"+s.dy*38+"px)";}}
  requestAnimationFrame(renderSticks);
 }
 renderSticks();
 canvas.addEventListener("pointerdown",e=>{if(!canPlay())return;e.preventDefault();controls.down(e.pointerId,e.clientX,e.clientY);try{canvas.setPointerCapture(e.pointerId);}catch{}});
-canvas.addEventListener("pointermove",e=>{if(game.running&&!game.paused&&!game.over&&!game.won)controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
+canvas.addEventListener("pointermove",e=>{if(game.running&&!game.paused&&!game.over&&(!game.won||game.postAscension))controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
 for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId));
 addEventListener("blur",resetSteering);
 addEventListener("keydown",e=>{game.keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==="m")toggleMute();if(e.key.toLowerCase()==="p")togglePause();});
@@ -141,7 +139,7 @@ function toggleMute() {
   if (!m) ui.toast("Everyday-shooter rule: <b>eating = guitar</b>. Feast to build the track.");
 }
 function togglePause() {
-  if (!game.running || game.over || game.won || game.pendingEvolve) return;
+  if (!game.running || game.over || (game.won&&!game.postAscension) || game.pendingEvolve) return;
   game.paused = !game.paused;resetSteering();music.setBossTell(0);
   $("pauseOverlay").hidden = !game.paused;
   $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";
@@ -184,24 +182,24 @@ function beginGame(tutorial=false) {
 bindChoiceButton($("skipMutationBtn"),()=>{if(game.skipMutation()){$("evolveOverlay").hidden=true;if(game.tutorial)$("tutorialGuide").hidden=false;}});
 $("playBtn").onclick = beginGame;
 $("retryBtn").onclick = beginGame;
-$("retryBtn2").onclick = beginGame;
+
 $("tutorialBtn").onclick=()=>beginGame(true);
 $("tutorialStartBtn").onclick=()=>beginGame(false);
 $("tutorialMenuBtn").onclick=returnToMenu;
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){game.running=false;game.tutorial=null;game.labyrinth=null;music.setZone(0);resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
+function returnToMenu(){game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
-$("labyrinthBtn").onclick=()=>{resetSteering();if(game.enterLabyrinth()){$("winOverlay").hidden=true;}};$("labWinMenuBtn").onclick=returnToMenu;
-$("metaBtn").onclick=openMeta;$("metaBack").onclick=()=>{$("metaOverlay").hidden=true;returnToMenu();};$("winMenuBtn").onclick=returnToMenu;$("overMenuBtn").onclick=returnToMenu;refreshMeta();
+$("labWinMenuBtn").onclick=returnToMenu;
+$("metaBtn").onclick=openMeta;$("metaBack").onclick=()=>{$("metaOverlay").hidden=true;returnToMenu();};$("overMenuBtn").onclick=returnToMenu;refreshMeta();
 
 document.addEventListener("visibilitychange", () => {
   if(document.hidden)resetSteering();
   if (document.hidden && game.running && !game.over && !game.paused) togglePause();
 });
 
-// idle menu backdrop: slow canvas drift before play
-game.resize();
+// WebView allows menu music immediately; ordinary browsers may require first touch.
+game.resize();music.setMenu();try{music.ensure();}catch{}addEventListener("pointerdown",()=>{if(music.ctx?.state==="suspended")music.ctx.resume().catch(()=>{});},{capture:true});
 
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(console.warn);
