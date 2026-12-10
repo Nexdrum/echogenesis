@@ -42,7 +42,7 @@ const ui = {
     $("healthText").textContent="HP "+Math.ceil(s.hp)+"/"+s.maxHp;
     $("objective").textContent=s.labyrinth?s.labyrinth.objective:s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":"Grow → guardian";
     $("bossWrap").hidden=!s.bossName;
-    $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";
+    $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";$("bossBar").hidden=s.bossPhase!==null&&s.bossPhase!==undefined;const phases=$("bossPhases");phases.hidden=!$("bossBar").hidden;if(!phases.hidden){[...phases.children].forEach((bar,i)=>{bar.classList.toggle("active",i===s.bossPhase);bar.firstElementChild.style.width=(i<s.bossPhase?0:i===s.bossPhase?100*s.bossHp/s.bossMaxHp:100)+"%";});$("bossPhaseLabel").textContent="ARCHITECT · "+["I","II","III"][s.bossPhase]+" · "+Math.ceil(s.bossHp).toLocaleString()+" / "+s.bossMaxHp.toLocaleString();}else $("bossPhaseLabel").textContent="";
     $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
     const key=s.mutationIcons.map(x=>x.id+":"+x.level+":"+x.super).join("|");
     if(key!==lastInventory){lastInventory=key;const strip=$("mutationStrip");strip.replaceChildren();strip.hidden=!s.mutationIcons.length;for(const item of s.mutationIcons){const chip=document.createElement("span");chip.className="mutation-chip"+(item.super?" super-chip":"");chip.title=item.name+" Lv "+item.level+" — "+item.desc;chip.setAttribute("aria-label",item.name+" level "+item.level);const icon=document.createElement("span"),level=document.createElement("b");icon.textContent=item.glyph;level.textContent=item.super?'★':item.level;chip.append(icon,level);strip.append(chip);}}

@@ -609,8 +609,8 @@ export class Game {
   _damageCritter(e, dmg, kvx, kvy, bypass=0) {
     if(e.mass<=0)return;
     if(this.player.choirUntil>this.time)dmg*=mastery(this.player,'choir')?2:1+.12*(this.player.choir||0);
-    if(e.kind==='bulwark')dmg*=.68+.32*bypass;
-    if(e.boss){if(e.architect&&this.critters.some(c=>c.labKind==="organ"&&c.mass>0))dmg*=.24+.12*bypass;if(e.shellT>0)dmg*=.22+.78*bypass;if(e.recovery>0)dmg*=1.35;e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0)this._killCritter(e,true);return;}
+    if(e.kind==='bulwark')dmg*=.68+.32*bypass;if(e.labKind==='carapace')dmg*=.48+.52*bypass;
+    if(e.boss){if(e.architect&&this.critters.some(c=>c.labKind==="organ"&&c.mass>0))dmg*=.24+.12*bypass;if(e.shellT>0)dmg*=.22+.78*bypass;if(e.recovery>0)dmg*=1.35;e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0){if(e.architect&&e.labPhase<2)this._nextArchitectPhase(e);else this._killCritter(e,true);}return;}
     if(e.mass-dmg<=4){this._killCritter(e,true);return;}
     e.mass -= dmg;
     e.flash = 1;
@@ -622,11 +622,13 @@ export class Game {
   _killCritter(e, byWeapon) {
     if(e.mass<=0)return;
     e.mass = 0; // swept by the dead-filter in _ai
+    if(this.labyrinth&&e.labKind==="mine"){for(let i=0;i<12;i++)this._labBullet(e.x,e.y,i*TAU/12,230,22,6);}
     if(this.labyrinth&&e.labKind==="splitter"){for(let i=0;i<2;i++){const a=i*Math.PI;const q=this._point(e.x+Math.cos(a)*42,e.y+Math.sin(a)*42,45);this._spawnLabEnemy("fragment",q.x,q.y,.75);}}
     if(byWeapon&&this.player.choir)this.player.choirUntil=this.time+(mastery(this.player,'choir')?12:4);
     if(e.kind==='burster'&&byWeapon){for(let i=0;i<8&&this.enemyShots.length<160;i++){const a=i*TAU/8;this.enemyShots.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175,r:5,life:2,dmg:7+this.zone});}}
     if(byWeapon&&this.player.killHeal)this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.killHeal);
-    if(e.boss&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];for(const other of this.critters)if(other!==e)other.mass=0;this.labyrinth.bossDefeated=true;if(this.meta){this.runSuperDNA+=this.meta.guardian();this.meta.labyrinthVictory();this.ui.metaChanged?.();}this.ui.toast("Architect defeated · +1 Super DNA");}
+    if(e.ancient&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];this.ui.toast("Ancient guardian defeated · claim its organ");}
+    else if(e.boss&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];for(const other of this.critters)if(other!==e)other.mass=0;this.labyrinth.bossDefeated=true;if(this.meta){this.runSuperDNA+=this.meta.guardian();this.meta.labyrinthVictory();this.ui.metaChanged?.();}this.ui.toast("Architect defeated · +1 Super DNA");}
     else if(e.boss){if(!this.tutorial&&this.meta){this.runSuperDNA+=this.meta.guardian();this.ui.metaChanged?.();}this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];for(const child of this.critters)if(child.guardianBrood)child.guardianBrood=false;this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!"+(!this.tutorial&&this.meta?" · +1 Super DNA":""));this.music.chime("evolve");}
     this._burst(e.x, e.y, "#ffffff", 26, 420);
     this._burst(e.x, e.y, "#ffd479", 14, 300);
@@ -638,12 +640,12 @@ export class Game {
       this.music.eat({ hue01: e.hue ?? 0.4, size01: 0.7, combo: this.combo });
       this.eatenMass += 12;
       this._floater(e.x, e.y - 14, "SNIPE", "#ffe08a");
-      const orbs=this.labyrinth?Math.min(4,2+Math.floor((this.player.extraDrops||0)/2)):(e.boss?14:e.kind==="leviathan"||e.kind==="brood"?6:3)+(this.player.extraDrops||0);
+      const orbs=this.labyrinth?Math.min(3,1+Math.floor((this.player.extraDrops||0)/2)):(e.boss?14:e.kind==="leviathan"||e.kind==="brood"?6:3)+(this.player.extraDrops||0);
       for (let i = 0; i < orbs; i++) {
         this.foods.push({
           kind: "food", ambient:false, ...this._point(e.x+rand(-30,30),e.y+rand(-30,30),20),
           vx: rand(-60, 60), vy: rand(-60, 60),
-          mass: 6, energyScale:(this.labyrinth?1.1:1+this.zone*.30)*(this.player.killNutrition||1), r: 5 + Math.sqrt(6) * 2.2,
+          mass: 6, energyScale:(this.labyrinth?.85:1+this.zone*.30)*(this.player.killNutrition||1), r: 5 + Math.sqrt(6) * 2.2,
           hue: (e.hue ?? 0.4), pulse: rand(0, 9), wob: rand(0, 9), born: this.time,
         });
       }
@@ -757,18 +759,19 @@ export class Game {
     for(let i=0;i<room.cells.length*23;i++)this.motes.push({...randomRoomPoint(room,rng,12),s:1+rng()*2,p:rng()*9,z:.4+rng()*.4});
     if(fresh&&!room.cleared){
       if(room.type==="boss")this._spawnArchitect();
+      else if(room.type==="secret"&&["prism","gravity"].includes(room.reward)){this._spawnAncient(room.reward);}
       else if(room.type==="heal"||room.type==="secret"){room.cleared=true;}
-      else{const kinds=["crawler","splitter","tunneler","turret","symbiont","chorister"],n=3+Math.min(4,Math.floor(room.depth/3));
-        for(let i=0;i<n;i++){let q=randomRoomPoint(room,rng,95);for(let j=0;j<12&&Math.hypot(q.x-p.x,q.y-p.y)<210;j++)q=randomRoomPoint(room,rng,95);if(Math.hypot(q.x-p.x,q.y-p.y)<180)q=room.cells.map(([x,y])=>({x:520+(x+.5)*520,y:520+(y+.5)*520})).sort((a,b)=>dist2(b.x,b.y,p.x,p.y)-dist2(a.x,a.y,p.x,p.y))[0];this._spawnLabEnemy(kinds[(i+room.depth+Math.floor(rng()*6))%6],q.x,q.y);}
+      else{const kinds=["crawler","splitter","tunneler","turret","symbiont","chorister","carapace","mine","leech","orbiter","sniper","spawner"],n=7+Math.min(7,Math.floor(room.depth*.65))+Math.floor(room.cells.length/2);
+        for(let i=0;i<n;i++){let q=randomRoomPoint(room,rng,95);for(let j=0;j<12&&Math.hypot(q.x-p.x,q.y-p.y)<210;j++)q=randomRoomPoint(room,rng,95);if(Math.hypot(q.x-p.x,q.y-p.y)<180)q=room.cells.map(([x,y])=>({x:520+(x+.5)*520,y:520+(y+.5)*520})).sort((a,b)=>dist2(b.x,b.y,p.x,p.y)-dist2(a.x,a.y,p.x,p.y))[0];this._spawnLabEnemy(kinds[(i+room.depth+Math.floor(rng()*kinds.length))%kinds.length],q.x,q.y);}
       }
     }
-    this.music.setLabyrinth?.(room.theme,room.type==="boss"?3:room.cleared?0:1);this.music.setBoss(!!this.boss);
-    this.ui.hud(this._hudState());this.ui.toast(room.type==="boss"?"<b>THE PRIMORDIAL ARCHITECT</b>":room.cleared?"Chamber open · explore":"<b>CHAMBER SEALED</b> · eliminate all hostiles");
+    this.music.setLabyrinth?.(room.theme,this.boss?3:room.cleared?0:1);this.music.setBoss(!!this.boss);
+    this.ui.hud(this._hudState());this.ui.toast(this.boss?"<b>"+this.boss.name.toUpperCase()+"</b>":room.cleared?"Chamber open · explore":"<b>CHAMBER SEALED</b> · eliminate all hostiles");
   }
   _spawnLabEnemy(kind,x,y,scale=1){
     const e=this._mkCritter("hunter"),room=this._room(),d=room.depth;
-    const cfg={crawler:[240,185,.82],splitter:[310,110,.96],tunneler:[270,150,.10],turret:[240,0,.54],symbiont:[230,100,.34],chorister:[260,125,.68],fragment:[95,205,.96],organ:[1900,0,.16]}[kind];
-    Object.assign(e,roomPoint(room,x,y,55),{labKind:kind,kind:"hunter",mass:(cfg[0]+d*34)*scale,hue:cfg[2],labSpeed:cfg[1],labCd:1.1+Math.random()*1.7,labTell:0,vx:0,vy:0,aggressive:true,biteMul:kind==="organ"?.5:1.45});
+    const cfg={crawler:[1450,185,.82],splitter:[1950,110,.96],tunneler:[1600,150,.10],turret:[1750,0,.54],symbiont:[1400,100,.34],chorister:[1700,125,.68],fragment:[520,205,.96],organ:[7800,0,.16],carapace:[3400,95,.12],mine:[1250,55,.02],leech:[1800,210,.91],orbiter:[1550,180,.58],sniper:[2000,90,.20],spawner:[2650,70,.75]}[kind];
+    Object.assign(e,roomPoint(room,x,y,55),{labKind:kind,kind:"hunter",mass:(cfg[0]+d*180)*scale,hue:cfg[2],labSpeed:cfg[1],labCd:1.1+Math.random()*1.7,labTell:0,vx:0,vy:0,aggressive:true,biteMul:kind==="organ"?.5:1.45});
     e.labMax=e.mass;this._syncR(e);this._contain(e,e.r+10);this.critters.push(e);return e;
   }
   _labBullet(x,y,angle,speed=270,dmg=22,r=7){
@@ -785,6 +788,12 @@ export class Game {
     if(kind==="tunneler"){if(e.labTell>0){e.labTell-=dt;speed=0;if(e.labTell<=0){e.labRush=.55;e.labAngle=a;}}else if(e.labRush>0){e.labRush-=dt;heading=e.labAngle;speed=390;}else if(e.labCd<=0&&line&&d<550){e.labTell=.65;e.labCd=3.1;speed=0;}}
     if(kind==="symbiont"){const ally=this.critters.filter(o=>o!==e&&!o.boss&&o.mass>0&&o.labKind!=="organ").sort((u,v)=>u.mass-v.mass)[0];if(ally){const dist=Math.hypot(ally.x-e.x,ally.y-e.y);if(dist<210&&this._lineClear(e.x,e.y,ally.x,ally.y))ally.mass=Math.min(ally.labMax||ally.mass,ally.mass+dt*28);else{const q=roomPathTarget(room,e.x,e.y,ally.x,ally.y,e.r+10);heading=Math.atan2(q.y-e.y,q.x-e.x);}}}
     if(kind==="chorister"&&line){if(d<210)heading=a+Math.PI;else if(d<340)heading=a+Math.PI*.5;if(e.labCd<=0){this._labBullet(e.x,e.y,a,310,27);for(const o of this.critters)if(o!==e&&o.mass>0&&!o.boss&&Math.hypot(o.x-e.x,o.y-e.y)<250){const angle=Math.atan2(p.y-o.y,p.x-o.x);if(this._lineClear(o.x,o.y,p.x,p.y))this._labBullet(o.x,o.y,angle,245,19);}e.labCd=3.4;}}
+    if(kind==="carapace")speed*=.85;
+    if(kind==="mine"&&line&&d<150&&e.labCd<=0){for(let i=0;i<10;i++)this._labBullet(e.x,e.y,i*TAU/10,180,23,6);e.labCd=3.2;}
+    if(kind==="leech"&&line&&d<e.r+p.r+15){if(e.labCd<=0){this._damagePlayer(12,e.x,e.y);e.labCd=.8;}e.mass=Math.min(e.labMax,e.mass+dt*40);}
+    if(kind==="orbiter"&&line){heading=a+(d<220?Math.PI*.72:Math.PI*.32);if(e.labCd<=0){for(let j=-1;j<=1;j++)this._labBullet(e.x,e.y,a+j*.4,260,24);e.labCd=2.2;}}
+    if(kind==="sniper"){if(e.labTell>0){e.labTell-=dt;speed=0;if(e.labTell<=0){this._labBullet(e.x,e.y,e.labAngle,560,42,7);e.labCd=3.1;}}else if(line&&d<720&&e.labCd<=0){e.labTell=.95;e.labAngle=a;speed=0;}else if(line&&d<340)heading=a+Math.PI;}
+    if(kind==="spawner"&&line&&e.labCd<=0&&this.critters.filter(o=>o.mass>0).length<18){const q=this._point(e.x+Math.cos(a)*65,e.y+Math.sin(a)*65,55);this._spawnLabEnemy("fragment",q.x,q.y,1);e.labCd=5;}
     e.labMax=e.labMax||e.mass;e.vx+=(Math.cos(heading)*speed-e.vx)*Math.min(1,dt*4);e.vy+=(Math.sin(heading)*speed-e.vy)*Math.min(1,dt*4);
   }
   _labyrinthTick(dt){
@@ -807,13 +816,32 @@ export class Game {
     }
     return false;
   }
+  _spawnAncient(id){
+    const room=this._room(),e=this._mkCritter("leviathan"),p=this.player,q=room.cells.map(([x,y])=>({x:520+(x+.5)*520,y:520+(y+.5)*520})).sort((a,b)=>dist2(b.x,b.y,p.x,p.y)-dist2(a.x,a.y,p.x,p.y))[0];
+    Object.assign(e,q,{ancient:true,boss:true,weaponId:id,name:id==="prism"?"The Prismatic Sentinel":"The Gravitic Leviathan",mass:380,r:92,hue:id==="prism"?.52:.74,maxHp:id==="prism"?125000:165000,hp:id==="prism"?125000:165000,vx:0,vy:0,labCd:2,aimT:0,recovery:0,aimFace:0,mechanic:"Ancient organ guardian",special:null});
+    initWeaponVisual(e,true);this._contain(e,e.r+8);this.boss=e;this.critters.push(e);
+  }
+  _ancientAI(e,dt){
+    const p=this.player,dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,a=Math.atan2(dy,dx);advanceWeaponVisual(e,dt);e.recovery=Math.max(0,e.recovery-dt);
+    if(e.special){const q=e.special;q.t-=dt;e.vx*=Math.max(0,1-dt*6);e.vy*=Math.max(0,1-dt*6);this.music.setBossTell(.25+.75*(1-Math.max(0,q.t)/q.total));
+      if(q.kind==="prism"&&q.active){q.a+=Math.max(-dt*.65,Math.min(dt*.65,Math.atan2(Math.sin(a-q.a),Math.cos(a-q.a))));e.aimFace=q.a;const end=roomRayEnd(this._room(),e.x,e.y,e.x+Math.cos(q.a)*900,e.y+Math.sin(q.a)*900,0);q.end=end;const along=dx*Math.cos(q.a)+dy*Math.sin(q.a),side=Math.abs(dx*Math.sin(q.a)-dy*Math.cos(q.a));if(along>0&&along<Math.hypot(end.x-e.x,end.y-e.y)&&side<30+p.r*.5)this._damagePlayer(35+q.charge*24,e.x,e.y);q.charge+=dt;}
+      if(q.kind==="gravity"&&q.active){const dd=Math.hypot(q.x-p.x,q.y-p.y)||1;if(dd<q.r&&this._lineClear(q.x,q.y,p.x,p.y)){p.vx+=(q.x-p.x)/dd*dt*1200;p.vy+=(q.y-p.y)/dd*dt*1200;}}
+      if(q.t<=0){if(!q.active){q.active=true;q.t=q.kind==="prism"?2.1:1.4;q.total=q.t;q.charge=0;triggerWeaponVisual(e,{interval:2,reach:800},e.aimFace);this.music.weaponNote(e.weaponId);}
+        else{if(q.kind==="gravity"){this.rings.push({x:q.x,y:q.y,r:q.r,grow:25,life:.6,max:.6,color:"#c0a0ff"});if(Math.hypot(p.x-q.x,p.y-q.y)<q.r&&this._lineClear(q.x,q.y,p.x,p.y))this._damagePlayer(75,q.x,q.y);}e.special=null;e.recovery=1.15;e.labCd=2;this.music.setBossTell(0);}}
+      return;}
+    const nav=roomPathTarget(this._room(),e.x,e.y,p.x,p.y,e.r+8),heading=Math.atan2(nav.y-e.y,nav.x-e.x);e.aimFace=a;
+    const speed=e.recovery>0?35:d<240?45:105;e.vx+=(Math.cos(heading)*speed-e.vx)*dt*2;e.vy+=(Math.sin(heading)*speed-e.vy)*dt*2;e.labCd-=dt;
+    if(e.labCd<=0&&e.recovery<=0&&this._lineClear(e.x,e.y,p.x,p.y)){
+      const kind=e.weaponId,q={kind,a,x:p.x,y:p.y,r:190,t:1.15,total:1.15,active:false};if(kind==="gravity")Object.assign(q,this._point(p.x,p.y,100));e.special=q;e.mechanic=kind==="prism"?"Prismatic beam · break its tracking":"Gravity seed · escape the pull";this.ui.toast(e.mechanic);}
+  }
+  _drawAncientWarning(ctx,e){const q=e.special;if(!q)return;ctx.save();if(q.kind==="prism"){const end=q.end||roomRayEnd(this._room(),e.x,e.y,e.x+Math.cos(q.a)*900,e.y+Math.sin(q.a)*900);ctx.strokeStyle=q.active?"#d1faff":"#86d8ef";ctx.globalAlpha=q.active?.54:.20;ctx.lineWidth=q.active?30:64;ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(end.x,end.y);ctx.stroke();if(q.active){ctx.globalAlpha=.8;ctx.lineWidth=4;ctx.stroke();}}else{ctx.fillStyle=q.active?"#9864d52d":"#9864d51c";ctx.strokeStyle="#b99be4";ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,TAU);ctx.fill();ctx.stroke();for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(q.x,q.y,q.r*(.2+i*.22),this.motionTime*2+i,this.motionTime*2+i+Math.PI*1.3);ctx.stroke();}}ctx.restore();}
   _spawnArchitect(){
-    const e=this._mkCritter("leviathan"),room=this._room();Object.assign(e,room.center,{architect:true,boss:true,name:"The Primordial Architect",mass:450,r:124,hue:.82,maxHp:260000,hp:260000,vx:0,vy:0,labPhase:0,labCd:2.6,labIndex:0,mechanic:"Architect · Phase I",special:null,recovery:0,shellT:0,aimT:0});
+    const e=this._mkCritter("leviathan"),room=this._room();Object.assign(e,room.center,{architect:true,boss:true,name:"The Primordial Architect",mass:450,r:124,hue:.82,phaseHp:[240000,320000,440000],maxHp:240000,hp:240000,vx:0,vy:0,labPhase:0,labCd:2.6,labIndex:0,mechanic:"Architect · Phase I",special:null,recovery:0,shellT:0,aimT:0});
     this.boss=e;this.critters.push(e);
   }
+  _nextArchitectPhase(e){e.labPhase++;e.maxHp=e.phaseHp[e.labPhase];e.hp=e.maxHp;e.labCd=1.7;e.labIndex=0;e.special=null;e.recovery=1.2;e.shellT=0;e.poisonT=0;e.poisonDps=0;this.enemyShots=[];for(const o of this.critters)if(o.labKind==='organ')o.mass=0;e.mechanic='Architect · Phase '+['I','II','III'][e.labPhase];this.music.setLabyrinth?.(this._room().theme,3+e.labPhase);this.music.chime('evolve');this._burst(e.x,e.y,'#d9aaff',60,380);this.ui.toast('<b>ARCHITECT PHASE '+['I','II','III'][e.labPhase]+'</b> · New life bar');}
   _architectAI(e,dt){
-    const p=this.player,phase=e.hp/e.maxHp<.32?2:e.hp/e.maxHp<.66?1:0;
-    if(phase!==e.labPhase){e.labPhase=phase;e.labCd=1.4;e.special=null;e.mechanic="Architect · Phase "+["I","II","III"][phase];this.music.setLabyrinth?.(this._room().theme,3+phase);this.ui.toast("<b>ARCHITECT PHASE "+["I","II","III"][phase]+"</b>");}
+    const p=this.player,phase=e.labPhase;
     e.recovery=Math.max(0,(e.recovery||0)-dt);
     const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,a=Math.atan2(dy,dx);
     if(e.special){const q=e.special;q.t-=dt;e.vx*=Math.max(0,1-dt*7);e.vy*=Math.max(0,1-dt*7);this.music.setBossTell(.2+.8*(1-Math.max(0,q.t)/q.total));if(q.t<=0){e.special=null;this._resolveArchitect(e,q);}return;}
@@ -844,7 +872,7 @@ export class Game {
     ctx.restore();
   }
   _drawLabReward(ctx){
-    const room=this._room();if(room.claimed||!(room.type==="secret"||room.type==="heal"))return;const {x,y}=room.center,r=26+Math.sin(this.motionTime*4)*4;ctx.save();ctx.strokeStyle="#b9f9d3";ctx.fillStyle="#6ef6bd44";ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.stroke();ctx.font="700 11px system-ui";ctx.textAlign="center";ctx.fillStyle="#d6ffe9";ctx.fillText(room.type==="heal"?"SANCTUARY":"ANCIENT ORGAN",x,y+r+15);ctx.restore();
+    const room=this._room();if(!room.cleared||room.claimed||!(room.type==="secret"||room.type==="heal"))return;const {x,y}=room.center,r=26+Math.sin(this.motionTime*4)*4;ctx.save();ctx.strokeStyle="#b9f9d3";ctx.fillStyle="#6ef6bd44";ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.stroke();ctx.font="700 11px system-ui";ctx.textAlign="center";ctx.fillStyle="#d6ffe9";ctx.fillText(room.type==="heal"?"SANCTUARY":"ANCIENT ORGAN",x,y+r+15);ctx.restore();
   }
   _drawLabGuide(ctx,w,h){
     const room=this._room();if(!room.cleared||this.won)return;
@@ -867,7 +895,7 @@ export class Game {
       key: this.music.keyLabel(),
       pressure: this.pressure, maxPressure: this.maxPressure,
       depthTime: this.depthTime, pressGrace: this.pressGraceSec, pressTick: this.pressTickSec,
-      weapon: wname,hp:p.hp,maxHp:p.maxHp,gateReady:this._gateReady(),bossName:this.boss?.name,bossMechanic:this.boss?.special?BOSS_SPECIALS[this.zone][0]:this.boss?.shellT>0?'Crystal Shell':this.boss?.recovery>0?'Exposed':'',bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
+      weapon: wname,hp:p.hp,maxHp:p.maxHp,gateReady:this._gateReady(),bossName:this.boss?.name,bossMechanic:this.boss?.special?BOSS_SPECIALS[this.zone][0]:this.boss?.shellT>0?'Crystal Shell':this.boss?.recovery>0?'Exposed':'',bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,bossPhase:this.boss?.architect?this.boss.labPhase:null,bossPhaseHp:this.boss?.phaseHp||null,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
       needler: p.needler || 0,
     };
   }
@@ -1149,7 +1177,7 @@ export class Game {
   }
   _ai(e, dt) {
     const p = this.player;
-    if(this.labyrinth){if(e.architect){for(const o of this.critters)if(o.labKind==="organ"&&o.mass>0)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*.0008*dt);this._architectAI(e,dt);}else this._labEnemyAI(e,dt);return;}
+    if(this.labyrinth){if(e.ancient)this._ancientAI(e,dt);else if(e.architect){for(const o of this.critters)if(o.labKind==="organ"&&o.mass>0)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*.0008*dt);this._architectAI(e,dt);}else this._labEnemyAI(e,dt);return;}
     if(e.training){e.vx=e.vy=0;return;}
     if(e.boss){this._bossAI(e,dt);return;}
     if(e.guardianBrood&&this.boss){const boss=this.boss;boss.hp=Math.min(boss.maxHp,boss.hp+boss.maxHp*.004*dt);const dx=boss.x-e.x,dy=boss.y-e.y,d=Math.hypot(dx,dy)||1,desired=135;e.vx+=(dx/d*(d-desired)*1.2-e.vx)*Math.min(1,dt*3);e.vy+=(dy/d*(d-desired)*1.2-e.vy)*Math.min(1,dt*3);return;}
@@ -1475,7 +1503,7 @@ export class Game {
     for(const s of this.enemyShots||[]){ctx.fillStyle="#ff668b";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();ctx.strokeStyle="#ffd4e0";ctx.lineWidth=1.5;ctx.stroke();}
     // cull offscreen anatomy
     for (const e of this.critters) if(Math.abs(e.x-this.cam.x)<w/zx/2+e.r*5 && Math.abs(e.y-this.cam.y)<h/zx/2+e.r*5)this._drawCritter(ctx, e, false);
-    if(this.boss){if(this.boss.architect)this._drawArchitectWarning(ctx,this.boss);else this._drawBossWarning(ctx,this.boss);}
+    if(this.boss){if(this.boss.architect)this._drawArchitectWarning(ctx,this.boss);else if(this.boss.ancient)this._drawAncientWarning(ctx,this.boss);else this._drawBossWarning(ctx,this.boss);}
     if(this.labyrinth)this._drawLabReward(ctx);
     // player trail + body
     if (this.player && !this.over) this._drawPlayer(ctx, this.player);
@@ -1568,7 +1596,7 @@ export class Game {
       if(q.kind===7){circle(q.x,q.y,90,'#85ffca','rgba(70,255,170,.24)');ctx.fillStyle='#d5ffed';ctx.font='700 14px system-ui';ctx.textAlign='center';ctx.fillText('REFUGE',q.x,q.y);}
     }ctx.restore();
   }
-  _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.motionTime,this.beatPulse);if(e.labKind||e.architect){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.face||0);const hue=e.hue*360;ctx.strokeStyle="hsla("+hue+" 74% 74% / .55)";ctx.fillStyle="hsla("+hue+" 66% 55% / .25)";ctx.lineWidth=1.8;const n=e.architect?10:{crawler:6,splitter:3,tunneler:4,turret:5,symbiont:4,chorister:7,fragment:3,organ:8}[e.labKind]||4;for(let j=0;j<n;j++){const a=j*TAU/n,rr=e.r*(e.architect?1.22:1.0);ctx.beginPath();ctx.ellipse(Math.cos(a)*rr,Math.sin(a)*rr,e.r*.33,e.r*.16,a,0,TAU);ctx.fill();ctx.stroke();}if(e.labTell>0){ctx.strokeStyle="#ffb28a";ctx.beginPath();ctx.arc(0,0,e.r*1.5,0,TAU);ctx.stroke();}ctx.restore();}if(e.guardianBrood){ctx.save();ctx.strokeStyle='#ffd479';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.25,0,TAU);ctx.stroke();if(this.boss){ctx.strokeStyle='rgba(255,215,100,.35)';ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(this.boss.x,this.boss.y);ctx.stroke();}ctx.restore();}if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
+  _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.motionTime,this.beatPulse);if(e.ancient)drawWeaponOrgan(ctx,e,this.motionTime,this.beatPulse,!!e.special);if(e.labKind||e.architect){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.face||0);const hue=e.hue*360;ctx.strokeStyle="hsla("+hue+" 74% 74% / .55)";ctx.fillStyle="hsla("+hue+" 66% 55% / .25)";ctx.lineWidth=1.8;const n=e.architect?10:{crawler:6,splitter:3,tunneler:4,turret:5,symbiont:4,chorister:7,fragment:3,organ:8,carapace:9,mine:12,leech:4,orbiter:6,sniper:3,spawner:8}[e.labKind]||4;for(let j=0;j<n;j++){const a=j*TAU/n,rr=e.r*(e.architect?1.22:1.0);ctx.beginPath();ctx.ellipse(Math.cos(a)*rr,Math.sin(a)*rr,e.r*.33,e.r*.16,a,0,TAU);ctx.fill();ctx.stroke();}if(e.labKind==="sniper"&&e.labTell>0){ctx.save();ctx.rotate((e.labAngle||0)-(e.face||0));ctx.strokeStyle="#e9b5a9";ctx.globalAlpha=.36;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(650,0);ctx.stroke();ctx.restore();}if(e.labTell>0){ctx.strokeStyle="#ffb28a";ctx.beginPath();ctx.arc(0,0,e.r*1.5,0,TAU);ctx.stroke();}ctx.restore();}if(e.guardianBrood){ctx.save();ctx.strokeStyle='#ffd479';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.25,0,TAU);ctx.stroke();if(this.boss){ctx.strokeStyle='rgba(255,215,100,.35)';ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(this.boss.x,this.boss.y);ctx.stroke();}ctx.restore();}if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
   _drawPlayer(ctx,p){
     drawOrganism(ctx,p,this.motionTime,this.beatPulse);
     drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active);
