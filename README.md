@@ -1,6 +1,6 @@
 # Echogenesis — Songs of the Deep
 
-Development build 1.1.1. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
+Development build 1.2.0. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
 
 Passive pulse, auto-aimed rail and seeking needles operate independently. Dash and temporary shield are active. Vitality is independent of mass; zero HP ends the run.
 
@@ -58,3 +58,6 @@ Weapon-colored body membranes blend smoothly at replacement. Six distinct gradie
 
 ## v1.1.1 — Paired scythes and translucent weapon tissue
 Two mirrored jointed scythe arms close inward simultaneously, meet on the aim axis at 72% of the animation, and reopen. Paired slash trails converge on the same axis. Both arms represent one attack; damage and all other combat stats remain unchanged. Weapon tissue now uses body-like translucent gradients and subdued outlines, with softer muzzle flashes, projectiles and beams. Enemy warning effects remain unchanged.
+
+## v1.2.0 — Twin-stick musical expression
+Left stick vertical deflection modulates the pad low-pass cutoff (320–6000 Hz; 900 Hz neutral). Right stick horizontal deflection controls a separate dotted-eighth chord-stab delay mix (0–60%; 18% neutral). Both smoothly return to neutral on release and preserve current stick values across dives. Drum, DNA and guardian buses are independent. Six distinct scale-based weapon instruments use a new clean .12 gain bus into the existing weapon limiter; legacy SFX remain on the quieter .025 bus. Musical notes coalesce per subdivision without delaying attacks. Device mix requires listening tests.

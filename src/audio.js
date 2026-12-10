@@ -39,6 +39,15 @@ export function rhythmState(age,period,tempoRatio=1){
  const compensation=1/(1-strength*duration/(2*period));
  return {pulse,motion:tempoRatio*compensation*(1-strength*pulse),between:tempoRatio*compensation};
 }
+// Six deliberately different instruments, voiced inside the current depth's scale.
+export const WEAPON_VOICES={
+ scythe:{degree:2,octave:24,types:["triangle","sawtooth","triangle"],weights:[.50,.23,.27],attack:.009,decay:.23,cutoff:3400,end:1100,q:.9,peak:.35},
+ needle:{degree:1,octave:36,types:["sine","triangle"],weights:[.65,.35],attack:.004,decay:.095,cutoff:5800,end:1700,q:.6,peak:.30},
+ arc:{degree:3,octave:24,types:["triangle","square"],weights:[.62,.38],attack:.014,decay:.20,cutoff:3200,end:1900,q:1.2,peak:.44},
+ acid:{degree:0,octave:24,types:["sawtooth","triangle"],weights:[.65,.35],attack:.016,decay:.24,cutoff:2250,end:380,q:3,peak:.39},
+ lance:{degree:0,octave:12,types:["triangle","sine"],weights:[.64,.36],attack:.005,decay:.21,cutoff:1700,end:500,q:.8,peak:.46},
+ rail:{degree:4,octave:24,types:["sawtooth","square"],weights:[.72,.28],attack:.006,decay:.30,cutoff:4500,end:900,q:1.4,peak:.33}
+};
 export class FluxMusic {
   constructor() {
     this.ctx = null;
@@ -51,7 +60,7 @@ export class FluxMusic {
     this.timer = null;
     this.onBeat = null; // (step, bar) => UI dots
     this.onPluck = null; // (label) => note trail UI
-    this._lastChord = 0;this.kickClock=[];this.bossDrone=null;this.bossTell=0;this.touchMod={x:.5,y:.5,active:false};
+    this._lastChord = 0;this.kickClock=[];this.bossDrone=null;this.bossTell=0;this.touchMod={x:.5,y:.5,active:false};this.moveMod={x:0,y:0,active:false};this.aimMod={x:0,y:0,active:false};
   }
 
   ensure() {
@@ -76,11 +85,19 @@ export class FluxMusic {
     this.bossBus=c.createGain();this.bossBus.gain.value=0;this.bossBus.connect(this.musicBus);
     this.bossFilter=c.createBiquadFilter();this.bossFilter.type='lowpass';this.bossFilter.frequency.value=420;this.bossFilter.Q.value=1;this.bossFilter.connect(this.bossBus);
     this.touchFilter=c.createBiquadFilter();this.touchFilter.type='lowpass';this.touchFilter.frequency.value=900;this.touchFilter.Q.value=.4;this.touchFilter.connect(this.pumpBus);
+    // Stabs have their own dry/wet path; pad filter never affects the echoes.
+    this.stabBus=c.createBiquadFilter();this.stabBus.type='lowpass';this.stabBus.frequency.value=2400;this.stabBus.Q.value=.5;
+    this.stabDry=c.createGain();this.stabDry.gain.value=.8;this.stabBus.connect(this.stabDry);this.stabDry.connect(this.pumpBus);
+    this.stabDelay=c.createDelay(1);this.stabDelay.delayTime.value=60/ZONE_SCORES[this.zone].bpm*.75;
+    this.stabFeedback=c.createGain();this.stabFeedback.gain.value=.30;this.stabWet=c.createGain();this.stabWet.gain.value=.18;
+    this.stabBus.connect(this.stabDelay);this.stabDelay.connect(this.stabFeedback);this.stabFeedback.connect(this.stabDelay);this.stabDelay.connect(this.stabWet);this.stabWet.connect(this.pumpBus);
     // Separate weapon-only output. Attenuate AFTER distortion and limit overlapping attacks.
     this.weaponBus=c.createGain();this.weaponBus.gain.value=.9;
     this.weaponOut=c.createGain();this.weaponOut.gain.value=.025;
     this.weaponLimiter=c.createDynamicsCompressor();this.weaponLimiter.threshold.value=-18;this.weaponLimiter.knee.value=6;this.weaponLimiter.ratio.value=16;this.weaponLimiter.attack.value=.003;this.weaponLimiter.release.value=.10;
     this.weaponOut.connect(this.weaponLimiter);this.weaponLimiter.connect(this.master);
+    // Clean musical weapon voices bypass the very quiet legacy SFX attenuation.
+    this.weaponInstrumentBus=c.createGain();this.weaponInstrumentBus.gain.value=.12;this.weaponInstrumentBus.connect(this.weaponLimiter);
 
     // dubby dotted-eighth delay for the guitar — the Everyday Shooter glue
     this.delay = c.createDelay(1.0);
@@ -108,7 +125,7 @@ export class FluxMusic {
 
     const weaponDrive=c.createWaveShaper();weaponDrive.curve=this._driveCurve(28);this.weaponBus.connect(weaponDrive);weaponDrive.connect(this.weaponOut);
     // Weapons have no long delay/reverb tails; preserve the DNA melody and music mix.
-    this._tellZone=-1;this.setBossTell(0);this.setTouch(.5,.5,false);
+    this._tellZone=-1;this.setBossTell(0);this.setMoveMod(0,0,false);this.setAimMod(0,0,false);
     this.startScheduler();
     return this.ctx;
   }
@@ -133,7 +150,8 @@ export class FluxMusic {
     const z = ZONE_SCORES[this.zone];
     this.pressure=0;this.currentBpm=z.bpm;
     if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
-    this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.setTouch(.5,.5,false);
+    this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.lastWeaponSlot=null;
+    if(this.ctx&&this.stabDelay)this.stabDelay.delayTime.setTargetAtTime(60/z.bpm*.75,this.ctx.currentTime,.08);
     // Start the new depth on the first chord, so the shared harmonic clock is unambiguous.
     this.step=0;this.kickClock=[];
   }
@@ -144,6 +162,21 @@ export class FluxMusic {
     const t=this.ctx.currentTime,cutoff=active?450*Math.pow(5000/450,1-y):900,resonance=active?.45+3.15*x:.4;
     this.touchFilter.frequency.setTargetAtTime(cutoff,t,.085);
     this.touchFilter.Q.setTargetAtTime(resonance,t,.1);
+  }
+  setMoveMod(x,y,active=true){
+    x=Math.max(-1,Math.min(1,x));y=Math.max(-1,Math.min(1,y));this.moveMod={x,y,active};
+    if(!this.ctx||!this.touchFilter)return;
+    const cutoff=!active?900:y<0?900*Math.pow(6000/900,-y):900*Math.pow(320/900,y);
+    this.touchFilter.frequency.setTargetAtTime(cutoff,this.ctx.currentTime,.085);
+    this.touchFilter.Q.setTargetAtTime(.4,this.ctx.currentTime,.1);
+  }
+  setAimMod(x,y,active=true){
+    x=Math.max(-1,Math.min(1,x));y=Math.max(-1,Math.min(1,y));this.aimMod={x,y,active};
+    if(!this.ctx||!this.stabWet)return;
+    const t=this.ctx.currentTime,amount=active?x:0;
+    const wet=amount<0?.18*(1+amount):.18+.42*amount;
+    this.stabWet.gain.setTargetAtTime(wet,t,.10);
+    this.stabDry.gain.setTargetAtTime(.8-.20*Math.max(0,amount),t,.10);
   }
   setBoss(active){
     this.bossActive=!!active;
@@ -206,6 +239,7 @@ export class FluxMusic {
       this.currentBpm+=(this.targetBpm()-this.currentBpm)*.12;
       const spb=60/this.currentBpm/4;this.grid.push(this.nextTime);
       this.delay.delayTime.setTargetAtTime(spb*3,this.nextTime,.08);
+      if(this.stabDelay)this.stabDelay.delayTime.setTargetAtTime(spb*3,this.nextTime,.08);
       this._scheduleStep(this.step,this.nextTime,{...z,bpm:this.currentBpm});
       this.nextTime+=spb;this.step=(this.step+1)%128;
     }
@@ -314,7 +348,7 @@ export class FluxMusic {
     f.type="lowpass";f.Q.value=1.15;f.frequency.setValueAtTime(1300+color*2700,t);f.frequency.exponentialRampToValueAtTime(450+color*600,t+dur);
     const peak=.038+this.intensity*.018;
     g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(peak,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur+.045);
-    f.connect(g);g.connect(this.touchFilter||this.pumpBus||this.musicBus);
+    f.connect(g);g.connect(this.stabBus||this.pumpBus||this.musicBus);
     for(const fr of freqs){for(const detune of [-.004,.004]){const o=c.createOscillator();o.type="sawtooth";o.frequency.value=fr*(1+detune);o.connect(f);o.start(t);o.stop(t+dur+.06);}}
   }
   _pad(t, freqs, dur) {
@@ -465,13 +499,31 @@ export class FluxMusic {
     this._pluck(midiToFreq(z.root + 48 + deg), t, 0.14, 0.85,1,"weapon");
   }
   weaponNote(id){
-    if(!this.ctx||this.muted)return;const now=this.ctx.currentTime;
-    if(now-(this.lastWeaponNote??-100)<.10)return;this.lastWeaponNote=now;
-    const z=ZONE_SCORES[this.zone],t=this._nextGridTime(),degree={scythe:2,needle:1,arc:3,acid:0,lance:0,rail:4}[id]||0;
-    const freq=midiToFreq(z.root+24+z.scale[degree%z.scale.length]);
-    if(id==="scythe"||id==="lance"){this._pluck(freq,t,.22,.5,.55,"weapon");this._pluck(freq*2,t,.11,.6,.55,"weapon");}
-    else if(id==="arc"||id==="acid"){const c=this.ctx,o=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain();o.type=id==="arc"?"triangle":"sawtooth";o.frequency.value=freq;f.type="lowpass";f.frequency.value=id==="arc"?2500:650;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.18,t+.018);g.gain.exponentialRampToValueAtTime(.001,t+.20);o.connect(f);f.connect(g);g.connect(this.weaponOut);o.start(t);o.stop(t+.22);}
-    else this._pluck(freq*(id==="needle"?2:1),t,.22,.8,.55,"weapon");
+    if(!this.ctx||this.muted)return;
+    const v=WEAPON_VOICES[id];if(!v)return;
+    const c=this.ctx,t=this._nextGridTime();
+    // One musical accent per weapon per subdivision, even at maximum attack speed.
+    if(this.lastWeaponSlot?.id===id&&Math.abs(this.lastWeaponSlot.t-t)<.001)return;
+    this.lastWeaponSlot={id,t};
+    const z=ZONE_SCORES[this.zone],base=z.root+v.octave,degree=v.degree%z.scale.length;
+    const f=c.createBiquadFilter(),g=c.createGain();f.type="lowpass";f.Q.value=v.q;
+    f.frequency.setValueAtTime(v.cutoff,t);f.frequency.exponentialRampToValueAtTime(v.end,t+v.decay);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v.peak,t+v.attack);g.gain.exponentialRampToValueAtTime(.0001,t+v.decay);
+    f.connect(g);g.connect(this.weaponInstrumentBus||this.weaponOut);
+    for(let j=0;j<v.types.length;j++){
+      const o=c.createOscillator(),mix=c.createGain();o.type=v.types[j];mix.gain.value=v.weights[j];
+      let midi=base+z.scale[degree],detune=1;
+      if(id==="scythe"){const index=(degree+j*2)%z.scale.length;midi=base+z.scale[index]+(degree+j*2>=z.scale.length?12:0);}
+      if(id==="needle"&&j===1)midi+=12;
+      if(id==="arc"&&j===1)detune=1.005;
+      if(id==="acid"&&j===1)midi+=12;
+      if(id==="lance"&&j===1)midi+=12;
+      if(id==="rail"&&j===1)midi+=12;
+      const freq=midiToFreq(midi)*detune;
+      if(id==="acid"){o.frequency.setValueAtTime(freq*2,t);o.frequency.exponentialRampToValueAtTime(freq,t+.075);}
+      else{o.frequency.value=freq;}
+      o.connect(mix);mix.connect(f);o.start(t);o.stop(t+v.decay+.025);
+    }
   }
   keyLabel() {
     const z = ZONE_SCORES[this.zone];

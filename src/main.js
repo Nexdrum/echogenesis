@@ -109,9 +109,9 @@ music.onPluck = (label) => {
 // Floating sticks: left movement, right aim/fire, independent pointer capture.
 const canPlay=()=>game.running&&!game.paused&&!game.pendingEvolve&&!game.over&&!game.won;
 const controls=new TwinStickControls({
- move(x,y,sx,sy){game.setMoveVector(x,y);music.setTouch(sx/Math.max(1,innerWidth),sy/Math.max(1,innerHeight),true);},
- stopMove(){game.releaseSteering();music.setTouch(.5,.5,false);},
- aim(x,y){game.setAim(x,y);},stopAim(){game.releaseAim();}
+ move(x,y){game.setMoveVector(x,y);music.setMoveMod(x,y,Math.hypot(x,y)>.01);},
+ stopMove(){game.releaseSteering();music.setMoveMod(0,0,false);},
+ aim(x,y){game.setAim(x,y);music.setAimMod(x,y,Math.hypot(x,y)>.01);},stopAim(){game.releaseAim();music.setAimMod(0,0,false);}
 });
 function resetSteering(){controls.reset();game.releaseSteering(true);}
 function renderSticks(){

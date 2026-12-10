@@ -591,7 +591,7 @@ export class Game {
     p.mass += 5; p.hp=Math.min(p.maxHp,p.hp+25);p.iframes=1.3; this._syncR(p);
     this.cam.x = p.x; this.cam.y = p.y;
     this._buildWorldKeepPlayer();
-    this.music.setZone(this.zone); this.music.setPressure(0);this.music.setBoss(false);if(this.pointer.down)this.music.setTouch(this.pointer.x/Math.max(1,innerWidth),this.pointer.y/Math.max(1,innerHeight),true);p.trail=[]; this.shots=[];this.rings=[];this.beams=[];
+    this.music.setZone(this.zone); this.music.setPressure(0);this.music.setBoss(false);p.trail=[]; this.shots=[];this.rings=[];this.beams=[];
     this.music.chime("dive");
     this.ui.toast(`${ZONE_SCORES[from].name} → ${ZONE_SCORES[this.zone].name}<br><span style="opacity:.7">${ZONE_SCORES[this.zone].sub}</span>`);
     this.ui.hud(this._hudState());
