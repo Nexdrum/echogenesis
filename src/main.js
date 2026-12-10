@@ -147,7 +147,17 @@ function togglePause() {
   $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";
 }
 
-function renderLabMap(map){const cv=$("labMap"),ctx=cv.getContext("2d");ctx.clearRect(0,0,cv.width,cv.height);const here=map.rooms.find(r=>r.id===map.current);if(!here)return;const minX=Math.min(...map.rooms.map(r=>r.x)),maxX=Math.max(...map.rooms.map(r=>r.x)),minY=Math.min(...map.rooms.map(r=>r.y)),maxY=Math.max(...map.rooms.map(r=>r.y)),s=Math.min(15,(cv.width-18)/Math.max(1,maxX-minX),(cv.height-18)/Math.max(1,maxY-minY));const xy=r=>[cv.width/2+(r.x-(minX+maxX)/2)*s,cv.height/2+(r.y-(minY+maxY)/2)*s];ctx.strokeStyle="#627d8d";ctx.lineWidth=2;for(const [a,b] of map.links){const u=map.rooms.find(r=>r.id===a),v=map.rooms.find(r=>r.id===b);if(u&&v){ctx.beginPath();ctx.moveTo(...xy(u));ctx.lineTo(...xy(v));ctx.stroke();}}for(const r of map.rooms){const [x,y]=xy(r);ctx.fillStyle=r.id===map.current?"#d8fff1":r.visited?(r.cleared?"#68bdac":"#e78295"):"#405466";const size=Math.min(10,s*.67);ctx.fillRect(x-size/2,y-size/2,size,size);if(r.type==="secret"){ctx.fillStyle="#ffd479";ctx.fillRect(x-2,y-2,4,4);}}}
+function renderLabMap(map){
+ const cv=$("labMap"),ctx=cv.getContext("2d");ctx.clearRect(0,0,cv.width,cv.height);if(!map.rooms.length)return;
+ const minX=Math.min(...map.rooms.map(r=>r.x)),maxX=Math.max(...map.rooms.map(r=>r.x)),minY=Math.min(...map.rooms.map(r=>r.y)),maxY=Math.max(...map.rooms.map(r=>r.y)),s=Math.min(34,(cv.width-8)/Math.max(1,maxX-minX+1),(cv.height-8)/Math.max(1,maxY-minY+1)),cell=s*.25;
+ const center=r=>[cv.width/2+(r.x-(minX+maxX)/2)*s,cv.height/2+(r.y-(minY+maxY)/2)*s];
+ const local=(r,x,y)=>{const [cx,cy]=center(r),xs=r.cells.map(c=>c[0]),ys=r.cells.map(c=>c[1]);return [cx+(x-(Math.min(...xs)+Math.max(...xs)+1)/2)*cell,cy+(y-(Math.min(...ys)+Math.max(...ys)+1)/2)*cell];};
+ ctx.strokeStyle="#8199a7";ctx.lineWidth=Math.max(1,s*.045);
+ for(const [a,b] of map.links){const u=map.rooms.find(r=>r.id===a),v=map.rooms.find(r=>r.id===b),e=u?.exits.find(l=>l.to===b),q=v?.exits.find(l=>l.to===a);if(u&&v&&e&&q){ctx.beginPath();ctx.moveTo(...local(u,e.x,e.y));ctx.lineTo(...local(v,q.x,q.y));ctx.stroke();}}
+ for(const r of map.rooms){ctx.fillStyle=r.id===map.current?"#d8fff1":r.visited?(r.cleared?"#68bdac":"#e78295"):"#405466";for(const [i,j] of r.cells){const [x,y]=local(r,i,j);ctx.fillRect(x,y,cell+.2,cell+.2);}
+ for(const e of r.exits){const [x,y]=local(r,e.x,e.y);ctx.strokeStyle=r.cleared?"#e7ffd4":"#f3b47c";ctx.lineWidth=Math.max(1.2,cell*.20);ctx.beginPath();ctx.moveTo(x-e.ny*cell*.24,y+e.nx*cell*.24);ctx.lineTo(x+e.ny*cell*.24,y-e.nx*cell*.24);ctx.stroke();}
+ if(r.type==="secret"||r.type==="boss"){const [x,y]=center(r);ctx.fillStyle=r.type==="secret"?"#ffd479":"#ff7189";ctx.beginPath();ctx.arc(x,y,Math.max(1.2,cell*.2),0,Math.PI*2);ctx.fill();}}
+}
 function refreshMeta(){
  const p=meta.profile;$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories · "+p.labyrinthWins+" Labyrinth victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
  $("metaStatus").textContent=meta.saved?"Unlocks are saved on this device.": "Storage unavailable — progress may not persist.";

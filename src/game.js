@@ -1,7 +1,7 @@
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
 import { availableContent } from "./meta.js";
-import { LAB_WORLD, generateLabyrinth, seededRandom as seededRoomRandom, roomContains, roomPoint, constrainRoom, roomLineClear, roomRayEnd, roomPathTarget, randomRoomPoint, revealPassage, drawRoomPath, drawRoomWalls, labyrinthMap } from "./labyrinth.js";
+import { LAB_WORLD, generateLabyrinth, seededRandom as seededRoomRandom, roomContains, roomPoint, constrainRoom, roomLineClear, roomRayEnd, roomPathTarget, randomRoomPoint, revealPassage, drawRoomPath, drawRoomWalls, drawOrganicPortal, labyrinthMap } from "./labyrinth.js";
 import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, drawHabitatBoundary, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep } from "./biology.js";
 
 export const ZONE_ART = [
@@ -753,8 +753,8 @@ export class Game {
     const p=this.player,door=room.links.find(l=>l.to===from),spawn=door?roomPoint(room,door.x-door.nx*105,door.y-door.ny*105,60):room.center;
     Object.assign(p,spawn,{vx:0,vy:0,iframes:Math.max(p.iframes||0,1.25),trail:[],prismTarget:null,prismCharge:0});this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.05;
     const rng=seededRoomRandom(room.seed);this.habitat=[];this.motes=[];
-    for(let i=0;i<room.cells.length*8;i++){const q=randomRoomPoint(room,rng,45);this.habitat.push({...q,s:30+rng()*48,kind:["rib","crystal","pods","flesh","arch"][i%5],hue:[290,178,28][room.theme]+rng()*20,seed:rng()*TAU,angle:rng()*TAU,layer:1});}
-    for(let i=0;i<40;i++)this.motes.push({...randomRoomPoint(room,rng,12),s:1+rng()*2,p:rng()*9,z:.4+rng()*.4});
+    for(let i=0;i<room.cells.length*23;i++){const q=randomRoomPoint(room,rng,45);this.habitat.push({...q,s:20+rng()*106,kind:[["rib","flesh","pods","bloom","kelp"],["crystal","arch","coral","rock","pods"],["vent","shelf","rock","grass","flesh"]][room.theme][i%5],hue:[290,178,28][room.theme]+rng()*35,seed:rng()*TAU,angle:rng()*TAU,layer:i%3===0?.68:1});}
+    for(let i=0;i<room.cells.length*23;i++)this.motes.push({...randomRoomPoint(room,rng,12),s:1+rng()*2,p:rng()*9,z:.4+rng()*.4});
     if(fresh&&!room.cleared){
       if(room.type==="boss")this._spawnArchitect();
       else if(room.type==="heal"||room.type==="secret"){room.cleared=true;}
@@ -1459,7 +1459,7 @@ export class Game {
     // foods
     ctx.globalCompositeOperation = "lighter";
     for (const f of this.foods) this._drawFood(ctx, f);
-    for(const h of this.hazards||[]){ctx.save();ctx.globalAlpha=Math.min(.45,h.life*.2);ctx.fillStyle=h.kind==='acid'?'#8bdb53':'#ffa75c';ctx.beginPath();ctx.arc(h.x,h.y,h.kind==='acid'?h.r:12,0,TAU);ctx.fill();ctx.strokeStyle=h.kind==='acid'?'#bbff78':'#ffce8a';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();}
+    for(const h of this.hazards||[]){ctx.save();ctx.globalCompositeOperation="source-over";const acid=h.kind==="acid",r=acid?h.r:12,fade=Math.min(1,h.life*.8);const gr=ctx.createRadialGradient(h.x,h.y,0,h.x,h.y,r);gr.addColorStop(0,acid?"rgba(81,126,50,.15)":"rgba(147,93,210,.26)");gr.addColorStop(.7,acid?"rgba(73,112,45,.09)":"rgba(147,93,210,.14)");gr.addColorStop(1,"transparent");ctx.globalAlpha=fade;ctx.fillStyle=gr;ctx.beginPath();ctx.arc(h.x,h.y,r,0,TAU);ctx.fill();ctx.strokeStyle=acid?"rgba(135,175,86,.17)":"rgba(174,143,235,.35)";ctx.lineWidth=1;ctx.stroke();ctx.restore();}
     // Distinct organic projectile silhouettes, not generic luminous dots.
     for(const s of this.shots){
       const hue=s.hue??45,a=s.angle??0;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(a);
@@ -1513,7 +1513,7 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
-    ctx.restore();if(this.labyrinth)drawRoomWalls(ctx,this._room(),this.beatPulse,this.cam,w/zx,h/zx);else drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse);
+    ctx.restore();if(this.labyrinth)drawRoomWalls(ctx,this._room(),this.beatPulse,this.cam,w/zx,h/zx,this.motionTime);else drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse);
     ctx.restore();
 
     this._drawDiveGuide(ctx,w,h);this._drawTutorialGuide(ctx,w,h);if(this.labyrinth)this._drawLabGuide(ctx,w,h);
@@ -1575,29 +1575,9 @@ export class Game {
     for(const s of this.swings)drawWeaponSweep(ctx,s);
   }
 
-  _drawGate(ctx, gt) {
-    const t = this.time * 2 + gt.seed * 5;
-    const ready=this._gateReady();const col = !ready?"#69758a":gt.ascension ? "#ffd479" : ZONE_ART[this.zone].gate;
-    ctx.save();
-    for (let ring = 3; ring >= 1; ring--) {
-      const rr = gt.r * (0.5 + ring * 0.28) + Math.sin(t * 1.4 + ring) * 5;
-      ctx.strokeStyle = col; ctx.globalAlpha = 0.28 + (gt.chan > 0 ? 0.4 : 0) + (3 - ring) * 0.12;
-      ctx.lineWidth = 3 + (gt.chan * 8);
-      ctx.setLineDash([14, 10]);
-      ctx.lineDashOffset = t * 30 * (ring % 2 ? 1 : -1);
-      ctx.beginPath(); ctx.arc(gt.x, gt.y, rr, 0, TAU); ctx.stroke();
-    }
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = col;
-    ctx.font = "700 13px system-ui"; ctx.textAlign = "center";
-    ctx.fillText(!ready?"SEALED":gt.ascension ? "✦ ASCEND ✦" : "▼ DIVE ▼", gt.x, gt.y + 4);
-    if (gt.chan > 0) {
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
-      ctx.beginPath(); ctx.arc(gt.x, gt.y, 6 + gt.chan * 22, 0, TAU); ctx.fill();
-    }
-    ctx.restore();
-    ctx.globalAlpha = 1;
+  _drawGate(ctx,gt){
+ const ready=this.postAscension||this._gateReady(),hue=gt.labyrinthPortal?275:gt.exitDepths?48:gt.ascension?48:[162,245,310,345,155,32,190,290][this.zone];
+ const label=gt.labyrinthPortal?"CHALLENGE THE LABYRINTH":gt.exitDepths?"EXIT THE DEPTHS":!ready?"SEALED":gt.ascension?"ASCEND":"DIVE";
+ drawOrganicPortal(ctx,gt.x,gt.y,gt.r,this.motionTime+gt.seed,hue,ready,label,gt.chan||0);
   }
 }
