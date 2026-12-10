@@ -150,7 +150,7 @@ export class FluxMusic {
     const z = ZONE_SCORES[this.zone];
     this.pressure=0;this.currentBpm=z.bpm;
     if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
-    this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.lastWeaponSlot=null;this.feedbackSlots.clear();
+    this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.lastWeaponSlot=null;this.feedbackSlots.clear();this.growthChimeUntil=0;
     if(this.ctx&&this.stabDelay)this.stabDelay.delayTime.setTargetAtTime(60/z.bpm*.75,this.ctx.currentTime,.08);
     // Start the new depth on the first chord, so the shared harmonic clock is unambiguous.
     this.step=0;this.kickClock=[];
@@ -279,7 +279,7 @@ export class FluxMusic {
     // Musical sparkle is still fed by the player, but no longer substitutes for the groove.
     if(this.intensity>.62&&bar16%2===0&&Math.random()<this.intensity-.55){
       const deg=Math.floor(Math.random()*z.scale.length),oct=Math.random()<.3?24:12;
-      this._pluck(midiToFreq(z.root+24+oct+z.scale[deg]),t,.075,z.brightness);
+      this._feedbackNote(z.root+24+oct+z.scale[deg],t,.36,z.brightness);
     }
   }
 
@@ -434,14 +434,17 @@ export class FluxMusic {
     const z=ZONE_SCORES[this.zone],t=this._nextGridTime(),step=60/(this.currentBpm||z.bpm)/4;
     const notes=[0,1,2,3,0].map((d,i)=>z.root+36+z.scale[d%z.scale.length]+(i===4?12:0));
     const sequence=kind==="dive"?notes.slice(0,4).reverse():notes;
-    sequence.forEach((m,i)=>this._feedbackNote(m,t+i*step,.50,z.brightness));
+    // Do not layer multiple growth fanfares over one another.
+    if(kind==="evolve"&&t<(this.growthChimeUntil??0))return;
+    if(kind==="evolve")this.growthChimeUntil=t+(sequence.length-1)*step+.26;
+    sequence.forEach((m,i)=>this._feedbackNote(m,t+i*step,.42,z.brightness));
   }
   gameover() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime + 0.01;
     [12, 7, 3, 0, -5].forEach((s, i) => {
       const m = ZONE_SCORES[this.zone].root + 36 + s;
-      this._pluck(midiToFreq(m), t + i * 0.16, 0.4, 0.5);
+      this._feedbackNote(m,t+i*.16,.42,.5);
     });
   }
   /** pressure level-up sting: the deep stirs */
@@ -454,9 +457,9 @@ export class FluxMusic {
       o.type = "sawtooth"; o.frequency.value = midiToFreq(r + s);
       const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 500;
       g.gain.setValueAtTime(0, t + i * 0.14);
-      g.gain.linearRampToValueAtTime(0.22, t + i * 0.14 + 0.03);
+      g.gain.linearRampToValueAtTime(.38,t+i*.14+.03);
       g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.14 + 0.3);
-      o.connect(f); f.connect(g); g.connect(this.musicBus);
+      o.connect(f);f.connect(g);g.connect(this.weaponInstrumentBus);
       o.start(t + i * 0.14); o.stop(t + i * 0.14 + 0.35);
     });
   }

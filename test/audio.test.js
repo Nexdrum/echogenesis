@@ -18,3 +18,22 @@ test("left stick controls only pad cutoff, right stick controls only chord delay
 test("all six weapons schedule distinct synthesized instruments on the clean limited bus",()=>{const {m,voices}=droneFixture();m.weaponInstrumentBus=mockNode();m.weaponOut=mockNode();let connections=[];m.ctx.createGain=()=>{const n=mockNode();n.connect=to=>connections.push(to);return n;};m._nextGridTime=()=>1.1;const signatures=[];for(const id of Object.keys(WEAPON_VOICES)){const n=voices.length;m.weaponNote(id);const newVoices=voices.slice(n);assert.equal(newVoices.length,WEAPON_VOICES[id].types.length);assert.ok(newVoices.every(o=>o.started&&o.stopped));assert.ok(connections.includes(m.weaponInstrumentBus));assert.ok(!connections.includes(m.weaponOut));signatures.push(JSON.stringify(newVoices.map(o=>[o.type,o.frequency.value])));const count=voices.length;m.weaponNote(id);assert.equal(voices.length,count);}assert.equal(new Set(signatures).size,6);});
 
 test("simultaneous collection notes are bounded and the master has a sample ceiling",()=>{const m=new FluxMusic();m.ctx={currentTime:1};m._nextGridTime=()=>1.1;let calls=[];m._pluck=(...args)=>calls.push(args);for(let i=0;i<100;i++)m.eat({hue01:i/100,combo:i});assert.equal(calls.length,2);assert.ok(calls.every(c=>c[5]===true));m.chime("evolve");assert.ok(calls.length<=7);const curve=outputCeilingCurve();assert.ok(Math.max(...curve)<.90);assert.ok(Math.min(...curve)>-.90);assert.equal(curve[1024],0);assert.equal(curve[1280],.25);});
+
+test("high combo accompaniment uses the same quiet guitar routing as growth and collection",()=>{
+ const m=new FluxMusic();m.ctx={currentTime:1};m.intensity=1;const calls=[];m._pluck=(...args)=>calls.push(args);
+ for(const k of ["_kick","_hat","_clap","_bass","_pad","_synthStab","_sidechain"])m[k]=()=>{};
+ // Inject deterministic randomness into the scheduler only.
+ const rand=Math.random;
+ try{Math.random=()=>0;m._scheduleStep(2,1.2,ZONE_SCORES[0]);}finally{Math.random=rand;}
+ assert.equal(calls.length,1);assert.equal(calls[0][5],true);assert.equal(calls[0][4],.65);assert.equal(calls[0][2],.36);
+});
+test("repeated growth fanfares cannot overlap and use collection guitar gain",()=>{
+ const m=new FluxMusic();m.ctx={currentTime:1};m._nextGridTime=()=>1.1;const calls=[];m._pluck=(...args)=>calls.push(args);
+ m.chime("evolve");m.chime("evolve");assert.equal(calls.length,5);assert.ok(calls.every(c=>c[5]===true&&c[4]===.65&&c[2]===.42));
+ m.ctx.currentTime=3;m._nextGridTime=()=>3.1;m.chime("evolve");assert.equal(calls.length,10);
+});
+test("guardian spawn and pressure stings use the controlled musical instrument bus",()=>{
+ const {m}=droneFixture();m.weaponInstrumentBus=mockNode();m.musicBus=mockNode();const connected=[];
+ m.ctx.createGain=()=>{const n=mockNode();n.connect=to=>connected.push(to);return n;};
+ m.alarm();assert.equal(connected.filter(n=>n===m.weaponInstrumentBus).length,4);assert.ok(!connected.includes(m.musicBus));
+});

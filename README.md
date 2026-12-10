@@ -1,6 +1,6 @@
 # Echogenesis — Songs of the Deep
 
-Development build 1.4.0. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
+Development build 1.4.1. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
 
 Passive pulse, auto-aimed rail and seeking needles operate independently. Dash and temporary shield are active. Vitality is independent of mass; zero HP ends the run.
 
@@ -67,3 +67,6 @@ Each depth is circular with its original diameter (21.5% less area than the squa
 
 ## v1.4.0 — Interactive tutorial
 Landing screen has Start Game and Tutorial. A separate seven-step practice session uses real twin-stick movement, attacks, DNA drops, mutation cards, four growth nodes, a weaker guardian, metamorphosis and dive gate. A nonblocking guide highlights targets and DNA. Pressure and ambient predators are disabled in practice, damage cannot kill, and scripted DNA accelerates progression. The completion screen starts a fresh normal campaign or returns to the menu; practice upgrades do not carry over.
+
+## v1.4.1 — Growth melody mix correction
+High-combo accompaniment now uses the same controlled feedback guitar channel as collection and mutation melodies. Growth fanfares cannot stack, and their velocity is .42; guardian spawn/pressure stings use the limited musical instrument bus. Weapon, pad, drum and DNA collection settings remain unchanged. Device listening is still needed.
