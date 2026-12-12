@@ -12,7 +12,16 @@ export const META_CATALOG=[
  {id:"recovery",kind:"passive",cost:2,name:"Recovery Sheath",desc:"Longer protection after a hit."},
  {id:"nutrition",kind:"passive",cost:3,name:"Nutrient Veins",desc:"Increase DNA gained from every source."},
  {id:"renewal",kind:"passive",cost:3,name:"Renewal Tissue",desc:"Restore health on enemy kills."},
- {id:"criticalcore",kind:"passive",cost:3,name:"Critical Core",desc:"Increase critical hit damage."}
+ {id:"criticalcore",kind:"passive",cost:3,name:"Critical Core",desc:"Increase critical hit damage."},
+ {id:"chorusfan",kind:"weapon",cost:5,name:"Chorus Fan",desc:"A chord of three piercing sonic beams."},
+ {id:"cryospike",kind:"weapon",cost:4,name:"Cryo Spike",desc:"Piercing shards slow enemies."},
+ {id:"echobud",kind:"weapon",cost:5,name:"Echo Bud",desc:"Impact followed by two smaller shockwaves."},
+ {id:"kickguard",kind:"passive",cost:2,name:"Kick Membrane",desc:"Damage protection at the kick peak."},
+ {id:"offbeat",kind:"passive",cost:3,name:"Offbeat Synapses",desc:"Attack faster around the offbeat."},
+ {id:"downcrit",kind:"passive",cost:3,name:"Downbeat Precision",desc:"Extra critical chance on the opening kick."},
+ {id:"melodyyield",kind:"passive",cost:3,name:"Melodic Metabolism",desc:"More DNA from ongoing note combos."},
+ {id:"backbeatheal",kind:"passive",cost:3,name:"Backbeat Heart",desc:"Heal on beats two and four."},
+ {id:"harmonicreach",kind:"passive",cost:2,name:"Harmonic Aperture",desc:"Extra weapon reach around the offbeat."}
 ];
 const integer=n=>Number.isSafeInteger(n)&&n>=0?n:0;
 export function normalizeProfile(raw){

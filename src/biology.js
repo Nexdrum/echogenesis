@@ -20,12 +20,19 @@ const COMBOS=[
 ["Living Bastion","membrane","regen",p=>{p.livingBastion=true;}],
 ["Feast Cycle","gut","scent",p=>{p.killNutrition=(p.killNutrition||1)*1.3;}],
 ["Crimson Chorus","vampire","choir",p=>{p.weaponDamage=(p.weaponDamage||1)*1.12;}],
-["Piercing Chorus","multi","piercing",p=>{p.coolMul*=.88;}]
+["Piercing Chorus","multi","piercing",p=>{p.coolMul*=.88;}],
+["Four on the Floor","beatfiber","kickguard",p=>{p.kickGuardMul=1.25;}],
+["Syncopated Predator","offbeat","over",p=>{p.offbeatMul=1.3;}],
+["Measure of Ruin","downcrit","criticalcore",p=>{p.downCritMul=1.35;}],
+["Feeding Fugue","melodyyield","sonar",p=>{p.melodyMul=1.3;p.lureRange=(p.lureRange||1)*1.15;}],
+["Vital Counterpoint","backbeatheal","choir",p=>{p.backbeatMul=1.5;}],
+["Resonant Aperture","harmonicreach","resonance",p=>{p.harmonicMul=1.3;p.resonanceMul=(p.resonanceMul||1)*1.2;}],
+["Polyrhythmic Tissue","offbeat","harmonicreach",p=>{p.offbeatMul=(p.offbeatMul||1)*1.15;p.harmonicMul=(p.harmonicMul||1)*1.15;}]
 ];
 export function synergies(p){const added=[];for(const [name,a,b,apply] of COMBOS)if(count(p,a)&&count(p,b)&&!p.synergies.includes(name)){apply(p);p.synergies.push(name);added.push(name);}return added;}
 const TAU=Math.PI*2;
 // Pure visual state and geometry: animation does not alter attack timing or stats.
-export const WEAPON_PALETTES={scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316],whip:[312,340],broodshot:[222,194],crown:[352,16],mortar:[30,48],prism:[188,215],gravity:[268,310]};
+export const WEAPON_PALETTES={scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316],whip:[312,340],broodshot:[222,194],crown:[352,16],mortar:[30,48],prism:[188,215],gravity:[268,310],chorusfan:[156,130],cryospike:[207,180],echobud:[326,282]};
 const sat=v=>Math.max(0,Math.min(1,v));
 const ease=v=>{v=sat(v);return v*v*(3-2*v);};
 // Both arms close simultaneously, then reopen gently for the next strike.
@@ -72,6 +79,9 @@ export function weaponPose(p,t=0,beat=0){
  else if(id==="mortar"){x=2.2-.45*hot;bulge*=1+.35*hot;}
  else if(id==="prism"){x=2.1+.35*f;bulge*=1+.18*hot;}
  else if(id==="gravity"){x=1.85+.22*f;bulge*=1+.28*charge;}
+ else if(id==="chorusfan"){x=2.15+.36*f;bulge*=1+.30*hot;}
+ else if(id==="cryospike"){x=2.8-.48*hot;bulge*=1+.12*hot;}
+ else if(id==="echobud"){x=1.8+.28*f;bulge*=1+.48*hot;}
  return {id,a,x,y,bend,bulge,hot,charge,u,active,side,sweep,hue:(WEAPON_PALETTES[id]||WEAPON_PALETTES.scythe)[0],accent:(WEAPON_PALETTES[id]||WEAPON_PALETTES.scythe)[1]};
 }
 export function weaponTip(p,t=0,beat=0,aim=null){
@@ -150,6 +160,15 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
  }else if(id==="gravity"){
   for(const s of [-1,1]){path(()=>{c.moveTo(.3,s*.24);c.bezierCurveTo(.65,s*.80,x*.9,s*.7,x,s*.12);c.quadraticCurveTo(x*.65,s*.13,.3,s*.24);},accent);}
   sac(x-.24,0,.42*bulge,.42*bulge,hue);c.beginPath();c.arc(x-.24,0,.22,0,TAU);c.strokeStyle=h(72,.65,accent);c.stroke();glow(x,0,.62,accent,.15+charge*.3);
+ }else if(id==="chorusfan"){
+  for(let j=-1;j<=1;j++){const yy=j*.55;path(()=>{c.moveTo(.32,-.20);c.quadraticCurveTo(x*.7,yy-.35,x,yy);c.quadraticCurveTo(x*.64,yy+.28,.32,.20);},j?accent:hue);sac(x-.13,yy,.13,.20*bulge,accent);}
+  glow(x,0,.62,accent,.12+hot*.30);
+ }else if(id==="cryospike"){
+  for(const s of [-1,1]){path(()=>{c.moveTo(.35,s*.35);c.lineTo(1.25,s*.60);c.lineTo(x,s*.07);c.lineTo(1.4,s*.20);},accent);vein([[.5,s*.3],[1.25,s*.43],[x,s*.07]],hue,.045,.6);}
+  path(()=>{c.moveTo(.4,-.12);c.lineTo(x,0);c.lineTo(.4,.12);},hue);glow(x,0,.42,accent,.12+hot*.25);
+ }else if(id==="echobud"){
+  for(const s of [-1,1]){sac(.74,s*.40,.43,.32*bulge,accent);sac(1.15,s*.32,.3,.25*bulge,hue);}
+  sac(x-.25,0,.46*bulge,.42*bulge,hue);sac(x-.06,0,.16,.20,accent);glow(x,0,.5,accent,.13+hot*.3);
  }else if(id==="rail"){
   for(const s of [-1,1]){sac(.66,s*.42,.55,.27*bulge,accent);path(()=>{c.moveTo(.42,s*.31);c.bezierCurveTo(1.09,s*(.90+charge*.18),x*.75,s*.50,x,s*.16);c.lineTo(x*.70,s*.15);c.quadraticCurveTo(1.02,s*.30,.42,s*.31);},hue);
    for(let j=0;j<4;j++){const xx=.65+j*.34;vein([[xx,s*.42],[xx+.15,s*(.63+charge*.1)],[xx+.25,s*.32]],accent,.055,.5+charge*.4);}}

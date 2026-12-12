@@ -13,3 +13,5 @@ test("movement and defensive synergies survive the twin-stick redesign",()=>{
  assert.deepEqual(synergies(p),["Silent Current","Living Bastion"]);assert.equal(p.stealth,2);assert.equal(p.speedMul,1.08);assert.equal(p.livingBastion,true);
  assert.deepEqual(synergies(p),[]);assert.equal(formsFor(p)[0].id,"serpentine");
 });
+
+test("music synergy applies once when both passives acquired",()=>{const p={muts:[{id:"beatfiber"},{id:"kickguard"},{id:"offbeat"},{id:"over"}],synergies:[]};const result=synergies(p);assert.ok(result.includes("Four on the Floor"));assert.ok(result.includes("Syncopated Predator"));assert.equal(p.kickGuardMul,1.25);assert.equal(p.offbeatMul,1.3);assert.equal(synergies(p).length,0);});

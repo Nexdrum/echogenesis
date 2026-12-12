@@ -64,7 +64,10 @@ export const WEAPON_VOICES={
  crown:{degree:3,octave:24,types:["sine","triangle"],weights:[.67,.33],attack:.025,decay:.32,cutoff:2500,end:1300,q:2.8,peak:.40},
  mortar:{degree:0,octave:12,types:["sine","square"],weights:[.8,.2],attack:.004,decay:.21,cutoff:1400,end:220,q:.6,peak:.45},
  prism:{degree:4,octave:24,types:["sine","triangle","sine"],weights:[.5,.3,.2],attack:.008,decay:.14,cutoff:3900,end:2700,q:.7,peak:.38},
- gravity:{degree:0,octave:12,types:["sawtooth","triangle"],weights:[.63,.37],attack:.025,decay:.40,cutoff:1100,end:320,q:3,peak:.44}
+ gravity:{degree:0,octave:12,types:["sawtooth","triangle"],weights:[.63,.37],attack:.025,decay:.40,cutoff:1100,end:320,q:3,peak:.44},
+ chorusfan:{degree:0,octave:24,types:["triangle","triangle","sine"],weights:[.45,.30,.25],attack:.012,decay:.24,cutoff:2900,end:1450,q:1.1,peak:.36},
+ cryospike:{degree:2,octave:36,types:["sine","square"],weights:[.78,.22],attack:.003,decay:.13,cutoff:6100,end:2500,q:.8,peak:.32},
+ echobud:{degree:3,octave:12,types:["triangle","sine","triangle"],weights:[.55,.30,.15],attack:.018,decay:.38,cutoff:1800,end:660,q:1.6,peak:.39}
 };
 export function outputCeilingCurve(){const curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1,m=Math.abs(x);curve[i]=Math.sign(x)*(m<=.65?m:.65+.24*Math.tanh((m-.65)/.24));}return curve;}
 export class FluxMusic {
@@ -235,7 +238,7 @@ export class FluxMusic {
     let beat=null;
     for(let i=this.kickClock.length-1;i>=0;i--)if(this.kickClock[i].t<=now){beat=this.kickClock[i];break;}
     if(!beat||now-beat.t>beat.period*1.6)return {pulse:0,motion:1,between:1};
-    return rhythmState(now-beat.t,beat.period,beat.ratio);
+    const age=now-beat.t;return {...rhythmState(age,beat.period,beat.ratio),valid:age<beat.period*1.15,phase:Math.min(1,age/beat.period),beat:beat.beat??0,onset:beat.t};
   }
   _sidechain(t,period){
     if(!this.pumpBus)return;
@@ -279,7 +282,7 @@ export class FluxMusic {
     // Record the scheduled audio onset, not a JS timer callback. Keep the heartbeat
     // running when muted and let the simulation read the audio clock directly.
     if(bar16%4===0){
-      this.kickClock.push({t,period,ratio:z.bpm/this.score().bpm});
+      this.kickClock.push({t,period,ratio:z.bpm/this.score().bpm,beat:Math.floor(bar16/4)});
       this._sidechain(t,period);
     }
     if(this.bossActive)this._bossLayer(s,t,z);
@@ -543,6 +546,9 @@ export class FluxMusic {
       const o=c.createOscillator(),mix=c.createGain();o.type=v.types[j];mix.gain.value=v.weights[j];
       let midi=base+z.scale[degree],detune=1;
       if(id==="scythe"){const index=(degree+j*2)%z.scale.length;midi=base+z.scale[index]+(degree+j*2>=z.scale.length?12:0);}
+      if(id==="chorusfan"){const i=degree+j*2;midi=base+z.scale[i%z.scale.length]+12*Math.floor(i/z.scale.length);}
+      if(id==="cryospike"&&j===1)midi+=12;
+      if(id==="echobud"&&j>0)midi+=12*j;
       if(id==="needle"&&j===1)midi+=12;
       if(id==="arc"&&j===1)detune=1.005;
       if(id==="acid"&&j===1)midi+=12;
