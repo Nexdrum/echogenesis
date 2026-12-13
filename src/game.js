@@ -498,7 +498,7 @@ export class Game {
     if(w.id==="prism")p.prismNodes=p.prismNodes||{};
     const activeIds=new Set(active.map(n=>n.root.id));if(p.prismNodes)for(const id of Object.keys(p.prismNodes))if(!activeIds.has(Number(id)))delete p.prismNodes[id];
     for(const n of active){
-      const angle=n.angle,node=n.root.id,primary=n.primary,tip=n.tip;
+      const angle=n.angle,node=n.root.id,primary=n.primary;let tip=n.tip;if(this.labyrinth&&!this._lineClear(p.x,p.y,tip.x,tip.y))tip=roomRayEnd(this._room(),p.x,p.y,tip.x,tip.y,1);
       // Keep the original range measured from the collision body, not the added visual length.
       // A node behind the aim may fire forward from its own offset, but no extra reach is granted.
       const offset=Math.max(0,(tip.x-p.x)*Math.cos(angle)+(tip.y-p.y)*Math.sin(angle)),range=Math.max(1,st.reach-offset);
