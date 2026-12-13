@@ -2,7 +2,7 @@
 import { ZONE_SCORES } from "./audio.js";
 import { availableContent } from "./meta.js";
 import { LAB_WORLD, generateLabyrinth, seededRandom as seededRoomRandom, roomContains, roomPoint, constrainRoom, roomLineClear, roomRayEnd, roomPathTarget, randomRoomPoint, revealPassage, drawRoomPath, drawRoomWalls, drawOrganicPortal, labyrinthMap } from "./labyrinth.js";
-import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, drawHabitatBoundary, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep } from "./biology.js";
+import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, drawHabitatBoundary, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep, formSummary, advanceBodyRig, resetBodyRig } from "./biology.js";
 
 export const ZONE_ART = [
   { sky: ["#0b3b5e", "#061a30", "#02060f"], fog: "rgba(90,200,255,0.05)", mote: "#9fdcff", food: [0.42, 0.5, 0.13], gate: "#5df2c8" },
@@ -246,7 +246,7 @@ export class Game {
       arsenal: {}, coolMul: 1, weaponId:randomWeapon(Math.random,tutorial?null:this.meta?.profile).id, weaponCd:0, aimFace:0, attackT:0,
     };
     initWeaponVisual(this.player,true);this.releaseSteering(true);this.releaseAim();
-    this._syncR(this.player);
+    this._syncR(this.player);resetBodyRig(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
     this._buildWorld();
     if(tutorial)this._startTutorial();
@@ -508,8 +508,8 @@ export class Game {
     }else{
       if(w.id==="cryospike")st.slow=Math.max(.28,st.slow);const count=st.count+(w.id==="acid"?2:0);
       for(let j=0;j<count&&this.shots.length<200;j++){const angle=a+(j-(count-1)/2)*(w.id==="acid"?.17:.09),speed=w.speed;
-        const x0=p.x+Math.cos(angle)*p.r,y0=p.y+Math.sin(angle)*p.r,offset=Math.max(0,(tip.x-x0)*Math.cos(angle)+(tip.y-y0)*Math.sin(angle));
-        this.shots.push({x:tip.x,y:tip.y,launchX:x0,launchY:y0,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:({acid:8,broodshot:8,crown:20,mortar:11,gravity:13,cryospike:6,echobud:10}[w.id]||4),hue:w.hue,dmg:st.damage,stats:st,angle,acid:w.id==="acid",organ:w.id,pierceLeft:w.id==="crown"?99:st.pierce+(w.id==="cryospike"?1:0),hit:new Set(),life:st.reach/speed,remaining:Math.max(1,st.reach-offset)});}
+        const muzzle=weaponTip(p,this.motionTime,this.beatPulse,angle),x0=p.x+Math.cos(angle)*p.r,y0=p.y+Math.sin(angle)*p.r,offset=Math.max(0,(muzzle.x-x0)*Math.cos(angle)+(muzzle.y-y0)*Math.sin(angle));
+        this.shots.push({x:muzzle.x,y:muzzle.y,launchX:x0,launchY:y0,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:({acid:8,broodshot:8,crown:20,mortar:11,gravity:13,cryospike:6,echobud:10}[w.id]||4),hue:w.hue,dmg:st.damage,stats:st,angle,acid:w.id==="acid",organ:w.id,pierceLeft:w.id==="crown"?99:st.pierce+(w.id==="cryospike"?1:0),hit:new Set(),life:st.reach/speed,remaining:Math.max(1,st.reach-offset)});}
     }
     if(w.id!=="scythe"&&w.id!=="lance")this._burst(tip.x,tip.y,`hsla(${w.hue} 76% 68% / .42)`,w.id==="acid"?5:3,w.id==="acid"?100:145);
     this.music.weaponNote(w.id);
@@ -744,7 +744,7 @@ export class Game {
     p.mass += 5; p.hp=Math.min(p.maxHp,p.hp+25);p.iframes=1.3; this._syncR(p);
     this.cam.x = p.x; this.cam.y = p.y;
     this._buildWorldKeepPlayer();
-    this.music.setZone(this.zone); this.music.setPressure(0);this.music.setBoss(false);p.trail=[]; this.shots=[];this.rings=[];this.beams=[];
+    this.music.setZone(this.zone); this.music.setPressure(0);this.music.setBoss(false);p.trail=[];resetBodyRig(p); this.shots=[];this.rings=[];this.beams=[];
     this.music.chime("dive");
     this.ui.toast(`${ZONE_SCORES[from].name} → ${ZONE_SCORES[this.zone].name}<br><span style="opacity:.7">${ZONE_SCORES[this.zone].sub}</span>`);
     this.ui.hud(this._hudState());
@@ -787,7 +787,7 @@ export class Game {
     const room=lab.rooms[id],fresh=!room.visited;lab.current=id;room.visited=true;lab.transition=.65;
     this.critters=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.particles=[];this.floaters=[];this.gates=[];this.foods=room.food.map(f=>({...f}));this.boss=null;
     const p=this.player,door=room.links.find(l=>l.to===from),spawn=door?roomPoint(room,door.x-door.nx*105,door.y-door.ny*105,60):room.center;
-    Object.assign(p,spawn,{vx:0,vy:0,iframes:Math.max(p.iframes||0,1.25),trail:[],prismTarget:null,prismCharge:0});this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.05;
+    Object.assign(p,spawn,{vx:0,vy:0,iframes:Math.max(p.iframes||0,1.25),trail:[],prismTarget:null,prismCharge:0});resetBodyRig(p);this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.05;
     const rng=seededRoomRandom(room.seed);this.habitat=[];this.motes=[];
     for(let i=0;i<room.cells.length*12;i++){const q=randomRoomPoint(room,rng,60);this.habitat.push({...q,s:24+rng()*75,kind:[["rib","flesh","pods","bloom","kelp"],["crystal","arch","coral","rock","pods"],["vent","shelf","rock","grass","flesh"]][room.theme][i%5],hue:[290,178,28][room.theme]+rng()*35,seed:rng()*TAU,angle:rng()*TAU,layer:i%3===0?.68:1});}
     for(let i=0;i<room.cells.length*16;i++)this.motes.push({...randomRoomPoint(room,rng,12),s:1+rng()*2,p:rng()*9,z:.4+rng()*.4});
@@ -856,7 +856,7 @@ export class Game {
     initWeaponVisual(e,true);this._contain(e,e.r+8);this.boss=e;this.critters.push(e);
   }
   _ancientAI(e,dt){
-    const p=this.player,dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,a=Math.atan2(dy,dx);advanceWeaponVisual(e,dt);e.recovery=Math.max(0,e.recovery-dt);
+    const p=this.player,dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,a=Math.atan2(dy,dx);advanceWeaponVisual(e,dt);advanceBodyRig(e,dt*this.motionScale);e.recovery=Math.max(0,e.recovery-dt);
     if(e.special){const q=e.special;q.t-=dt;e.vx*=Math.max(0,1-dt*6);e.vy*=Math.max(0,1-dt*6);this.music.setBossTell(.25+.75*(1-Math.max(0,q.t)/q.total));
       if(q.kind==="prism"&&q.active){q.a+=Math.max(-dt*.65,Math.min(dt*.65,Math.atan2(Math.sin(a-q.a),Math.cos(a-q.a))));e.aimFace=q.a;const end=roomRayEnd(this._room(),e.x,e.y,e.x+Math.cos(q.a)*900,e.y+Math.sin(q.a)*900,0);q.end=end;const along=dx*Math.cos(q.a)+dy*Math.sin(q.a),side=Math.abs(dx*Math.sin(q.a)-dy*Math.cos(q.a));if(along>0&&along<Math.hypot(end.x-e.x,end.y-e.y)&&side<30+p.r*.5)this._damagePlayer(35+q.charge*24,e.x,e.y);q.charge+=dt;}
       if(q.kind==="gravity"&&q.active){const dd=Math.hypot(q.x-p.x,q.y-p.y)||1;if(dd<q.r&&this._lineClear(q.x,q.y,p.x,p.y)){p.vx+=(q.x-p.x)/dd*dt*1200;p.vy+=(q.y-p.y)/dd*dt*1200;}}
@@ -1004,7 +1004,7 @@ export class Game {
     if(length<.01&&Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
     if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
     p.iframes=Math.max(0,p.iframes-dt);
-    p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();
+    p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();advanceBodyRig(p,moveDt);
   }
   _step(dt) {
     this.time += dt;
@@ -1473,8 +1473,8 @@ export class Game {
     if(!m.form&&(!availableContent(m.id,this.tutorial?null:this.meta?.profile)||mastery(p,m.id)||mutationLevel(p,m.id)>=10&&!m.super||m.super&&mutationLevel(p,m.id)!==10))return;
     m.apply(p);
     if(m.form){
-      p.form=m.name;p.forms.push(m.id);p.stage++;this.formRewardPending=false;this.formRewardClaimed=true;
-      this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this.ui.toast("Metamorphosis: "+m.name+(this.zone===7?" · Ascension":" · Dive unlocked!"));
+      p.forms.push(m.id);p.form=formSummary(p);p.stage++;this.formRewardPending=false;this.formRewardClaimed=true;
+      this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this.ui.toast("Metamorphosis: "+m.name+" · Tier "+(m.level||1)+" · Anatomy retained"+(this.zone===7?" · Ascension":" · Dive unlocked!"));
     }else{
       p.muts.push(m);p.nodes++;p.mass+=2;
       const newSynergies=synergies(p);

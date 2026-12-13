@@ -21,7 +21,7 @@ const ui = {
     $("dnaBar").style.width = `${Math.round(s.dna * 100)}%`;
     $("scoreEl").textContent = s.score.toLocaleString();
     $("comboEl").textContent = s.combo >= 2 ? `♪ x${s.combo} MELODY` : "";
-    $("mutEl").textContent = s.form+" · Gen "+s.generation+" · "+s.synergyNames;
+    $("mutEl").textContent = s.form+" · Gen "+s.generation+" · "+s.synergyNames;$("mutEl").title=s.form+" · "+s.synergyNames;
     $("evoStatus").textContent = "DNA "+s.mutationLevel+" · "+Math.floor(s.dnaXP)+"/"+s.dnaNeeded;
     $("growthStatus").textContent=s.labyrinth?"ROOM "+s.labyrinth.visited+" · "+s.labyrinth.cleared+" CLEARED":"GROW "+s.stage+"/"+s.stages;
     // stage pips grow with the expanded evolution track
@@ -64,13 +64,13 @@ const ui = {
   evolve(picks, type="mutation") {
     music.setBossTell(0);if(game.tutorial)$("tutorialGuide").hidden=true;
     $("evoHeading").textContent=type==="form"?"Metamorphosis":"New adaptation";
-    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Choose your new body plan and unlock the dive.":game.tutorial?"DNA upgrades fill growth nodes. Passive upgrades stay with you even when changing weapons. At level 10, another duplicate unlocks a super form.":"Choose a passive adaptation or replace your weapon.";
+    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Grow another major body adaptation. All earlier anatomy and bonuses remain.":game.tutorial?"DNA upgrades fill growth nodes. Passive upgrades stay with you even when changing weapons. At level 10, another duplicate unlocks a super form.":"Choose a passive adaptation or replace your weapon.";
     const ov = $("evolveOverlay"), box = $("evolveCards");
     box.innerHTML = "";
     picks.forEach((m) => {
       const d = document.createElement("button");
       d.className = "mut-card"+(m.super?" super-card":"");
-      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?"":`<small>${m.weapon?"WEAPON REPLACEMENT":m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
+      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?`<small>ANATOMY TIER ${m.level||1} · STACKS</small>`:`<small>${m.weapon?"WEAPON REPLACEMENT":m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
       bindChoiceButton(d,()=>{if(!game.pendingEvolve||!game.pendingChoices?.includes(m))return;game.chooseMutation(m);if(!game.pendingEvolve){ov.hidden=true;if(game.tutorial)$("tutorialGuide").hidden=false;}});
       box.appendChild(d);
     });
