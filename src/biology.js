@@ -253,7 +253,7 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
   const dot=(x,y,rx,ry,a=angle,hh=accent)=>oval(x,y,rx,ry,a,hh,alpha);
   const mark=(x,y,hh=accent,rr=k*.12)=>{c.beginPath();c.arc(x,y,rr,0,TAU);c.strokeStyle=col(hh,82,.54*alpha);c.lineWidth=r*.023;c.stroke();};
   const along=u=>({x:(1-u)**2*root.x+2*(1-u)*u*elbow.x+u*u*tip.x,y:(1-u)**2*root.y+2*(1-u)*u*elbow.y+u*u*tip.y});
-  const off=(p,dx,dy)=>({x:p.x+Math.cos(angle)*dx-Math.sin(angle)*dy,y:p.y+Math.sin(angle)*dx+Math.cos(angle)*dy});
+  const offsetPoint=(p,dx,dy)=>({x:p.x+Math.cos(angle)*dx-Math.sin(angle)*dy,y:p.y+Math.sin(angle)*dx+Math.cos(angle)*dy});
   const line=(a,b,hh=accent,w=.028)=>{c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.strokeStyle=col(hh,80,.60*alpha);c.lineWidth=r*w;c.stroke();};
   // All fifteen share exactly the same nine root sockets.
   // A single compound socket: base muscle, paired flanks, outer rim,
@@ -282,13 +282,13 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
    c.save();c.translate(tip.x,tip.y);c.rotate(angle+part.bladeSwing);c.beginPath();c.moveTo(-k*.26,-k*.10);c.quadraticCurveTo(k*.30,-k*.46,k*.47,k*.04);c.quadraticCurveTo(k*.13,-k*.17,-k*.12,k*.13);c.closePath();c.fillStyle=col(accent,57,.45*alpha);c.fill();c.strokeStyle=col(accent,83,.72*alpha);c.lineWidth=r*.032;c.stroke();c.restore();
   }else if(z==="whip"){for(let j=1;j<=5;j++){const p=along(j/5);dot(p.x,p.y,k*.075*(1-j*.1),k*.087*(1-j*.1),part.bend);} }
   else if(z==="lance"){blade(tip.x-Math.cos(angle)*k*.26,tip.y-Math.sin(angle)*k*.26,angle,k*.32,k*.09,accent);}
-  else if(z==="needle"){for(let j=-1;j<=1;j++){const p=off(tip,-k*.13,j*k*.095);blade(p.x,p.y,angle,k*.18,k*.035,accent);}}
-  else if(z==="rail"){for(const side of [-1,1]){const p=off(tip,-k*.22,side*k*.12);blade(p.x,p.y,angle,k*.29,k*.08,accent);line(p,tip,h,.035);}dot(tip.x,tip.y,k*.075,k*.08);}
-  else if(z==="cryospike"){blade(tip.x-Math.cos(angle)*k*.18,tip.y-Math.sin(angle)*k*.18,angle,k*.27,k*.095,accent);for(const side of [-1,1]){const p=off(tip,-k*.19,side*k*.10);blade(p.x,p.y,angle+side*.45,k*.17,k*.055,h);}}
-  else if(z==="arc"){for(const side of [-1,1]){const p=off(tip,-k*.12,side*k*.15),e=off(tip,k*.12,side*k*.20);line(along(.68),p);line(p,e);dot(e.x,e.y,k*.045,k*.045); }dot(tip.x,tip.y,k*.075,k*.075);}
+  else if(z==="needle"){for(let j=-1;j<=1;j++){const p=offsetPoint(tip,-k*.13,j*k*.095);blade(p.x,p.y,angle,k*.18,k*.035,accent);}}
+  else if(z==="rail"){for(const side of [-1,1]){const p=offsetPoint(tip,-k*.22,side*k*.12);blade(p.x,p.y,angle,k*.29,k*.08,accent);line(p,tip,h,.035);}dot(tip.x,tip.y,k*.075,k*.08);}
+  else if(z==="cryospike"){blade(tip.x-Math.cos(angle)*k*.18,tip.y-Math.sin(angle)*k*.18,angle,k*.27,k*.095,accent);for(const side of [-1,1]){const p=offsetPoint(tip,-k*.19,side*k*.10);blade(p.x,p.y,angle+side*.45,k*.17,k*.055,h);}}
+  else if(z==="arc"){for(const side of [-1,1]){const p=offsetPoint(tip,-k*.12,side*k*.15),e=offsetPoint(tip,k*.12,side*k*.20);line(along(.68),p);line(p,e);dot(e.x,e.y,k*.045,k*.045); }dot(tip.x,tip.y,k*.075,k*.075);}
   else if(z==="crown"){dot(tip.x,tip.y,k*.11,k*.11);mark(tip.x,tip.y,accent,k*.20);mark(tip.x,tip.y,h,k*.145);}
-  else if(z==="prism"){const p=off(tip,-k*.14,0);blade(p.x,p.y,angle,k*.23,k*.12,accent);const p2=off(tip,-k*.13,0);line(p2,tip,h,.018);}
-  else if(z==="chorusfan"){for(let j=-1;j<=1;j++){const p=off(tip,-k*.09,j*k*.105);dot(p.x,p.y,k*.15,k*.06,angle+j*.28,j===0?accent:h);}}
+  else if(z==="prism"){const p=offsetPoint(tip,-k*.14,0);blade(p.x,p.y,angle,k*.23,k*.12,accent);const p2=offsetPoint(tip,-k*.13,0);line(p2,tip,h,.018);}
+  else if(z==="chorusfan"){for(let j=-1;j<=1;j++){const p=offsetPoint(tip,-k*.09,j*k*.105);dot(p.x,p.y,k*.15,k*.06,angle+j*.28,j===0?accent:h);}}
   else if(z==="acid"){const s=1-.29*hot*strength,p=along(.60);dot(p.x,p.y,k*.20*s,k*.15*s,part.bend,h);dot(tip.x,tip.y,k*.10,k*.13);mark(tip.x,tip.y,h,k*.07);}
   else if(z==="broodshot"){for(let j=0;j<3;j++){const p=along(.43+j*.22);dot(p.x,p.y,k*.10,k*.13,part.bend,j%2?h:accent);}dot(tip.x,tip.y,k*.095,k*.105);}
   else if(z==="mortar"){const p=along(.68);dot(p.x,p.y,k*.25*(1+.15*q.charge*strength),k*.17,part.bend,h);dot(tip.x,tip.y,k*.12,k*.14);mark(tip.x,tip.y,h,k*.085);}
