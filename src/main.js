@@ -1,7 +1,7 @@
 /* FLUX wiring — menus, HUD, input, music visualizer. */
 import { FluxMusic, ZONE_SCORES } from "./audio.js";
-import { Game } from "./game.js";
-import { MetaProgress, META_CATALOG } from "./meta.js";
+import { Game, WEAPONS } from "./game.js";
+import { MetaProgress, META_CATALOG, SLOT_ACHIEVEMENTS, weaponSlotCapacity, MAX_WEAPON_SLOTS } from "./meta.js";
 import { TwinStickControls, bindChoiceButton } from "./input.js";
 
 const $ = (id) => document.getElementById(id);
@@ -9,7 +9,7 @@ const canvas = $("gameCanvas");
 const music = new FluxMusic();
 let storage=null;try{storage=window.localStorage;}catch{}const meta=new MetaProgress(storage);
 
-let lastHud = 0, lastInventory="";
+let lastHud = 0, lastInventory="",lastLoadout="";
 const ui = {
   hud(s) {
     const now = performance.now();
@@ -37,7 +37,7 @@ const ui = {
     $("pressBar").style.width = `${s.labyrinth?(s.labyrinth.locked?100:0):Math.min(100, (s.pressure / s.maxPressure) * 100)}%`;
     $("pressBar").classList.toggle("hot", s.pressure >= 3);
     $("keyEl").textContent = `♪ ${s.key}`;
-    $("wpnEl").textContent=s.weapon;
+    $("wpnEl").textContent=s.weapon;renderWeaponSlots(s.weaponSlots);
     $("healthBar").style.width=(100*s.hp/s.maxHp)+"%";
     $("healthText").textContent="HP "+Math.ceil(s.hp)+"/"+s.maxHp;
     $("objective").textContent=s.postAscension?"ASCENSION · CHOOSE A PORTAL":s.labyrinth?s.labyrinth.objective:s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":"Grow → guardian";
@@ -63,23 +63,24 @@ const ui = {
   tutorialComplete(){resetSteering();$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=false;},
   evolve(picks, type="mutation") {
     music.setBossTell(0);if(game.tutorial)$("tutorialGuide").hidden=true;
-    $("evoHeading").textContent=type==="form"?"Metamorphosis":"New adaptation";
-    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Grow another major body adaptation. All earlier anatomy and bonuses remain.":game.tutorial?"DNA upgrades fill growth nodes. Passive upgrades stay with you even when changing weapons. At level 10, another duplicate unlocks a super form.":"Choose a passive adaptation or replace your weapon.";
+    $("replacementBack").hidden=true;$("evoHeading").textContent=type==="form"?"Metamorphosis":type==="secret"?"Discovered organ":"New adaptation";
+    $("evoPrompt").textContent=type==="form"?"Guardian defeated! Grow another major body adaptation. All earlier anatomy and bonuses remain.":game.tutorial?"DNA upgrades fill growth nodes. Passive upgrades stay with you even when changing weapons. At level 10, another duplicate unlocks a super form.":type==="secret"?"This organ is permanently unlocked. Equip it or leave it for a later run.":"Choose a passive adaptation or acquire a weapon.";
     const ov = $("evolveOverlay"), box = $("evolveCards");
     box.innerHTML = "";
     picks.forEach((m) => {
       const d = document.createElement("button");
       d.className = "mut-card"+(m.super?" super-card":"");
-      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?`<small>ANATOMY TIER ${m.level||1} · STACKS</small>`:`<small>${m.weapon?"WEAPON REPLACEMENT":m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
-      bindChoiceButton(d,()=>{if(!game.pendingEvolve||!game.pendingChoices?.includes(m))return;game.chooseMutation(m);if(!game.pendingEvolve){ov.hidden=true;if(game.tutorial)$("tutorialGuide").hidden=false;}});
+      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?`<small>ANATOMY TIER ${m.level||1} · STACKS</small>`:`<small>${m.weapon?"WEAPON ORGAN":m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
+      bindChoiceButton(d,()=>{if(!game.pendingEvolve||!game.pendingChoices?.includes(m))return;if(m.weapon&&game.needsReplacement(m.id)){showReplacement(m,type);return;}game.chooseMutation(m);finishChoice();});
       box.appendChild(d);
     });
-    $("skipMutationBtn").hidden=type==="form";
+    $("skipMutationBtn").hidden=type==="form";$("skipMutationBtn").textContent=type==="secret"?"Leave organ · keep loadout":"Skip · +15 max HP · Full heal";
     ov.hidden = false;
   },
   metaChanged(){refreshMeta();},
+  slotUnlocked(name,n){const el=$("slotNotice");el.textContent="✦ "+name+" · Weapon slot "+n+" unlocked!";el.hidden=false;clearTimeout(el._h);el._h=setTimeout(()=>el.hidden=true,4500);},
   over(score, maxCombo, zone,superDNA=0,labyrinth=false) {
-    resetSteering();
+    $("weaponSlots").hidden=true;resetSteering();
     $("finalScore").textContent = score.toLocaleString();
     $("finalStats").textContent = `Max melody x${maxCombo} · ${labyrinth?"Labyrinth expedition ended":"reached depth "+(zone+1)+" of "+ZONE_SCORES.length} · +${superDNA} Super DNA`;
     $("overOverlay").hidden = false;
@@ -89,10 +90,21 @@ const ui = {
     ui.toast("<b>ASCENSION COMPLETE</b> · "+(stats.labyrinthEligible?"Swim into Challenge the Labyrinth or Exit the Depths.":"Exit the Depths · future victories open the Labyrinth."));
   },
   exitDepths(){returnToMenu();},
-  labyrinthWin(stats){resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run";$("labWinOverlay").hidden=false;},
+  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run";$("labWinOverlay").hidden=false;},
 };
 
 const game = new Game(canvas, music, ui, meta);
+function renderWeaponSlots(slots){
+ if(!Array.isArray(slots))return;const strip=$("weaponSlots"),key=slots.map(w=>w?w.id+":"+w.active:"empty").join("|");strip.hidden=!game.running||!!game.tutorial||game.over||(game.won&&!game.postAscension);
+ if(key===lastLoadout)return;lastLoadout=key;strip.replaceChildren();
+ slots.forEach((w,i)=>{const btn=document.createElement("button");btn.className="weapon-slot"+(w?.active?" equipped":"")+(w?"":" empty");btn.textContent=w?.glyph||"+";btn.title=w?.name||"Empty weapon slot";btn.setAttribute("aria-label",w?(w.active?"Equipped ":"Equip ")+w.name:"Empty weapon slot "+(i+1));btn.setAttribute("aria-pressed",String(!!w?.active));if(w)btn.style.setProperty("--weapon-hue",w.hue);btn.disabled=!w;bindChoiceButton(btn,()=>{if(game.switchWeapon(i)){lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}});strip.append(btn);});
+}
+function finishChoice(){if(!game.pendingEvolve){$("evolveOverlay").hidden=true;$("replacementBack").hidden=true;if(game.tutorial)$("tutorialGuide").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}}
+function showReplacement(m,type){
+ $("evoHeading").textContent="Replace a weapon";$("evoPrompt").textContent="Choose which stored weapon to replace with "+m.name+". Your passive mutations stay.";
+ const box=$("evolveCards");box.replaceChildren();game.loadout().forEach((id,i)=>{const w=WEAPONS.find(w=>w.id===id),btn=document.createElement("button");btn.className="mut-card";btn.innerHTML='<div class="glyph">'+w.glyph+'</div><h4>'+w.name+'</h4><small>'+(id===game.player.weaponId?"CURRENT WEAPON":"STORED WEAPON")+'</small><p>Replace slot '+(i+1)+'</p>';bindChoiceButton(btn,()=>{if(!game.pendingEvolve||!game.pendingChoices?.includes(m))return;game.chooseMutation(m,i);finishChoice();});box.append(btn);});
+ $("skipMutationBtn").hidden=true;const back=$("replacementBack");back.hidden=false;back.onclick=()=>ui.evolve(game.pendingChoices,type);
+}
 window.__game = game; window.__music = music;
 game.resize();
 addEventListener("resize", () => game.resize());
@@ -157,7 +169,7 @@ function renderLabMap(map){
  if(r.type==="secret"||r.type==="boss"){const [x,y]=center(r);ctx.fillStyle=r.type==="secret"?"#ffd479":"#ff7189";ctx.beginPath();ctx.arc(x,y,Math.max(1.2,cell*.2),0,Math.PI*2);ctx.fill();}}
 }
 function refreshMeta(){
- const p=meta.profile;$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories · "+p.labyrinthWins+" Labyrinth victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
+ const p=meta.profile;$("slotHeading").textContent="Weapon slots · "+weaponSlotCapacity(p)+"/"+MAX_WEAPON_SLOTS;const achievements=$("slotAchievements");achievements.replaceChildren();for(const a of SLOT_ACHIEVEMENTS){const row=document.createElement("div");row.className="slot-achievement"+(p.achievements.includes(a.id)?" earned":"");const label=document.createElement("strong");label.textContent=(p.achievements.includes(a.id)?"✓ ":"◇ ")+a.name;const desc=document.createElement("small");desc.textContent=a.desc;row.append(label,desc);achievements.append(row);}$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories · "+p.labyrinthWins+" Labyrinth victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
  $("metaStatus").textContent=meta.saved?"Unlocks are saved on this device.": "Storage unavailable — progress may not persist.";
  const box=$("metaCards");box.replaceChildren();
  for(const item of META_CATALOG){const unlocked=p.unlocked.includes(item.id),card=document.createElement("div");card.className="meta-card";const title=document.createElement("strong");title.textContent=item.name;const desc=document.createElement("p");desc.textContent=item.desc;const btn=document.createElement("button");btn.className="ghost-btn";btn.textContent=unlocked?"Unlocked":item.secret?"Hidden in Labyrinth":item.cost+" Super DNA";btn.disabled=unlocked||item.secret||p.superDNA<item.cost;btn.onclick=()=>{if(meta.purchase(item.id))refreshMeta();else{$("metaStatus").textContent="Unable to save this unlock. Your Super DNA was not spent.";}};card.append(title,desc,btn);box.append(card);}
@@ -166,7 +178,7 @@ function openMeta(){refreshMeta();$("menuOverlay").hidden=true;$("metaOverlay").
 function beginGame(tutorial=false) {
   tutorial=tutorial===true;
   resetSteering();
-  lastInventory="";$("mutationStrip").replaceChildren();$("mutationStrip").hidden=true;
+  lastInventory="";lastLoadout="";$("slotNotice").hidden=true;$("mutationStrip").replaceChildren();$("mutationStrip").hidden=true;
   music.ensure();
   if (music.ctx.state === "suspended") music.ctx.resume();
   $("menuOverlay").hidden = true;$("metaOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;
@@ -175,11 +187,11 @@ function beginGame(tutorial=false) {
   $("pauseOverlay").hidden = true;
   game.paused = false;
   $("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
-  game.start(0,tutorial);
+  game.start(0,tutorial);renderWeaponSlots(game._hudState().weaponSlots);
   if(!tutorial)ui.toast("Left stick: swim · Right stick: aim and attack");
 }
 
-bindChoiceButton($("skipMutationBtn"),()=>{if(game.skipMutation()){$("evolveOverlay").hidden=true;if(game.tutorial)$("tutorialGuide").hidden=false;}});
+bindChoiceButton($("skipMutationBtn"),()=>{if(game.pendingSecret?game.declineSecret():game.skipMutation())finishChoice();});
 $("playBtn").onclick = beginGame;
 $("retryBtn").onclick = beginGame;
 
@@ -189,7 +201,7 @@ $("tutorialMenuBtn").onclick=returnToMenu;
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
+function returnToMenu(){$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
 $("labWinMenuBtn").onclick=returnToMenu;
 $("exportSave").onclick=()=>{const el=$("saveText");el.value=meta.exportBackup();el.focus();el.select();$("saveStatus").textContent="Copy this text and store it privately."};

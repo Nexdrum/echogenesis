@@ -23,10 +23,21 @@ export const META_CATALOG=[
  {id:"backbeatheal",kind:"passive",cost:3,name:"Backbeat Heart",desc:"Heal on beats two and four."},
  {id:"harmonicreach",kind:"passive",cost:2,name:"Harmonic Aperture",desc:"Extra weapon reach around the offbeat."}
 ];
+// Each permanent achievement grants exactly one additional run-local slot.
+export const SLOT_ACHIEVEMENTS=[
+ ...["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"].map((name,i)=>({id:"flawless-"+i,name:"Flawless · "+name,desc:"Defeat this guardian without losing any HP while it is alive."})),
+ {id:"pressure-survivor",name:"Pressure Survivor",desc:"Survive 30 continuous gameplay seconds at maximum pressure in one depth."},
+ {id:"complete-collection",name:"Living Encyclopedia",desc:"Acquire all 35 distinct passive mutations and all 15 weapons at least once in one run."},
+ {id:"low-pressure-victory",name:"Swift Ascension",desc:"Defeat all eight guardians without reaching pressure level 2 in any depth."},
+ {id:"labyrinth-victory",name:"Beyond Ascension",desc:"Defeat the Primordial Architect in the Labyrinth for the first time."}
+];
+export const MAX_WEAPON_SLOTS=1+SLOT_ACHIEVEMENTS.length;
+export function weaponSlotCapacity(profile){return Math.min(MAX_WEAPON_SLOTS,1+new Set((profile?.achievements||[]).filter(id=>SLOT_ACHIEVEMENTS.some(a=>a.id===id))).size);}
 const integer=n=>Number.isSafeInteger(n)&&n>=0?n:0;
 export function normalizeProfile(raw){
  raw=raw&&typeof raw==="object"?raw:{};
- return {version:1,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
+ const achievements=[...new Set(Array.isArray(raw.achievements)?raw.achievements.filter(id=>SLOT_ACHIEVEMENTS.some(a=>a.id===id)):[])];if(integer(raw.labyrinthWins)>0&&!achievements.includes('labyrinth-victory'))achievements.push('labyrinth-victory');
+ return {version:1,achievements,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
 }
 export function availableContent(id,profile){return !META_CATALOG.some(x=>x.id===id)||!!profile?.unlocked?.includes(id);}
 // Text backups are portable across installs; reject malformed or unsupported data.
@@ -35,6 +46,7 @@ export function parseBackup(text){
  if(!raw||raw.version!==1||!Array.isArray(raw.unlocked)||raw.unlocked.some(id=>typeof id!=="string"))return null;
  for(const k of ["superDNA","wins","guardians","labyrinthWins"])if(!Number.isSafeInteger(raw[k])||raw[k]<0)return null;
  if(raw.unlocked.some(id=>!META_CATALOG.some(x=>x.id===id)))return null;
+ if(raw.achievements!==undefined&&(!Array.isArray(raw.achievements)||raw.achievements.some(id=>!SLOT_ACHIEVEMENTS.some(a=>a.id===id))))return null;
  return normalizeProfile(raw);
 }
 export class MetaProgress{
@@ -44,7 +56,8 @@ export class MetaProgress{
  importBackup(text){const next=parseBackup(text);if(!next)return false;const old=this.profile;this.profile=next;if(!this.save()){this.profile=old;return false;}return true;}
  guardian(){this.profile.superDNA++;this.profile.guardians++;this.save();return 1;}
  victory(){this.profile.wins++;this.save();}
- labyrinthVictory(){this.profile.labyrinthWins++;this.save();}
+ labyrinthVictory(){this.profile.labyrinthWins++;this.achievement('labyrinth-victory');this.save();}
+ achievement(id){if(!SLOT_ACHIEVEMENTS.some(a=>a.id===id)||this.profile.achievements.includes(id))return false;this.profile.achievements.push(id);this.save();return true;}
  purchase(id){const item=META_CATALOG.find(x=>x.id===id);if(!item||item.secret||this.profile.unlocked.includes(id)||this.profile.superDNA<item.cost)return false;
   const old=normalizeProfile(this.profile);this.profile.superDNA-=item.cost;this.profile.unlocked.push(id);if(!this.save()){this.profile=old;return false;}return true;}
  discover(id){const item=META_CATALOG.find(x=>x.id===id);if(!item?.secret||this.profile.unlocked.includes(id))return false;this.profile.unlocked.push(id);this.save();return true;}

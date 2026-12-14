@@ -1,6 +1,8 @@
 // Functional biological parts, body plans, and combinatorial adaptations.
 export const ROW_SIZE=4;
-export const dnaCost=p=>32+12*p.nodes+18*Math.floor(p.nodes/ROW_SIZE);
+// Preserve the early curve; late costs rise progressively rather than
+// being overwhelmed by multiplicative nutrition and depth rewards.
+export const dnaCost=p=>{const n=Math.max(0,p.nodes||0),a=Math.max(0,n-20),b=Math.max(0,n-70);return Math.round(32+12*n+18*Math.floor(n/ROW_SIZE)+.90*a*a+.002*b*b*b);};
 const count=(p,id)=>p.muts.filter(m=>m.id===id&&!m.super).length;
 const FORMS=[
 {id:"serpentine",name:"Serpentine",glyph:"〰",desc:"Segmented swimmer · +18% speed",tags:["fins","ghost"],apply(p){p.speedMul*=1.18;}},
@@ -141,21 +143,23 @@ export function advanceBodyRig(p,dt){
  const r=p.r||20;
  if(!p.bodyRig||Math.hypot(p.x-p.bodyRig.x,p.y-p.bodyRig.y)>Math.max(120,r*7))resetBodyRig(p);
  const rig=p.bodyRig,m=bodyMorph(p),h=clamp(dt||0,0,.08),a=Number.isFinite(p.face)?p.face:rig.angle,delta=angleDiff(a,rig.angle);
- rig.angle+=delta*(1-Math.exp(-h*11));rig.turn+=(delta-rig.turn)*(1-Math.exp(-h*7));
+ rig.angle+=delta*(1-Math.exp(-h*7));rig.turn+=(delta-rig.turn)*(1-Math.exp(-h*4));
  const speed=Math.hypot(p.vx||0,p.vy||0);rig.stretch+=(Math.min(.13,speed/2800)-rig.stretch)*(1-Math.exp(-h*7));
  const dx=Math.cos(rig.angle),dy=Math.sin(rig.angle),length=r*m.spacing,root={x:p.x-dx*r*.69,y:p.y-dy*r*.69};
  while(rig.nodes.length<m.segments){const last=rig.nodes.at(-1)||root,prev=rig.nodes.at(-2)||root,v=unit(last.x-prev.x,last.y-prev.y,rig.angle+Math.PI),x=last.x+v.x*length,y=last.y+v.y*length;rig.nodes.push({x,y,px:x,py:y});}
  rig.nodes.length=m.segments;
- // Verlet-like inertia, then a bounded joint solve. Tail coordinates are in
- // world space, not in the rotating body's coordinate system.
+ // Overdamped world-space follower: no accumulating Verlet velocity.
+ // Each joint slowly relaxes toward its parent's direction and is bounded
+ // in angle and angular speed, even after a very sharp steering reversal.
  let prev=root,heading=rig.angle+Math.PI;
  for(let i=0;i<rig.nodes.length;i++){
-  const q=rig.nodes[i],oldX=q.x,oldY=q.y,drag=Math.exp(-h*(5+i*.25)),inertia=h>0?drag:0;
-  const desiredX=prev.x+Math.cos(heading)*length,desiredY=prev.y+Math.sin(heading)*length;
-  const pull=1-Math.exp(-h*(i===0?13*m.stiffness:3.6*m.stiffness/(1+i*.10)));
-  const xx=q.x+(q.x-q.px)*inertia+(desiredX-q.x)*pull,yy=q.y+(q.y-q.py)*inertia+(desiredY-q.y)*pull;
-  const v=unit(xx-prev.x,yy-prev.y,heading),joint=clamp(angleDiff(Math.atan2(v.y,v.x),heading),-.88,.88);
-  heading+=joint;q.x=prev.x+Math.cos(heading)*length;q.y=prev.y+Math.sin(heading)*length;
+  const q=rig.nodes[i],oldX=q.x,oldY=q.y;
+  const current=Math.atan2(q.y-prev.y,q.x-prev.x),diff=angleDiff(current,heading);
+  const carried=Number.isFinite(q.heading)?q.heading:current;
+  const target=heading+clamp(diff,-.42,.42)*Math.exp(-h*(2.8+i*.08)*m.stiffness);
+  const turn=clamp(angleDiff(target,carried),-h*(3.6+i*.08),h*(3.6+i*.08));
+  const next=carried+turn,joint=clamp(angleDiff(next,heading),-.42,.42);
+  heading+=joint;q.x=prev.x+Math.cos(heading)*length;q.y=prev.y+Math.sin(heading)*length;q.heading=heading;
   q.px=oldX;q.py=oldY;prev=q;
  }
  rig.x=p.x;rig.y=p.y;rig.r=r;return rig;

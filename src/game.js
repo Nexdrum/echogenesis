@@ -1,6 +1,6 @@
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
-import { availableContent } from "./meta.js";
+import { availableContent, weaponSlotCapacity, SLOT_ACHIEVEMENTS } from "./meta.js";
 import { LAB_WORLD, generateLabyrinth, seededRandom as seededRoomRandom, roomContains, roomPoint, constrainRoom, roomLineClear, roomRayEnd, roomPathTarget, randomRoomPoint, revealPassage, drawRoomPath, drawRoomWalls, drawOrganicPortal, labyrinthMap } from "./labyrinth.js";
 import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, drawHabitatBoundary, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep, formSummary, advanceBodyRig, resetBodyRig, crownCount, weaponAnatomy, releaseWeaponVisual, crownContactSpikes, spikeTouches } from "./biology.js";
 
@@ -111,9 +111,9 @@ export function mutationOffer(p,rng=Math.random,profile=null){
  const picks=pool.slice(0,3),owned=pool.filter(m=>mutationLevel(p,m.id)>0).sort((a,b)=>mutationLevel(p,b.id)-mutationLevel(p,a.id));
  if(owned.length&&!picks.includes(owned[0]))picks[Math.max(0,picks.length-1)]=owned[0];
  if((p.nodes+1)%5===0||rng()<.16||!picks.length){
- const options=availableWeapons(profile).filter(w=>w.id!==p.weaponId),w=options[Math.floor(rng()*options.length)];
- const offer={...w,weapon:true,desc:"Replace current weapon · "+w.desc+" · All mutations retained"};
- if(picks.length<3)picks.push(offer);else picks[picks.findIndex(m=>m!==owned[0])]=offer;
+ const held=p.weaponSlots||[p.weaponId],options=availableWeapons(profile).filter(w=>!held.includes(w.id)),unseen=options.filter(w=>!(p.weaponHistory||[]).includes(w.id)),eligible=unseen.length?unseen:options,w=eligible[Math.floor(rng()*eligible.length)];
+ if(w){const offer={...w,weapon:true,desc:"Acquire weapon · "+w.desc+" · All mutations retained"};
+ if(picks.length<3)picks.push(offer);else picks[picks.findIndex(m=>m!==owned[0])]=offer;}
  }return picks;
 }
 const TAU = Math.PI * 2;
@@ -176,7 +176,7 @@ export function sonarProfile(p){
 
 export class Game {
   constructor(canvas, music, ui, meta=null) {
-    this.meta=meta;this.runSuperDNA=0;this.labyrinthEligible=false;
+    this.meta=meta;this.runSuperDNA=0;this.labyrinthEligible=false;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:true};this.nextMutationAt=0;
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.music = music;
@@ -226,7 +226,7 @@ export class Game {
   }
 
   start(zone = 0, tutorial=false) {
-    this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.labyrinthEligible=!tutorial&&!!this.meta?.profile.wins;this.resize();
+    this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.labyrinthEligible=!tutorial&&!!this.meta?.profile.wins;this.resize();
     this.zone = zone;
     this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
     this.score = 0; this.eatenMass = 0;
@@ -245,6 +245,7 @@ export class Game {
       dashing: 0,
       arsenal: {}, coolMul: 1, weaponId:randomWeapon(Math.random,tutorial?null:this.meta?.profile).id, weaponCd:0, aimFace:0, attackT:0,
     };
+    this.player.weaponSlots=[this.player.weaponId];this.player.weaponHistory=[this.player.weaponId];
     initWeaponVisual(this.player,true);this.releaseSteering(true);this.releaseAim();
     this._syncR(this.player);resetBodyRig(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
@@ -264,7 +265,7 @@ export class Game {
   _startTutorial(){
     this.tutorial={phase:"move",step:1,total:7,anchor:{x:this.player.x,y:this.player.y},target:null,foodNode:-1};
     this.foods=[];this.critters=[];this.gates=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.beams=[];this.swings=[];
-    this.equipWeapon("needle");initWeaponVisual(this.player,true);
+    this.player.weaponSlots=["needle"];this.player.weaponHistory=["needle"];this.equipWeapon("needle");initWeaponVisual(this.player,true);
     this._tutorialMessage("Swim","Touch the left half and drag. Swim away from your starting point. The stick moves you relative to its center; release to glide.");
   }
   _tutorialMessage(title,body){
@@ -336,6 +337,7 @@ export class Game {
   }
 
   _buildWorld() {
+    if(this.runRecord)this.runRecord.maxPressureSeconds=0;
     const z = this.zone;
     this.depthNodes=0;this.bossesSpawned=0;this.bossesDefeated=0;this.formRewardPending=false;this.formRewardClaimed=false;this.boss=null;this.enemyShots=[];this.spawnClock=0;this.overpressure=0;this._stressWarning=false;this._apexToast=false;
     this.foods = []; this.critters = []; this.particles = []; this.floaters = [];
@@ -463,7 +465,42 @@ export class Game {
   releaseSteering(hard=false){this.pointer.down=false;this.moveVector=null;if(hard&&this.player){this.player.vx=0;this.player.vy=0;}}
   setAim(x,y){const d=Math.hypot(x,y);if(d>.01){this.aim={x:x/d,y:y/d,active:true};if(this.player)this.player.aimFace=Math.atan2(y,x); }else this.releaseAim();}
   releaseAim(){this.aim.active=false;releaseWeaponVisual(this.player);}
-  equipWeapon(id){if(!availableWeapons(this.tutorial?null:this.meta?.profile).some(w=>w.id===id))return false;this.player.weaponId=id;this.player.weaponCd=0;this.player.attackT=0;this.player.prismTarget=null;this.player.prismCharge=0;this.player.prismNodes={};this.shots=[];this.hazards=[];this.beams=[];this.swings=[];initWeaponVisual(this.player);return true;}
+  slotCapacity(){return this.tutorial?1:weaponSlotCapacity(this.meta?.profile);}
+  loadout(){const p=this.player;if(!p)return [];if(!Array.isArray(p.weaponSlots))p.weaponSlots=p.weaponId?[p.weaponId]:[];return p.weaponSlots;}
+  needsReplacement(id){const slots=this.loadout();return !slots.includes(id)&&slots.length>=this.slotCapacity()&&slots.length>1;}
+  _awardSlot(id){
+    if(this.tutorial||!this.meta?.achievement?.(id))return false;
+    this.ui.metaChanged?.();const name=SLOT_ACHIEVEMENTS.find(a=>a.id===id)?.name||id;
+    this.ui.slotUnlocked?.(name,this.slotCapacity());return true;
+  }
+  _checkCollection(){
+    const p=this.player;if(!p||this.tutorial||this.meta?.profile?.achievements?.includes("complete-collection"))return;
+    if(MUTATIONS.every(m=>p.muts.some(n=>n.id===m.id))&&WEAPONS.every(w=>(p.weaponHistory||[]).includes(w.id)))this._awardSlot("complete-collection");
+  }
+  _activateWeapon(id){
+    const p=this.player;if(!availableWeapons(this.tutorial?null:this.meta?.profile).some(w=>w.id===id))return false;
+    const cooldown=p.weaponCd||0;p.weaponId=id;p.weaponCd=cooldown;p.attackT=0;p.prismTarget=null;p.prismCharge=0;p.prismNodes={};initWeaponVisual(p);
+    p.weaponHistory=[...new Set([...(p.weaponHistory||[]),id])];this._checkCollection();return true;
+  }
+  equipWeapon(id){ // Existing direct equip API replaces the active slot.
+    const p=this.player;if(!availableWeapons(this.tutorial?null:this.meta?.profile).some(w=>w.id===id))return false;
+    const slots=this.loadout(),held=slots.indexOf(id),index=Math.max(0,slots.indexOf(p.weaponId));
+    if(held<0){if(slots.length)slots[index]=id;else slots.push(id);}
+    return this._activateWeapon(id);
+  }
+  acquireWeapon(id,replaceIndex=null){
+    if(!availableWeapons(this.tutorial?null:this.meta?.profile).some(w=>w.id===id))return false;
+    const slots=this.loadout();if(slots.includes(id))return this._activateWeapon(id);
+    if(slots.length<this.slotCapacity())slots.push(id);
+    else{const i=slots.length===1?0:replaceIndex;if(!Number.isInteger(i)||i<0||i>=slots.length)return false;slots[i]=id;}
+    return this._activateWeapon(id);
+  }
+  switchWeapon(index){
+    if(!this.running||this.paused||this.pendingEvolve||this.over||(this.won&&!this.postAscension))return false;
+    const id=this.loadout()[index];if(!id||id===this.player.weaponId)return false;
+    if(!this._activateWeapon(id))return false;this.ui.hud(this._hudState());return true;
+  }
+  declineSecret(){if(!this.pendingSecret||!this.pendingEvolve)return false;this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;return true;}
   _weaponHit(e,damage,stats,angle=0){
     if(e.mass<=0)return;
     const p=this.player,crit=Math.random()<Math.min(1,stats.crit+musicAdaptations(p,this.rhythm).crit);
@@ -553,7 +590,7 @@ export class Game {
     dmg*=1-musicAdaptations(p,this.rhythm).guard;
     const d=Math.hypot(p.x-x,p.y-y)||1;
     if(mastery(p,'ghost')&&(p.phaseReady??0)<=this.time){p.phaseReady=this.time+8;p.bioPhaseAt=this.time;p.iframes=1.4;this._floater(p.x,p.y,'PHASE','#bdf3ff');return false;}
-    p.hp=Math.max(0,p.hp-dmg*(p.damageTaken||1));p.iframes=.85+(p.hitGuard||0);p.lastHurt=this.time;
+    const hpBefore=p.hp;p.hp=Math.max(0,p.hp-dmg*(p.damageTaken||1));if(p.hp<hpBefore&&this.boss&&!this.labyrinth)this.boss.flawless=false;p.iframes=.85+(p.hitGuard||0);p.lastHurt=this.time;
     p.vx+=(p.x-x)/d*220;p.vy+=(p.y-y)/d*220;
     this.combo=0;this.music.setCombo(0);this.music.hurt();this.ui.hurt();
     this._burst(p.x,p.y,"#ff6b81",16,270);this._floater(p.x,p.y-20,"-"+Math.round(dmg*(p.damageTaken||1))+" HP","#ff6b81");
@@ -568,7 +605,7 @@ export class Game {
     if(this.depthNodes<ROW_SIZE||this.bossesSpawned||this.boss)return;
     this.bossesSpawned++;
     const p=this.player,z=this.zone,e=this._mkCritter("leviathan"),a=Math.random()*TAU;
-    e.boss=true;e.depthIndex=z;e.thorned=z>=2;e.name=["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"][z];
+    e.boss=true;e.flawless=true;e.depthIndex=z;e.thorned=z>=2;e.name=["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"][z];
     e.x=clamp(p.x+Math.cos(a)*500,130,this.world-130);e.y=clamp(p.y+Math.sin(a)*500,130,this.world-130);
     e.mass=200+z*45;this._syncR(e);constrainArena(this.world,e,e.r+8);if(Math.hypot(e.x-p.x,e.y-p.y)<300)this._placeThreatNearPlayer(e);e.maxHp=this.tutorial?480:guardianHP(z);e.hp=e.maxHp;if(this.tutorial){Object.assign(e,this._tutorialPoint(210,0));e.specialCd=2;}
     e.attackT=2.2;e.chargeT=0;e.aimT=0;e.attackIndex=0;e.pattern=null;e.specialCd=this.tutorial?2:6;e.special=null;e.recovery=0;e.shellT=0;e.hue=[.06,.72,.84,.96,.45,.04,.56,.92][z];this.boss=e;this.critters.push(e);
@@ -587,7 +624,7 @@ export class Game {
     // Environmental stress is not a hit: dash, shield and armor cannot stop it.
     // Rate increases without bound, as a percentage of maximum vitality, so camping cannot last forever.
     const rate=.012+.0012*this.overpressure;
-    p.hp=Math.max(0,p.hp-p.maxHp*rate*dt);
+    const before=p.hp;p.hp=Math.max(0,p.hp-p.maxHp*rate*dt);if(p.hp<before&&this.boss&&!this.labyrinth)this.boss.flawless=false;
     if(p.hp<=0){this._die();return true;}return false;
   }
   _bossAI(e,dt) {
@@ -681,8 +718,8 @@ export class Game {
     if(e.kind==='burster'&&byWeapon){for(let i=0;i<8&&this.enemyShots.length<160;i++){const a=i*TAU/8;this.enemyShots.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175,r:5,life:2,dmg:7+this.zone});}}
     if(byWeapon&&this.player.killHeal){this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.killHeal);this.player.bioHealAt=this.time;}
     if(e.ancient&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];this.ui.toast("Ancient guardian defeated · claim its organ");}
-    else if(e.boss&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];for(const other of this.critters)if(other!==e)other.mass=0;this.labyrinth.bossDefeated=true;if(this.meta){this.runSuperDNA+=this.meta.guardian();this.meta.labyrinthVictory();this.ui.metaChanged?.();}this.ui.toast("Architect defeated · +1 Super DNA");}
-    else if(e.boss){if(!this.tutorial&&this.meta){this.runSuperDNA+=this.meta.guardian();this.ui.metaChanged?.();}this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];for(const child of this.critters)if(child.guardianBrood)child.guardianBrood=false;this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!"+(!this.tutorial&&this.meta?" · +1 Super DNA":""));this.music.chime("evolve");}
+    else if(e.boss&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];for(const other of this.critters)if(other!==e)other.mass=0;this.labyrinth.bossDefeated=true;if(this.meta){this.runSuperDNA+=this.meta.guardian();const first=!this.meta.profile?.labyrinthWins;this.meta.labyrinthVictory();if(first){this.ui.slotUnlocked?.('Beyond Ascension',this.slotCapacity());}this.ui.metaChanged?.();}this.ui.toast("Architect defeated · +1 Super DNA");}
+    else if(e.boss){if(!this.tutorial&&e.flawless===true)this._awardSlot('flawless-'+e.depthIndex);if(!this.tutorial&&this.meta){this.runSuperDNA+=this.meta.guardian();this.ui.metaChanged?.();}this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];for(const child of this.critters)if(child.guardianBrood)child.guardianBrood=false;this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!"+(!this.tutorial&&this.meta?" · +1 Super DNA":""));this.music.chime("evolve");}
     this._burst(e.x, e.y, "#ffffff", 26, 420);
     this._burst(e.x, e.y, "#ffd479", 14, 300);
     if (byWeapon) {
@@ -780,6 +817,7 @@ export class Game {
 
   _beginAscension() {
     if(this.won||this.over)return;
+    if(!this.tutorial&&this.runRecord?.startedAtZero&&this.runRecord.peakPressure<2)this._awardSlot('low-pressure-victory');
     if(!this.tutorial&&this.meta){this.meta.victory();this.ui.metaChanged?.();}
     this.won=true;this.postAscension=false;this.ascendT=0;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
     this.music.setBoss(false);this.music.setPressure(0);this.music.chime("win");
@@ -866,7 +904,7 @@ export class Game {
       room.claimed=true;
       if(room.type==="heal"){p.hp=Math.min(p.maxHp,p.hp+p.maxHp*.35);this.ui.toast("Symbiotic sanctuary · 35% vitality restored");}
       else if(room.reward==="cache"){p.dnaXP+=dnaCost(p)*.65;this.ui.toast("Hidden DNA cache · evolution energy recovered");}
-      else{const id=room.reward,name=WEAPONS.find(w=>w.id===id).name,newUnlock=this.meta?.discover(id);this.ui.metaChanged?.();this.ui.toast(newUnlock?(this.meta.saved?name+" permanently unlocked · equipped":name+" unlocked for now · save unavailable"):name+" discovered · equipped");if(this.meta?.profile.unlocked.includes(id))this.equipWeapon(id);}
+      else{const id=room.reward,w=WEAPONS.find(w=>w.id===id),name=w.name,newUnlock=this.meta?.discover(id);this.ui.metaChanged?.();this.ui.toast(newUnlock?(this.meta.saved?name+" permanently unlocked":name+" unlocked for now · save unavailable"):name+" discovered");if(this.meta?.profile.unlocked.includes(id)){if(!this.acquireWeapon(id)){this.pendingSecret=true;this.pendingEvolve=true;this.pendingChoices=[{...w,weapon:true,secretReward:true}];this.ui.evolve(this.pendingChoices,"secret");return true;}}}
       this.music.chime("evolve");this._burst(p.x,p.y,"#d7ffe6",30,200);
     }
     for(const l of room.links){
@@ -954,7 +992,7 @@ export class Game {
       key: this.music.keyLabel(),
       pressure: this.pressure, maxPressure: this.maxPressure,
       depthTime: this.depthTime, pressGrace: this.pressGraceSec, pressTick: this.pressTickSec,
-      weapon: wname,hp:p.hp,maxHp:p.maxHp,gateReady:this._gateReady(),bossName:this.boss?.name,bossMechanic:this.boss?.special?BOSS_SPECIALS[this.zone][0]:this.boss?.shellT>0?'Crystal Shell':this.boss?.recovery>0?'Exposed':'',bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,bossPhase:this.boss?.architect?this.boss.labPhase:null,bossPhaseHp:this.boss?.phaseHp||null,postAscension:!!this.postAscension,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
+      weapon: wname,weaponSlots:Array.from({length:this.slotCapacity()},(_,i)=>{const id=this.loadout()[i],w=WEAPONS.find(w=>w.id===id);return w?{id:w.id,name:w.name,glyph:w.glyph,hue:w.hue,active:id===p.weaponId}:null;}),hp:p.hp,maxHp:p.maxHp,gateReady:this._gateReady(),bossName:this.boss?.name,bossMechanic:this.boss?.special?BOSS_SPECIALS[this.zone][0]:this.boss?.shellT>0?'Crystal Shell':this.boss?.recovery>0?'Exposed':'',bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,bossPhase:this.boss?.architect?this.boss.labPhase:null,bossPhaseHp:this.boss?.phaseHp||null,postAscension:!!this.postAscension,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
       needler: p.needler || 0,
     };
   }
@@ -1068,6 +1106,7 @@ export class Game {
       // pressure wave spawns at the edges, never on top of the player
       for(let i=0;i<[0,2,3,4,6,10,16][this.pressure];i++)this._spawnPressureBeast();
     }
+    if(!this.tutorial&&!this.labyrinth){const a=this.runRecord;a.peakPressure=Math.max(a.peakPressure,this.pressure);a.maxPressureSeconds=this.pressure===this.maxPressure?a.maxPressureSeconds+dt:0;if(a.maxPressureSeconds>=30)this._awardSlot('pressure-survivor');}
     if(!this.tutorial&&!this.labyrinth&&this._applyOverpressure(dt))return;
     // Continuous pressure director: spawn near the player, not scripted waves.
     const profile=pressureProfile(this.pressure,this.zone);
@@ -1220,7 +1259,7 @@ export class Game {
     this.ui.hud(this._hudState());
 
     // Each full DNA bar earns a mutation, even after all depth nodes are full.
-    if (p.dnaXP >= dnaCost(p) && !this.pendingEvolve && !this.won) {
+    if (p.dnaXP >= dnaCost(p) && !this.pendingEvolve && !this.won && (this.tutorial||this.time>=this.nextMutationAt)) {
       p.dnaXP -= dnaCost(p); this.pendingEvolve = true; this.music.chime("evolve");
       this.pendingChoices=this.tutorial?this._tutorialOffers():mutationOffer(p,Math.random,this.meta?.profile);
       this.ui.evolve(this.pendingChoices,"mutation");
@@ -1498,24 +1537,24 @@ export class Game {
   }
 
   skipMutation(){
-    if(!this.pendingEvolve||this.formRewardPending||this.pendingChoices?.some(m=>m.form)||this.won||this.over)return false;
+    if(!this.pendingEvolve||this.pendingSecret||this.formRewardPending||this.pendingChoices?.some(m=>m.form)||this.won||this.over)return false;
     const p=this.player;p.maxHp+=15;p.hp=p.maxHp;p.nodes++;
-    this.pendingEvolve=false;this.pendingChoices=null;
+    this.pendingEvolve=false;this.pendingChoices=null;this.nextMutationAt=this.time+3;
     this._recordDepthNode();this.ui.toast("Vitality adaptation · +15 max HP · Fully healed");
     this._burst(p.x,p.y,"#a5ffcc",24,180);this.ui.hud(this._hudState());return true;
   }
-  chooseMutation(m) {
+  chooseMutation(m,replaceIndex=null) {
     if(!this.pendingEvolve||!this.pendingChoices?.includes(m)||this.won||this.over)return;
     const p=this.player;
     if(m.form&&!this.formRewardPending)return;
-    if(m.weapon){if(!this.equipWeapon(m.id))return;p.nodes++;this.pendingEvolve=false;this.pendingChoices=null;this._recordDepthNode();this.ui.toast(m.glyph+' '+m.name+' equipped · mutations retained');this.ui.hud(this._hudState());return;}
+    if(m.weapon){if(!this.acquireWeapon(m.id,replaceIndex))return;const secret=!!m.secretReward;this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;if(!secret){p.nodes++;this._recordDepthNode();this.nextMutationAt=this.time+3;}this.ui.toast(m.glyph+' '+m.name+' equipped · mutations retained');this.ui.hud(this._hudState());return;}
     if(!m.form&&(!availableContent(m.id,this.tutorial?null:this.meta?.profile)||mastery(p,m.id)||mutationLevel(p,m.id)>=10&&!m.super||m.super&&mutationLevel(p,m.id)!==10))return;
     m.apply(p);
     if(m.form){
       p.forms.push(m.id);p.form=formSummary(p);p.stage++;this.formRewardPending=false;this.formRewardClaimed=true;
       this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this.ui.toast("Metamorphosis: "+m.name+" · Tier "+(m.level||1)+" · Anatomy retained"+(this.zone===7?" · Ascension":" · Dive unlocked!"));
     }else{
-      p.muts.push(m);p.nodes++;p.mass+=2;
+      p.muts.push(m);p.nodes++;p.mass+=2;this.nextMutationAt=this.time+3;this._checkCollection();
       const newSynergies=synergies(p);
       this.ui.toast((m.super?"✦ SUPER EVOLUTION · ":"")+m.glyph+" "+m.name+(newSynergies.length?" · "+newSynergies.join(" · "):""));
       this._recordDepthNode();
