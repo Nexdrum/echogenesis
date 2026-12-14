@@ -126,7 +126,7 @@ export function morphology(p){
  const forms=formLevels(p),levels={};for(const m of p.muts||[]){const x=levels[m.id]||(levels[m.id]={level:0,super:false});if(m.super)x.super=true;else x.level=Math.min(10,x.level+1);}
  const traits=Object.entries(TRAIT_ANATOMY).filter(([id])=>levels[id]).map(([id,[style,hue]],index)=>{const v=levels[id],n=v.level,superForm=v.super;return {id,style,hue,level:n,super:superForm,size:.13+n*.027+(superForm?.18:0),count:Math.min(4,1+Math.floor(n/4)+(superForm?1:0)),slot:Object.keys(TRAIT_ANATOMY).indexOf(id)};});
  const level=id=>levels[id]?.level||0,superOf=id=>levels[id]?.super?1:0;
- return {forms,traits,segments:3+forms.serpentine*2+Math.min(2,forms.colonial),width:.76+Math.min(.40,.055*forms.carapace+.04*forms.medusoid+.012*level("membrane")),length:.91+Math.min(.30,.055*forms.raptorial+.012*level("damage")),spacing:.59+Math.min(.15,.025*forms.serpentine),armor:forms.carapace,radial:forms.medusoid,predator:forms.raptorial,colony:forms.colonial,fin:level("fins")/10+superOf("fins")*.55,stiffness:1+forms.carapace*.22};
+ return {forms,traits,levels,segments:3+forms.serpentine*2+Math.min(2,forms.colonial),width:.76+Math.min(.40,.055*forms.carapace+.04*forms.medusoid+.012*level("membrane")),length:.91+Math.min(.30,.055*forms.raptorial+.006*level("damage")),spacing:.59+Math.min(.15,.025*forms.serpentine),armor:forms.carapace,radial:forms.medusoid,predator:forms.raptorial,colony:forms.colonial,fin:level("fins")/10+superOf("fins")*.55,stiffness:1+forms.carapace*.22};
 }
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -167,12 +167,49 @@ function bodyTransform(p,beat=0,t=0){
 const rotatePoint=(x,y,a)=>({x:x*Math.cos(a)-y*Math.sin(a),y:x*Math.sin(a)+y*Math.cos(a)});
 const add=(p,v)=>({x:p.x+v.x,y:p.y+v.y});
 const localWorld=(p,x,y,a)=>add(p,rotatePoint(x*p.r,y*p.r,a));
+// Shared anatomy: 35 traits are mapped to a small number of spatially
+// reserved systems. No generic passive cells are placed in the torso.
+export const ANATOMY_SYSTEMS={
+ crown:["damage","over","reach","multi","crit","venom","frost","resonance","vampire","piercing","force","criticalcore","beatfiber","offbeat","downcrit","harmonicreach"],
+ locomotion:["fins","motionfiber"],defense:["membrane","ghost","recovery","kickguard"],
+ circulation:["heart","regen","renewal","choir","backbeatheal"],
+ metabolism:["gut","nutrition","melodyyield","gills","maw"],sensory:["sonar","scent","adhesion"]
+};
+const levelOf=(m,id)=>m.levels?.[id]?.level||0;
+const mature=(m,id)=>!!m.levels?.[id]?.super;
+const growth=(m,id)=>Math.min(1.5,levelOf(m,id)/10+(mature(m,id)?.5:0));
+const stage=(m,id)=>levelOf(m,id)>0||mature(m,id);
+export function integratedAnatomy(m){
+ const muscle=growth(m,"damage"),impact=growth(m,"force"),nerve=growth(m,"over"),reach=growth(m,"reach");
+ return {socketScale:1+.26*muscle+.10*impact,tendrilWidth:1+.28*muscle,tendrilLength:1+.37*reach,
+  spikes:mature(m,"piercing"),nerveCount:stage(m,"over")?1+Math.floor(levelOf(m,"over")/4):0,
+  shell:growth(m,"piercing"),crystal:growth(m,"frost"),core:growth(m,"criticalcore"),receptors:growth(m,"crit"),
+  resonance:growth(m,"resonance"),venom:growth(m,"venom"),vascular:growth(m,"vampire"),links:growth(m,"multi")};
+}
+// Same geometry for the defensive crown spikes in render and collision.
+function crownRoots(p,body){
+ const m=body.m;
+ return Array.from({length:CROWN_NODES},(_,i)=>{const angle=i*TAU/CROWN_NODES,root=localWorld(p,Math.cos(angle)*m.length*.87*body.sx,Math.sin(angle)*m.width*.94*body.sy,body.a);return {id:i,angle:angle+body.a,...root};});
+}
+function nodeSpikes(root,r,a){
+ if(!a.spikes)return [];
+ return [-1,1].map(side=>{const at=(x,y)=>({x:root.x+r*(x*Math.cos(root.angle)-y*Math.sin(root.angle)),y:root.y+r*(x*Math.sin(root.angle)+y*Math.cos(root.angle))});
+ return {root:root.id,side,base:at(.025,side*.155*a.socketScale),edge:at(.12,side*.20*a.socketScale),tip:at(.64,side*.23*a.socketScale)};});
+}
+export function crownContactSpikes(p,t=0,beat=0){
+ const body=bodyTransform(p,beat,t),a=integratedAnatomy(body.m);
+ return a.spikes?crownRoots(p,body).flatMap(root=>nodeSpikes(root,p.r,a)):[];
+}
+export function spikeTouches(spike,x,y,r){
+ const a=spike.base,b=spike.tip,dx=b.x-a.x,dy=b.y-a.y,u=sat(((x-a.x)*dx+(y-a.y)*dy)/Math.max(1e-6,dx*dx+dy*dy));
+ return Math.hypot(x-a.x-u*dx,y-a.y-u*dy)<=r;
+}
 const ARM_IDS=["scythe","whip","lance"],EMITTER_IDS=["arc","crown","prism","chorusfan"],GLAND_IDS=["acid","broodshot","mortar","gravity","echobud"];
 // Permanent anchor positions rotate only with the torso, never with aim.
 export function weaponAnatomy(p,t=0,beat=0,aim=null,attackPlan=null){
  const q=weaponPose(p,t,beat),body=bodyTransform(p,beat,t),a=aim??p.aimFace??q.a,m=body.m,id=q.id,r=p.r;
  const family=ARM_IDS.includes(id)?"limb":EMITTER_IDS.includes(id)?"emitter":GLAND_IDS.includes(id)?"gland":"skeletal";
- const roots=Array.from({length:CROWN_NODES},(_,i)=>{const angle=i*TAU/CROWN_NODES,root=localWorld(p,Math.cos(angle)*m.length*.87*body.sx,Math.sin(angle)*m.width*.94*body.sy,body.a);return {id:i,angle:angle+body.a,...root};});
+ const roots=crownRoots(p,body),anatomy=integratedAnatomy(m);
  const explicit=attackPlan!==null||aim!==null,plan=attackPlan??(aim!==null?crownAttackPlan(p,a):p.special?.active?crownAttackPlan(p,a,1):[]);
  const selected=new Map(plan.map(v=>[v.id,v])),tracking=p.visual?.crownAim??a;
  const maxLen=({scythe:1.23,whip:1.58,lance:1.32,needle:.94,rail:1.18,cryospike:1.08,arc:1.13,crown:.84,prism:1.04,chorusfan:.98,acid:.92,broodshot:.94,mortar:1.02,gravity:.93,echobud:.93})[id]||1;
@@ -184,7 +221,7 @@ export function weaponAnatomy(p,t=0,beat=0,aim=null,attackPlan=null){
    const strength=live?.strength||0,blend=live?.blend||0,active=!!live?.active,hot=live?.hot||0;
    const angle=live?tracking+angleDiff(live.angle,tracking)*blend:tracking,delta=angleDiff(angle,root.angle),bias=Math.cos(delta),normal={x:Math.cos(root.angle),y:Math.sin(root.angle)},wob=.13*Math.sin(t*4+root.id*1.9+(p.wob||0));
    const idleLen=.32+.16*(bias+1)/2+.025*Math.sin(t*5+root.id);
-   const len=r*maxLen*(idleLen+(1-idleLen)*strength);
+   const len=r*maxLen*anatomy.tendrilLength*(idleLen+(1-idleLen)*strength);
    const recoil=["needle","rail","mortar","cryospike"].includes(id)?.13*hot:0;
    const localBend=clamp(delta+(live?.swing||0),-1.38,1.38)*(.39+.61*strength)+wob*(1-strength*.5);
    const bend=root.angle+localBend;
@@ -194,17 +231,23 @@ export function weaponAnatomy(p,t=0,beat=0,aim=null,attackPlan=null){
    return {root,tip,elbow,active,retracting:!active&&blend>0,primary:!!(active&&(action?.primary??state?.primary)),angle:action?.angle??(active?live.angle:bend),orientation,bladeSwing:live?.bladeSwing||0,hot,blend,strength,extension:idleLen+(1-idleLen)*strength,bend};
  });
  const primary=parts.find(q=>q.primary)||parts.reduce((best,q)=>Math.abs(angleDiff(a,q.root.angle))<Math.abs(angleDiff(a,best.root.angle))?q:best,parts[0]);
- return {q,family,parts,muzzle:{...primary.tip,angle:primary.angle},angle:a,body};
+ return {q,family,parts,muzzle:{...primary.tip,angle:primary.angle},angle:a,body,anatomy};
 }
 
 export function weaponTip(p,t=0,beat=0,aim=null){return weaponAnatomy(p,t,beat,aim).muzzle;}
 export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
- const rig=weaponAnatomy(p,t,beat),{q,family,parts}=rig,r=p.r,id=q.id,h=p.visual?.hue??q.hue,accent=q.accent;
+ const rig=weaponAnatomy(p,t,beat),{q,family,parts,anatomy:bio}=rig,m=rig.body.m,r=p.r,id=q.id,h=p.visual?.hue??q.hue,accent=q.accent;
  const col=(hh,l,a)=>"hsla("+hh+" 66% "+l+"% / "+a+")";
  const oval=(x,y,rx,ry,a,hh,alpha=.6)=>{c.save();c.translate(x,y);c.rotate(a);const g=c.createRadialGradient(-rx*.2,-ry*.2,0,0,0,Math.max(rx,ry));g.addColorStop(0,col(hh,73,.48*alpha));g.addColorStop(.6,col(hh,37,.65*alpha));g.addColorStop(1,col(hh,26,.5*alpha));c.beginPath();c.ellipse(0,0,Math.max(.1,rx),Math.max(.1,ry),0,0,TAU);c.fillStyle=g;c.fill();c.strokeStyle=col(hh,77,.65*alpha);c.lineWidth=Math.max(.6,r*.033);c.stroke();c.restore();};
  const tube=(root,elbow,tip,width,endWidth,hue,alpha)=>{const d=unit(elbow.x-root.x,elbow.y-root.y),e=unit(tip.x-elbow.x,tip.y-elbow.y),n={x:-d.y,y:d.x},nn={x:-e.y,y:e.x};c.beginPath();c.moveTo(root.x+n.x*width,root.y+n.y*width);c.quadraticCurveTo(elbow.x+nn.x*width,elbow.y+nn.y*width,tip.x+nn.x*endWidth,tip.y+nn.y*endWidth);c.lineTo(tip.x-nn.x*endWidth,tip.y-nn.y*endWidth);c.quadraticCurveTo(elbow.x-nn.x*width,elbow.y-nn.y*width,root.x-n.x*width,root.y-n.y*width);c.closePath();c.fillStyle=col(hue,45,.28*alpha);c.fill();c.strokeStyle=col(hue,78,.51*alpha);c.lineWidth=r*.035;c.stroke();c.beginPath();c.moveTo(root.x,root.y);c.quadraticCurveTo(elbow.x,elbow.y,tip.x,tip.y);c.strokeStyle=col(accent,80,.4*alpha);c.lineWidth=r*.025;c.stroke();};
  const blade=(x,y,a,l,w,hh)=>{c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(-l*.18,-w);c.quadraticCurveTo(l*.48,-w*1.65,l,0);c.quadraticCurveTo(l*.34,w*.8,-l*.18,w);c.closePath();c.fillStyle=col(hh,53,.35);c.fill();c.strokeStyle=col(hh,82,.70);c.lineWidth=r*.038;c.stroke();c.restore();};
  c.save();c.globalCompositeOperation="source-over";c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.72:1;
+ const signal=p.bioSignals||{},off=signal.off||0,kick=beat||0;
+ // Connections run behind the sockets, never over the weapon tips.
+ if(bio.links||bio.vascular||bio.nerveCount||bio.venom){
+  const paths=[["links",bio.links,.83,h],["vascular",bio.vascular,.53,344],["venom",bio.venom,.69,106],["nerve",bio.nerveCount,.92,200]];
+  for(const [kind,value,fraction,hh] of paths){if(!value)continue;c.beginPath();for(let i=0;i<=parts.length;i++){const a=parts[i%parts.length].root,x=p.x+(a.x-p.x)*fraction,y=p.y+(a.y-p.y)*fraction;if(i===0)c.moveTo(x,y);else c.lineTo(x,y);}c.closePath();c.strokeStyle=col(hh,72,.23+.12*Math.min(1,value)+(kind==="nerve"?off*.19:kind==="vascular"?(signal.hit||0)*.18:0));c.lineWidth=r*(.018+.012*Math.min(1,value));c.stroke();}
+ }
  for(const part of parts){
   const {root,elbow,tip,strength,blend,hot}=part,alpha=.47+.18*blend+.35*strength,angle=part.orientation,k=r*(.52+.48*strength),z=id;
   const dot=(x,y,rx,ry,a=angle,hh=accent)=>oval(x,y,rx,ry,a,hh,alpha);
@@ -213,9 +256,28 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
   const off=(p,dx,dy)=>({x:p.x+Math.cos(angle)*dx-Math.sin(angle)*dy,y:p.y+Math.sin(angle)*dx+Math.cos(angle)*dy});
   const line=(a,b,hh=accent,w=.028)=>{c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.strokeStyle=col(hh,80,.60*alpha);c.lineWidth=r*w;c.stroke();};
   // All fifteen share exactly the same nine root sockets.
-  dot(root.x,root.y,r*.12,r*.115,root.angle,h);
+  // A single compound socket: base muscle, paired flanks, outer rim,
+  // inner nerve/receptor slots. All nine get exactly the same modifications.
+  const ns=r*bio.socketScale,at=(x,y)=>({x:root.x+Math.cos(root.angle)*ns*x-Math.sin(root.angle)*ns*y,y:root.y+Math.sin(root.angle)*ns*x+Math.cos(root.angle)*ns*y});
+  const nodeLine=(pts,hh,a=.55,w=.027)=>{c.beginPath();c.moveTo(pts[0].x,pts[0].y);for(let i=1;i<pts.length;i++)c.lineTo(pts[i].x,pts[i].y);c.strokeStyle=col(hh,77,a);c.lineWidth=r*w;c.stroke();};
+  const rootPulse=1+.09*kick*growth(m,"beatfiber")+.05*strength*growth(m,"force");
+  oval(root.x,root.y,ns*.12*rootPulse,ns*.115,root.angle,h,.9);
+  if(bio.core){const a=at(-.065,0);c.save();c.translate(a.x,a.y);c.rotate(root.angle);const x=ns*(.05+.025*bio.core);c.beginPath();c.moveTo(-x,0);c.lineTo(0,-x*.8);c.lineTo(x,0);c.lineTo(0,x*.8);c.closePath();c.fillStyle=col(43,65,.29);c.fill();c.strokeStyle=col(43,83,.52+(signal.down||0)*.13);c.lineWidth=r*.018;c.stroke();c.restore();}
+  for(const side of [-1,1]){
+   if(bio.shell||bio.crystal){const a=at(-.11,side*.08),b=at(-.06,side*(.13+.025*bio.shell)),d=at(.075,side*.13),e=at(.11,side*.075);c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.lineTo(d.x,d.y);c.lineTo(e.x,e.y);c.closePath();c.fillStyle=col(bio.crystal?205:h,51,.20+.10*bio.shell);c.fill();c.strokeStyle=col(bio.crystal?205:h,83,.34+.11*bio.crystal);c.lineWidth=r*.025;c.stroke();if(mature(m,"frost"))nodeLine([b,at(-.02,side*.17),d],205,.55,.018);}
+   if(bio.venom){const a=at(-.16,side*.085);oval(a.x,a.y,ns*(.036+.025*bio.venom),ns*.045,root.angle,105,.72);nodeLine([a,at(-.08,side*.035),at(.04,side*.02)],105,.42,.018);}
+   if(bio.receptors||stage(m,"downcrit")){const a=at(.045,side*.112);oval(a.x,a.y,ns*(.024+.018*bio.receptors),ns*.035,root.angle,45,.64+.25*(signal.down||0));if(mature(m,"crit")){const b=at(.075,side*.145);nodeLine([a,b,at(.04,side*.16)],45,.58,.018);}}
+   if(bio.nerveCount||stage(m,"offbeat")){const n=Math.max(1,bio.nerveCount),power=Math.max(growth(m,"over"),growth(m,"offbeat"));for(let i=0;i<n;i++){const a=at(-.16+i*.06,side*.055),b=at(-.17+i*.07,side*(.125+.018*power)),d=at(-.12+i*.07,side*.17);nodeLine([a,b,d],198,.36+off*.24,.017);if(mature(m,"offbeat"))nodeLine([b,at(-.10+i*.07,side*.115)],195,.34+off*.18,.014);}}
+   if(bio.resonance||stage(m,"harmonicreach")){const size=.10+.055*Math.max(bio.resonance,growth(m,"harmonicreach"))+.025*off;const a=at(-.02,side*.11);c.beginPath();c.ellipse(a.x,a.y,ns*size,ns*.045,root.angle,0,TAU);c.strokeStyle=col(275,78,.28+.19*hot+.17*off);c.lineWidth=r*.018;c.stroke();if(mature(m,"resonance")||mature(m,"harmonicreach")){const b=at(-.05,side*.14);c.beginPath();c.ellipse(b.x,b.y,ns*size*.82,ns*.034,root.angle,0,TAU);c.strokeStyle=col(275,80,.3+.15*off);c.stroke();}}
+   if(bio.vascular){const a=at(-.19,side*.06);nodeLine([a,at(-.13,side*.035),at(-.035,side*.025)],344,.29+(signal.hit||0)*.24,.019+.009*bio.vascular);}
+  }
+  if(growth(m,"damage")||growth(m,"force")){const n=1+Math.floor(Math.max(levelOf(m,"damage"),levelOf(m,"force"))/4);for(let j=0;j<n;j++){const x=-.10+j*.048;nodeLine([at(x,-.09),at(x-.028,0),at(x,.09)],h,.33+.12*strength,.024);}}
+  for(const s of nodeSpikes(root,r,bio)){c.beginPath();c.moveTo(s.base.x,s.base.y);c.quadraticCurveTo(s.edge.x,s.edge.y,s.tip.x,s.tip.y);c.lineTo(s.base.x,s.base.y);c.closePath();c.fillStyle=col(h,65,.26);c.fill();c.strokeStyle=col((h+25)%360,84,.70);c.lineWidth=r*.032;c.stroke();}
   const width=({scythe:.105,whip:.083,lance:.11,needle:.075,rail:.15,cryospike:.095,arc:.065,crown:.095,prism:.11,chorusfan:.10,acid:.125,broodshot:.13,mortar:.16,gravity:.14,echobud:.12})[id]||.1;
-  tube(root,elbow,tip,r*width*(.76+.24*strength),r*width*.45,h,alpha);
+  tube(root,elbow,tip,r*width*(.76+.24*strength)*bio.tendrilWidth,r*width*.45*bio.tendrilWidth,h,alpha);
+  // Super musculature and synapses may extend onto the shaft, never the tip.
+  if(mature(m,"damage")){for(let j=1;j<=3;j++){const u=.13+j*.13,p0=along(u),p1=along(u+.04),dir=unit(p1.x-p0.x,p1.y-p0.y),ww=r*width*bio.tendrilWidth*.84;nodeLine([{x:p0.x-dir.y*ww,y:p0.y+dir.x*ww},p1,{x:p0.x+dir.y*ww,y:p0.y-dir.x*ww}],h,.46,.028);}}
+  if(mature(m,"over")){const points=[along(.07),along(.24),along(.42),along(.67)];nodeLine(points,198,.42+.25*hot+.12*off,.018);const u=(t*3+root.id/9)%1,p0=along(.08+u*.58);dot(p0.x,p0.y,r*.025,r*.025,angle,198);}
   if(z==="scythe"){ // One crescent blade on each participating tendril.
    c.save();c.translate(tip.x,tip.y);c.rotate(angle+part.bladeSwing);c.beginPath();c.moveTo(-k*.26,-k*.10);c.quadraticCurveTo(k*.30,-k*.46,k*.47,k*.04);c.quadraticCurveTo(k*.13,-k*.17,-k*.12,k*.13);c.closePath();c.fillStyle=col(accent,57,.45*alpha);c.fill();c.strokeStyle=col(accent,83,.72*alpha);c.lineWidth=r*.032;c.stroke();c.restore();
   }else if(z==="whip"){for(let j=1;j<=5;j++){const p=along(j/5);dot(p.x,p.y,k*.075*(1-j*.1),k*.087*(1-j*.1),part.bend);} }
@@ -257,7 +319,14 @@ export function drawEvolvedOrganism(c,p,t,beat=0){
   c.save();c.translate(q.x,q.y);c.rotate(a);c.scale(r,r);cell(0,0,m.spacing*.64,sz,0,hue,.89);
   if(m.forms.serpentine||m.fin){for(const side of [-1,1]){const l=.18+Math.min(.46,m.fin*.3+m.forms.serpentine*.035)*(1-u*.5);c.beginPath();c.moveTo(.15,side*sz*.60);c.quadraticCurveTo(-.15,side*(sz+l),-.39,side*sz*.44);c.closePath();c.fillStyle=color(hue,62,.22);c.fill();c.strokeStyle=color(hue,81,.40);c.lineWidth=.025;c.stroke();}}
   if(m.armor&&i<Math.min(nodes.length,m.armor*2)){cell(.03,0,m.spacing*.49,sz*1.12,0,(hue+25)%360,.70);}
-  if(m.colony&&i<m.colony*2)cell(-.06,sz*.65,.16,.12,0,(hue+55)%360,.82);
+  if(m.colony&&i<m.colony*2)for(const side of [-1,1])cell(-.06,side*sz*.55,.13,.105,0,(hue+55)%360,.64);
+  // Repeated paired structures follow each actual articulated segment.
+  for(const side of [-1,1]){
+   if(growth(m,"motionfiber")){const f=growth(m,"motionfiber"),n=1+Math.floor(levelOf(m,"motionfiber")/4);for(let j=0;j<n;j++){const x=.20-j*.12,y=side*sz*.44;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x-.11,side*sz*(.80+.06*Math.sin(t*7+i)),x-.23,y);c.strokeStyle=color(hue,78,.29+.16*f);c.lineWidth=.025+.015*f;c.stroke();}}
+   if(growth(m,"gills")&&i<2+Math.floor(levelOf(m,"gills")/2)){c.beginPath();c.moveTo(.10,side*sz*.57);c.quadraticCurveTo(-.04,side*(sz+.09*growth(m,"gills")),-.14,side*sz*.57);c.strokeStyle=color(178,76,.47);c.lineWidth=.027;c.stroke();}
+   if(growth(m,"adhesion")&&i%2===0){c.beginPath();c.ellipse(-.05,side*sz*.54,.06+.025*growth(m,"adhesion"),.036,0,0,TAU);c.strokeStyle=color(hue,78,.43);c.lineWidth=.022;c.stroke();}
+   if(growth(m,"nutrition")||growth(m,"regen"))line([[.18,side*sz*.20],[0,side*sz*.35],[-.20,side*sz*.18]],growth(m,"regen")>growth(m,"nutrition")?345:82,.30+.10*(p.bioSignals?.dna||0),.021);
+  }
   c.restore();
  }
  c.translate(p.x,p.y);c.rotate(b.a);const recoil=Math.max(0,1-(p.visual?.age??1)/Math.max(.06,p.visual?.duration||.24));
@@ -266,29 +335,57 @@ export function drawEvolvedOrganism(c,p,t,beat=0){
  if(m.radial){const n=5+m.radial*2;for(let i=0;i<n;i++){const a=i*TAU/n,rr=.63+m.radial*.025,xx=Math.cos(a)*len*rr,yy=Math.sin(a)*width*rr,sz=.18+Math.min(.24,m.radial*.035);cell(xx,yy,sz*(1+beat*.15),sz*.74,a,(hue+32)%360,.85);}}
  cell(0,0,len,width,0,hue,1);
  if(m.armor){const n=2+m.armor*2;for(let i=0;i<n;i++){const a=(i+.5)*TAU/n,x=Math.cos(a)*len*.75,y=Math.sin(a)*width*.79;cell(x,y,.20+Math.min(.11,m.armor*.013),.14+Math.min(.11,m.armor*.012),a+Math.PI/2,(hue+20)%360,1);line([[x,y],[x+Math.cos(a)*.16,y+Math.sin(a)*.16]],(hue+20)%360,.58);}}
- if(m.colony){for(let i=0;i<m.colony;i++){const a=(i%2?1:-1)*(Math.PI*.55+Math.floor(i/2)*.19);cell(Math.cos(a)*len*.87,Math.sin(a)*width*.91,.23+Math.min(.10,i*.02),.20,0,(hue+60)%360,.9);}}
+ if(m.colony){for(let i=0;i<m.colony*2;i++){const a=(i%2?1:-1)*(Math.PI*.55+Math.floor(i/2)*.19);cell(Math.cos(a)*len*.87,Math.sin(a)*width*.91,.23+Math.min(.10,i*.02),.20,0,(hue+60)%360,.9);}}
  if(m.predator){const n=Math.min(8,m.predator+1);for(const side of [-1,1])for(let i=0;i<n;i++){const x=len*.53+i*.06,y=side*(.12+i*.048);line([[x,y],[x+.24+m.predator*.014,y+side*.06],[x+.15,y+side*.12]],(hue+35)%360,.68,.048);}}
  const pulse=1+.10*Math.sin(t*4)+beat*.14;cell(-.12,0,.24*pulse,.25*pulse,0,hue,.95);
  for(const side of [-1,1])line([[-.70,0],[-.30,side*.30],[.27,side*.32],[.60,side*.17]],hue,.40,.026);
- // A stable golden-angle layout keeps each trait in its original tissue sector.
- // Internal organs stay within the torso; appendages grow from the outer membrane.
- for(const tr of m.traits){const a=tr.slot*2.399963229728653,dx=Math.cos(a),dy=Math.sin(a),perp={x:-dy,y:dx},style=tr.style,hh=tr.hue;
-  const internal=["heart","sac","vein","muscle","pulse","ring","gland"].includes(style),radius=internal?.48:.90,x=dx*len*radius,y=dy*width*radius;
-  const size=tr.size*(tr.id==="beatfiber"||tr.id==="kickguard"?1+beat*.25:tr.id==="offbeat"||tr.id==="harmonicreach"?1+Math.max(0,1-beat)*.12:1);
-  const flex=.035*Math.sin(t*5+tr.slot)+Math.min(.08,Math.abs(rig.turn)*.04);
-  const n=tr.count;
-  for(let j=0;j<n;j++){const spread=(j-(n-1)/2)*size*.55,xx=x+perp.x*spread,yy=y+perp.y*spread,sz=size*(j===0?1:.82);
-   if(["heart","sac","gland","pad","muscle"].includes(style)){const long=style==="muscle"?sz*1.23:sz*.86;cell(xx,yy,long,sz*.62,a,hh,.96);if(style==="gland")line([[xx,yy],[xx+dx*sz,yy+dy*sz]],hh,.55,.025);if(style==="heart")cell(xx,yy,sz*.36*pulse,sz*.37*pulse,0,hh,.86);}
-   else if(style==="vein"){line([[xx-dx*sz*.65,yy-dy*sz*.65],[xx+perp.x*sz*.35,yy+perp.y*sz*.35],[xx+dx*sz,yy+dy*sz]],hh,.63,.025+tr.level*.0015);}
-   else if(style==="ring"||style==="pulse"||style==="veil"){c.beginPath();c.ellipse(xx,yy,sz*(style==="pulse"?pulse:1.1),sz*.70,a,0,TAU);c.strokeStyle=color(hh,79,.62);c.lineWidth=.032;c.stroke();}
-   else if(style==="plate"||style==="crystal"||style==="spike"||style==="jaw"){const l=sz*(style==="plate"?.65:1.2);c.beginPath();c.moveTo(xx-perp.x*sz*.35,yy-perp.y*sz*.35);c.lineTo(xx+dx*l,yy+dy*l);c.lineTo(xx+perp.x*sz*.35,yy+perp.y*sz*.35);c.closePath();c.fillStyle=color(hh,51,.33);c.fill();c.strokeStyle=color(hh,80,.68);c.lineWidth=.026;c.stroke();}
-   else if(style==="fin"){c.beginPath();c.moveTo(xx,yy);c.quadraticCurveTo(xx+dx*sz*1.1+perp.x*flex,yy+dy*sz*1.1+perp.y*flex,xx-dx*sz*.4-perp.x*sz*.75,yy-dy*sz*.4-perp.y*sz*.75);c.closePath();c.fillStyle=color(hh,65,.26);c.fill();c.strokeStyle=color(hh,82,.6);c.lineWidth=.027;c.stroke();}
-   else{const end=[xx+dx*sz*1.32+perp.x*flex,yy+dy*sz*1.32+perp.y*flex];line([[xx,yy],[xx+dx*sz*.57-perp.x*sz*.18,yy+dy*sz*.57-perp.y*sz*.18],end],hh,.72,style==="gill"?.042:.025);if(style==="tendril"||style==="cilia")cell(end[0],end[1],sz*.13,sz*.13,0,hh,.95);}
-  }
-  if(tr.super){ // Mature trait develops branching tissue and its own halo, not a generic crown.
-   const l=size*.92;for(const side of [-1,1]){line([[x,y],[x+dx*l*.63+perp.x*side*l*.48,y+dy*l*.63+perp.y*side*l*.48],[x+dx*l+perp.x*side*l*.66,y+dy*l+perp.y*side*l*.66]],hh,.82,.041);cell(x+dx*l+perp.x*side*l*.66,y+dy*l+perp.y*side*l*.66,size*.14,size*.14,0,hh,1);}
-   c.beginPath();c.ellipse(x,y,size*1.15,size*.82,a,0,TAU);c.strokeStyle=color(hh,82,.52);c.lineWidth=.035;c.stroke();
-  }
+ // Integrated internal and surface systems. Bilateral appendages follow the
+ // spine; each shared system has bounded dimensions and a single geometry.
+ const sig=p.bioSignals||{},off=sig.off||0,down=sig.down||0,back=sig.back||0,heal=sig.heal||0,hit=sig.hit||0,dna=sig.dna||0,choir=sig.choir||0;
+ const G=id=>growth(m,id),S=id=>mature(m,id),L=id=>levelOf(m,id);
+ const stroke=(hh,alpha,w)=>{c.strokeStyle=color(hh,78,alpha);c.lineWidth=w;c.stroke();};
+ const tissue=(hh,a)=>{c.fillStyle=color(hh,49,a);c.fill();};
+ const curve=(x,y,x1,y1,x2,y2,hh,a,w)=>{c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x1,y1,x2,y2);stroke(hh,a,w);};
+ // A single outer membrane, not separate shields for each defense.
+ const defense=Math.max(G("membrane"),G("recovery"),G("kickguard")),veil=G("ghost");
+ if(defense){const ex=.025+.055*defense+.015*beat*G("kickguard");c.beginPath();c.ellipse(0,0,len+ex,width+ex,0,0,TAU);stroke(hue,.33+.15*defense+.12*beat*G("kickguard")+.14*hit,.027+.023*defense);
+  if(S("membrane")){const n=16;c.beginPath();for(let j=0;j<=n;j++){const a=j*TAU/n,x=(len+.095)*Math.cos(a),y=(width+.095)*Math.sin(a);if(j===0)c.moveTo(x,y);else c.lineTo(x,y);}c.closePath();stroke((hue+20)%360,.56,.028);}
+  if(G("recovery")){c.beginPath();c.ellipse(0,0,len+ex+.035,width+ex+.035,0,0,TAU);stroke(hue,.17+.20*hit+.07*G("recovery"),S("recovery")?.027:.015);}
+ }
+ if(veil){const ex=.08+.045*veil;for(const side of [-1,1]){c.beginPath();c.moveTo(len*.70,side*width*.60);c.bezierCurveTo(len*.05,side*(width+ex+.04*Math.sin(t*2)),-len*.63,side*(width+ex),-len*.95,side*.34);c.quadraticCurveTo(-len*.40,side*(width*.86),len*.70,side*width*.60);c.closePath();tissue((hue+18)%360,.09+.04*veil);stroke(hue,.24+.12*(sig.phase||0),.018);if(S("ghost"))curve(len*.4,side*width*.78,-len*.2,side*(width+ex*.6),-len*.85,side*.43,hue,.26,.017);}}
+ // Heart, blood choir, regeneration, backbeat and vampirism share circulation.
+ const cardiac=Math.max(G("heart"),G("backbeatheal"),G("vampire"),G("choir"),G("regen"),G("renewal"));
+ if(cardiac){const hx=-.12,hy=0,hs=.20+.11*G("heart")+.035*back*G("backbeatheal"),hp=1+.09*Math.sin(t*5)+.10*back*G("backbeatheal");c.save();c.translate(hx,hy);c.scale(hp,hp);
+  c.beginPath();c.moveTo(-hs*.85,0);c.bezierCurveTo(-hs*1.35,-hs*.85,hs*.45,-hs*1.22,hs*.85,-hs*.42);c.quadraticCurveTo(hs*1.45,0,hs*.85,hs*.42);c.bezierCurveTo(hs*.45,hs*1.22,-hs*1.35,hs*.85,-hs*.85,0);c.closePath();tissue(345,.27+.08*choir);stroke(345,.65,.027);
+  if(S("heart")||G("backbeatheal"))for(const side of [-1,1])curve(-hs*.68,0,0,side*hs*.75,hs*.80,side*hs*.25,345,.54+.18*back,.028);
+  if(S("heart"))curve(-hs*.65,0,0,-hs*.18,hs*.85,0,345,.58,.023);c.restore();
+  const n=Math.min(4,1+Math.floor((L("heart")+L("vampire")+L("choir")+L("regen")+L("renewal"))/12));
+  for(const side of [-1,1])for(let j=0;j<n;j++){const x=-.68+j*.40,yy=side*width*(.54+.07*(j%2));curve(hx,side*.08,x*.65,side*.20,x,yy,345,.38+.12*hit+.15*choir+.08*heal,.019+.012*cardiac);if(S("vampire")||S("regen")||S("renewal"))curve(x,yy,x+.06,yy-side*.13,x+.16,yy-side*.035,345,.36+.16*heal,.015);}
+ }
+ // Metabolic coils and nutrient paths run aft of the heart.
+ const digestive=Math.max(G("gut"),G("nutrition"),G("melodyyield"));
+ if(digestive){const n=1+Math.floor(L("gut")/3)+(S("gut")?1:0),x0=-len*.36,x1=-len*.78,yy=.08+.055*G("gut");c.beginPath();c.moveTo(x0,0);for(let j=0;j<n;j++){const x=x0+(x1-x0)*(j+1)/n;c.quadraticCurveTo(x0+(x1-x0)*(j+.5)/n,(j%2?1:-1)*yy,x,0);}stroke(82,.45+.19*dna,.048+.019*G("gut"));
+  if(G("nutrition")||G("melodyyield"))for(const side of [-1,1]){const n=1+Math.floor(Math.max(L("nutrition"),L("melodyyield"))/4);for(let j=0;j<n;j++){const x=-.57+j*.32;curve(x0,0,x,side*.20,x+.08,side*width*.65,82,.30+.32*dna,.018+.007*G("nutrition"));if(S("nutrition")||S("melodyyield"))curve(x,side*.24,x+.15,side*.26,x+.20,side*.40,82,.31+.25*dna,.016);}}
+ }
+ // Mouth stays centrally aligned at the front, and does not replace a socket.
+ if(G("maw")){const x=len*.65,sy=.16+.14*G("maw"),sx=.12+.055*G("maw");c.beginPath();c.ellipse(x,0,sx,sy,0,0,TAU);c.fillStyle=color(hue,12,.55);c.fill();stroke(hue,.63,.032);const n=2+Math.floor(L("maw")/4)+(S("maw")?2:0);for(const side of [-1,1])for(let j=0;j<n;j++){const a=(j+.5)*Math.PI/n,x0=x+Math.cos(a)*sx,y0=side*Math.sin(a)*sy;line([[x0,y0],[x0-.025,y0-side*.04]],hue,.65,.025);}}
+ // Symmetric sensory feelers and chemoreceptors occupy the anterior flank,
+ // tucked behind the crown rather than competing with weapon tips.
+ const sense=Math.max(G("sonar"),G("scent"));
+ if(sense)for(const side of [-1,1]){
+  const n=1+Math.floor(L("sonar")/4)+(S("sonar")?1:0);
+  if(G("sonar"))for(let i=0;i<n;i++){const x=len*(.26-i*.11),y=side*width*.70,xx=x-.12-.035*i,yy=side*(width+.10+.14*G("sonar"));curve(x,y,x+.05,side*(width+.06),xx,yy,190,.42+.11*G("sonar"),.023);if(S("sonar"))curve(xx,yy,xx-.05,yy+side*.04,xx-.09,yy,190,.48,.018);}
+  if(G("scent"))for(let i=0;i<2+Math.floor(L("scent")/3);i++){const x=len*.32-i*.085,y=side*width*.76;curve(x,y,x-.04,y+side*.05,x-.09,y+side*(.06+.035*G("scent")),hue,.49,.019);if(S("scent"))curve(x-.03,y+side*.03,x+.02,y+side*.075,x-.04,y+side*.10,hue,.40,.015);}
+ }
+ // Ribbed pectoral fins: the membrane grows as one surface, while ribs
+ // increase gradually. Kinetic cells reinforce the spine rather than add fins.
+ if(G("fins"))for(const side of [-1,1]){const f=G("fins"),outer=width+.18+.36*f,wave=.035*Math.sin(t*5)+.055*(rig.turn||0);c.beginPath();c.moveTo(-len*.12,side*width*.66);c.bezierCurveTo(-len*.18,side*(outer+wave),-len*.67,side*(outer+.05),-len*(.92+.18*f),side*width*.54);c.quadraticCurveTo(-len*.45,side*width*.54,-len*.12,side*width*.66);c.closePath();tissue(hue,.16+.06*f);stroke(hue,.48,.025);
+  const n=2+Math.floor(L("fins")/3)+(S("fins")?1:0);for(let j=0;j<n;j++){const u=j/n;curve(-len*(.15+.52*u),side*width*.64,-len*(.30+.53*u),side*(width+.14*f),-len*(.34+.64*u),side*(outer-.18*u),hue,.36,.017);}
+ }
+ // Body side gills/pads share the posterior flank, never the head opening.
+ for(const side of [-1,1]){
+  if(G("gills"))for(let j=0;j<1+Math.floor(L("gills")/3)+(S("gills")?1:0);j++){const x=-len*.30-j*.12,y=side*width*.66;curve(x+.065,y-side*.04,x-.025,y+side*(.08+.045*G("gills")),x-.055,y-side*.015,178,.50,.025+.008*G("gills"));}
+  if(G("adhesion"))for(let j=0;j<1+Math.floor(L("adhesion")/4);j++){const x=-len*.28-j*.18,y=side*width*.48;c.beginPath();c.ellipse(x,y,.055+.026*G("adhesion"),.035+.021*G("adhesion"),0,0,TAU);stroke(hue,.55,.025);if(S("adhesion"))curve(x-.045,y,x,y+side*.037,x+.045,y,hue,.38,.015);}
  }
  c.restore();
 }

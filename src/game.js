@@ -2,7 +2,7 @@
 import { ZONE_SCORES } from "./audio.js";
 import { availableContent } from "./meta.js";
 import { LAB_WORLD, generateLabyrinth, seededRandom as seededRoomRandom, roomContains, roomPoint, constrainRoom, roomLineClear, roomRayEnd, roomPathTarget, randomRoomPoint, revealPassage, drawRoomPath, drawRoomWalls, drawOrganicPortal, labyrinthMap } from "./labyrinth.js";
-import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, drawHabitatBoundary, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep, formSummary, advanceBodyRig, resetBodyRig, crownCount, weaponAnatomy, releaseWeaponVisual } from "./biology.js";
+import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, drawHabitatBoundary, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep, formSummary, advanceBodyRig, resetBodyRig, crownCount, weaponAnatomy, releaseWeaponVisual, crownContactSpikes, spikeTouches } from "./biology.js";
 
 export const ZONE_ART = [
   { sky: ["#0b3b5e", "#061a30", "#02060f"], fog: "rgba(90,200,255,0.05)", mote: "#9fdcff", food: [0.42, 0.5, 0.13], gate: "#5df2c8" },
@@ -57,7 +57,7 @@ export const MUTATIONS=[
  stat("frost","❄","Cryogenic Cells","Hits slow targets","Absolute Chill","Stronger, longer slow"),
  stat("resonance","◎","Resonance","Hits release damaging shockwaves","Harmonic Collapse","Larger, stronger shockwaves"),
  stat("vampire","♥","Vampiric Tissue","Hits restore health","Crimson Symbiosis","Double life drain"),
- stat("piercing","➵","Piercing Tissue","More penetration or armor bypass","Phase Piercer","Unlimited projectile penetration and armor bypass"),
+ stat("piercing","➵","Piercing Tissue","More penetration or armor bypass","Phase Piercer","Unlimited penetration and armor bypass · Defensive crown spikes damage on contact"),
  stat("force","»","Impact Fibers","Stronger knockback and stagger","Seismic Force","Triple knockback"),
  stat("fins","≋","Swift Fins","+9% swim speed","Slipstream Fins","+30% swim speed",p=>{p.speedMul*=1.09;},p=>{p.speedMul*=1.3;}),
  stat("heart","♥","Deep Heart","+20 max HP and restore 30 HP","Titan Heart","+150 max HP and full heal",p=>{p.maxHp+=20;p.hp=Math.min(p.maxHp,p.hp+30);},p=>{p.maxHp+=150;p.hp=p.maxHp;}),
@@ -472,7 +472,7 @@ export class Game {
     hit*=1+.03*mutationLevel(p,"motionfiber")*(mastery(p,"motionfiber")?2:1)*Math.min(1,Math.hypot(p.vx,p.vy)/Math.max(1,310*p.speedMul));
     if(e.boss&&e.shellT>0){e.shellDamage=(e.shellDamage||0)+hit;if(e.shellDamage>=e.maxHp*.025){e.shellT=0;e.recovery=1.5;this.ui.toast("Crystal shell shattered!");}}
     this._damageCritter(e,hit,Math.cos(angle)*stats.force,Math.sin(angle)*stats.force,stats.bypass);
-    if(stats.drain)p.hp=Math.min(p.maxHp,p.hp+Math.min(4,hit*stats.drain));
+    if(stats.drain){p.hp=Math.min(p.maxHp,p.hp+Math.min(4,hit*stats.drain));p.bioHitAt=this.time;}
     if(e.mass>0){
       if(stats.poison){e.poisonDps=Math.min(hit*stats.poison*6,(e.poisonDps||0)+hit*stats.poison);e.poisonT=3;}
       if(stats.slow){e.frostT=mastery(p,"frost")?2.5:1.5;e.frostSlow=stats.slow*(e.boss?.4:1);}
@@ -552,7 +552,7 @@ export class Game {
     if(this.tutorial)dmg=Math.min(dmg*.25,Math.max(0,p.hp-1));
     dmg*=1-musicAdaptations(p,this.rhythm).guard;
     const d=Math.hypot(p.x-x,p.y-y)||1;
-    if(mastery(p,'ghost')&&(p.phaseReady??0)<=this.time){p.phaseReady=this.time+8;p.iframes=1.4;this._floater(p.x,p.y,'PHASE','#bdf3ff');return false;}
+    if(mastery(p,'ghost')&&(p.phaseReady??0)<=this.time){p.phaseReady=this.time+8;p.bioPhaseAt=this.time;p.iframes=1.4;this._floater(p.x,p.y,'PHASE','#bdf3ff');return false;}
     p.hp=Math.max(0,p.hp-dmg*(p.damageTaken||1));p.iframes=.85+(p.hitGuard||0);p.lastHurt=this.time;
     p.vx+=(p.x-x)/d*220;p.vy+=(p.y-y)/d*220;
     this.combo=0;this.music.setCombo(0);this.music.hurt();this.ui.hurt();
@@ -679,7 +679,7 @@ export class Game {
     if(this.labyrinth&&e.labKind==="splitter"){for(let i=0;i<2;i++){const a=i*Math.PI;const q=this._point(e.x+Math.cos(a)*42,e.y+Math.sin(a)*42,45);this._spawnLabEnemy("fragment",q.x,q.y,.75);}}
     if(byWeapon&&this.player.choir)this.player.choirUntil=this.time+(mastery(this.player,'choir')?12:4);
     if(e.kind==='burster'&&byWeapon){for(let i=0;i<8&&this.enemyShots.length<160;i++){const a=i*TAU/8;this.enemyShots.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175,r:5,life:2,dmg:7+this.zone});}}
-    if(byWeapon&&this.player.killHeal)this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.killHeal);
+    if(byWeapon&&this.player.killHeal){this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.killHeal);this.player.bioHealAt=this.time;}
     if(e.ancient&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];this.ui.toast("Ancient guardian defeated · claim its organ");}
     else if(e.boss&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];for(const other of this.critters)if(other!==e)other.mass=0;this.labyrinth.bossDefeated=true;if(this.meta){this.runSuperDNA+=this.meta.guardian();this.meta.labyrinthVictory();this.ui.metaChanged?.();}this.ui.toast("Architect defeated · +1 Super DNA");}
     else if(e.boss){if(!this.tutorial&&this.meta){this.runSuperDNA+=this.meta.guardian();this.ui.metaChanged?.();}this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];for(const child of this.critters)if(child.guardianBrood)child.guardianBrood=false;this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!"+(!this.tutorial&&this.meta?" · +1 Super DNA":""));this.music.chime("evolve");}
@@ -1037,7 +1037,7 @@ export class Game {
     if (!p || this.over) return;
     if(this.won){releaseWeaponVisual(p);advanceWeaponVisual(p,dt);if(!this.endingShown)this._advanceAscension(dt);else if(this.postAscension)this._ascensionPortalTick(dt);return;}
     const moveDt=dt*this.motionScale;this.motionTime+=moveDt;
-    const rhythm=this.rhythm;if(rhythm?.valid&&rhythm.onset!==p.lastMusicBeat){p.lastMusicBeat=rhythm.onset;if(rhythm.beat===1||rhythm.beat===3)p.hp=Math.min(p.maxHp,p.hp+musicAdaptations(p,rhythm).heal);}
+    const rhythm=this.rhythm;if(rhythm?.valid&&rhythm.onset!==p.lastMusicBeat){p.lastMusicBeat=rhythm.onset;if(rhythm.beat===1||rhythm.beat===3){const heal=musicAdaptations(p,rhythm).heal;p.hp=Math.min(p.maxHp,p.hp+heal);if(heal>0)p.bioHealAt=this.time;}}
 
     // combo decay
     if (this.combo > 0) {
@@ -1115,6 +1115,7 @@ export class Game {
       if (Math.hypot(e.vx, e.vy) > 20) e.face = Math.atan2(e.vy, e.vx);
     }
 
+    this._crownContact();
     // ---- eating: player eats food / smaller critters ----
     const maw = p.r * .85 * p.mawMul;
     const eatMul = .92*p.mawMul;
@@ -1454,12 +1455,25 @@ export class Game {
     }
   }
 
+  _crownContact(){
+    const p=this.player;if(!mastery(p,"piercing")||this.won||this.over)return;
+    const spikes=crownContactSpikes(p,this.motionTime,this.beatPulse);
+    for(const e of this.critters){if(e.mass<=0||e.kind==="grazer"||e.training||(e.crownHitAt??-Infinity)+.65>this.time)continue;
+      if(Math.hypot(e.x-p.x,e.y-p.y)>p.r*2.4+e.r)continue;
+      if(!this._lineClear(p.x,p.y,e.x,e.y))continue;
+      if(!spikes.some(s=>this._lineClear(s.base.x,s.base.y,s.tip.x,s.tip.y)&&spikeTouches(s,e.x,e.y,e.r*(e.boss?.92:.75))))continue;
+      e.crownHitAt=this.time;const a=Math.atan2(e.y-p.y,e.x-p.x);
+      // Flat depth-scaled contact damage, once per enemy per recovery window;
+      // no per-spike stacking, weapon procs, or bonus hitbox for the player.
+      this._damageCritter(e,18+3*this.zone,Math.cos(a)*65,Math.sin(a)*65,.65);
+    }
+  }
   _eatFood(f) {
     const p = this.player;
     p.mass += f.mass * 0.18;
     this._syncR(p);
     this.eatenMass += f.mass * 0.9; p.dnaXP += f.mass * 0.9 * (1+this.zone*.55)*(f.energyScale||1)*(p.dnaYield||1)*musicAdaptations(p,this.rhythm,this.combo+1).dna;p.hp=Math.min(p.maxHp,p.hp+.15*f.mass);
-    this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
+    p.bioDnaAt=this.time;this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboT = 2.4;
     this.music.setCombo(this.combo);
     this.music.eat({ hue01: f.hue, size01: f.mass / 10, combo: this.combo });
@@ -1473,7 +1487,7 @@ export class Game {
     p.mass += gain*.20;
     this._syncR(p);
     this.eatenMass += gain; p.dnaXP += gain*(1+this.zone*.55)*(mastery(p,'maw')?1.5:1)*(p.dnaYield||1)*musicAdaptations(p,this.rhythm,this.combo+2).dna;p.hp=Math.min(p.maxHp,p.hp+Math.min(6,gain*.08));
-    this.combo += 2; this.maxCombo = Math.max(this.maxCombo, this.combo);
+    p.bioDnaAt=this.time;this.combo += 2; this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboT = 2.4;
     this.music.setCombo(this.combo);
     this.music.eat({ hue01: e.hue ?? 0.4, size01: 0.8, combo: this.combo });
@@ -1686,6 +1700,7 @@ export class Game {
   }
   _drawCritter(ctx,e){if(e.mass<=0)return;drawOrganism(ctx,e,this.motionTime,this.beatPulse);if(e.ancient)drawWeaponOrgan(ctx,e,this.motionTime,this.beatPulse,!!e.special);if(e.endemic){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.face||0);const h=e.hue*360,n=e.endemic.lobes;ctx.fillStyle='hsla('+h+' 65% 55% / .30)';ctx.strokeStyle='hsla('+h+' 70% 76% / .58)';ctx.lineWidth=1.5;for(let i=0;i<n;i++){const a=i*TAU/n;ctx.save();ctx.rotate(a);ctx.beginPath();ctx.moveTo(e.r*.45,-e.r*.18);ctx.quadraticCurveTo(e.r*1.65,-e.r*.44,e.r*1.45,0);ctx.quadraticCurveTo(e.r*1.65,e.r*.44,e.r*.45,e.r*.18);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();}ctx.restore();if(e.tell>0){ctx.save();ctx.strokeStyle='#ffb58a';ctx.lineWidth=2;ctx.globalAlpha=.5;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.5,0,TAU);ctx.stroke();if(['sunskater','veilfin','ventwyrm','bloomspore','choralisk'].includes(e.kind)){ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(e.x+Math.cos(e.tellAngle)*190,e.y+Math.sin(e.tellAngle)*190);ctx.stroke();}ctx.restore();}}if(e.labKind||e.architect){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.face||0);const hue=e.hue*360;ctx.strokeStyle="hsla("+hue+" 74% 74% / .55)";ctx.fillStyle="hsla("+hue+" 66% 55% / .25)";ctx.lineWidth=1.8;const n=e.architect?10:{crawler:6,splitter:3,tunneler:4,turret:5,symbiont:4,chorister:7,fragment:3,organ:8,carapace:9,mine:12,leech:4,orbiter:6,sniper:3,spawner:8}[e.labKind]||4;for(let j=0;j<n;j++){const a=j*TAU/n,rr=e.r*(e.architect?1.22:1.0);ctx.beginPath();ctx.ellipse(Math.cos(a)*rr,Math.sin(a)*rr,e.r*.33,e.r*.16,a,0,TAU);ctx.fill();ctx.stroke();}if(e.labKind==="sniper"&&e.labTell>0){ctx.save();ctx.rotate((e.labAngle||0)-(e.face||0));ctx.strokeStyle="#e9b5a9";ctx.globalAlpha=.36;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(650,0);ctx.stroke();ctx.restore();}if(e.labTell>0){ctx.strokeStyle="#ffb28a";ctx.beginPath();ctx.arc(0,0,e.r*1.5,0,TAU);ctx.stroke();}ctx.restore();}if(e.guardianBrood){ctx.save();ctx.strokeStyle='#ffd479';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.25,0,TAU);ctx.stroke();if(this.boss){ctx.strokeStyle='rgba(255,215,100,.35)';ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(this.boss.x,this.boss.y);ctx.stroke();}ctx.restore();}if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}}
   _drawPlayer(ctx,p){
+    const q=this.rhythm||{},fade=(at,d)=>Math.max(0,1-(this.time-(at??-100))/d);p.bioSignals={off:q.valid?Math.max(0,1-Math.abs((q.phase||0)-.5)*4):0,down:q.valid&&q.beat===0?this.beatPulse:0,back:q.valid&&(q.beat===1||q.beat===3)?this.beatPulse:0,hit:Math.max(fade(p.bioHitAt,.45),fade(p.lastHurt,.40)),heal:fade(p.bioHealAt,.55),phase:fade(p.bioPhaseAt,.8),dna:Math.max(fade(p.bioDnaAt,.45),this.combo>=5?Math.min(1,this.combo/10):0),choir:p.choirUntil>this.time?1:0};
     drawOrganism(ctx,p,this.motionTime,this.beatPulse);
     drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active);
     for(const s of this.swings)drawWeaponSweep(ctx,s);
