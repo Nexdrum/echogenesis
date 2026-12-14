@@ -96,7 +96,7 @@ const ui = {
 const game = new Game(canvas, music, ui, meta);
 function renderWeaponSlots(slots){
  if(!Array.isArray(slots))return;const strip=$("weaponSlots"),key=slots.map(w=>w?w.id+":"+w.active:"empty").join("|");strip.hidden=!game.running||!!game.tutorial||game.over||(game.won&&!game.postAscension);
- if(key===lastLoadout)return;lastLoadout=key;strip.replaceChildren();
+ if(key===lastLoadout)return;lastLoadout=key;strip.style.setProperty("--slot-columns",Math.max(1,Math.min(7,slots.length)));strip.replaceChildren();
  slots.forEach((w,i)=>{const btn=document.createElement("button");btn.className="weapon-slot"+(w?.active?" equipped":"")+(w?"":" empty");btn.textContent=w?.glyph||"+";btn.title=w?.name||"Empty weapon slot";btn.setAttribute("aria-label",w?(w.active?"Equipped ":"Equip ")+w.name:"Empty weapon slot "+(i+1));btn.setAttribute("aria-pressed",String(!!w?.active));if(w)btn.style.setProperty("--weapon-hue",w.hue);btn.disabled=!w;bindChoiceButton(btn,()=>{if(game.switchWeapon(i)){lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}});strip.append(btn);});
 }
 function finishChoice(){if(!game.pendingEvolve){$("evolveOverlay").hidden=true;$("replacementBack").hidden=true;if(game.tutorial)$("tutorialGuide").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}}

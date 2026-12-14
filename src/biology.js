@@ -148,18 +148,18 @@ export function advanceBodyRig(p,dt){
  const dx=Math.cos(rig.angle),dy=Math.sin(rig.angle),length=r*m.spacing,root={x:p.x-dx*r*.69,y:p.y-dy*r*.69};
  while(rig.nodes.length<m.segments){const last=rig.nodes.at(-1)||root,prev=rig.nodes.at(-2)||root,v=unit(last.x-prev.x,last.y-prev.y,rig.angle+Math.PI),x=last.x+v.x*length,y=last.y+v.y*length;rig.nodes.push({x,y,px:x,py:y});}
  rig.nodes.length=m.segments;
- // Overdamped world-space follower: no accumulating Verlet velocity.
- // Each joint slowly relaxes toward its parent's direction and is bounded
- // in angle and angular speed, even after a very sharp steering reversal.
- let prev=root,heading=rig.angle+Math.PI;
+ // A damped trailing spine. World-space drift contributes only while
+ // moving, and global and local angular limits prevent accumulated whipping.
+ const rest=rig.angle+Math.PI,drift=Math.min(1,speed/140);
+ let prev=root,heading=rest;
  for(let i=0;i<rig.nodes.length;i++){
   const q=rig.nodes[i],oldX=q.x,oldY=q.y;
-  const current=Math.atan2(q.y-prev.y,q.x-prev.x),diff=angleDiff(current,heading);
-  const carried=Number.isFinite(q.heading)?q.heading:current;
-  const target=heading+clamp(diff,-.42,.42)*Math.exp(-h*(2.8+i*.08)*m.stiffness);
-  const turn=clamp(angleDiff(target,carried),-h*(3.6+i*.08),h*(3.6+i*.08));
-  const next=carried+turn,joint=clamp(angleDiff(next,heading),-.42,.42);
-  heading+=joint;q.x=prev.x+Math.cos(heading)*length;q.y=prev.y+Math.sin(heading)*length;q.heading=heading;
+  const actual=Math.atan2(q.y-prev.y,q.x-prev.x),carried=Number.isFinite(q.heading)?q.heading:actual;
+  const target=rest+.55*angleDiff(heading,rest)+.40*drift*clamp(angleDiff(actual,rest),-.72,.72);
+  const diff=angleDiff(target,carried),next=carried+clamp(diff*(1-Math.exp(-h*(4.8+i*.08)*m.stiffness)),-h*4,h*4);
+  const global=rest+clamp(angleDiff(next,rest),-.70,.70);
+  heading+=clamp(angleDiff(global,heading),-.24,.24);
+  q.x=prev.x+Math.cos(heading)*length;q.y=prev.y+Math.sin(heading)*length;q.heading=heading;
   q.px=oldX;q.py=oldY;prev=q;
  }
  rig.x=p.x;rig.y=p.y;rig.r=r;return rig;

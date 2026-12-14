@@ -1106,8 +1106,9 @@ export class Game {
       // pressure wave spawns at the edges, never on top of the player
       for(let i=0;i<[0,2,3,4,6,10,16][this.pressure];i++)this._spawnPressureBeast();
     }
-    if(!this.tutorial&&!this.labyrinth){const a=this.runRecord;a.peakPressure=Math.max(a.peakPressure,this.pressure);a.maxPressureSeconds=this.pressure===this.maxPressure?a.maxPressureSeconds+dt:0;if(a.maxPressureSeconds>=30)this._awardSlot('pressure-survivor');}
+    if(!this.tutorial&&!this.labyrinth){const a=this.runRecord;a.peakPressure=Math.max(a.peakPressure,this.pressure);a.maxPressureSeconds=this.pressure===this.maxPressure?a.maxPressureSeconds+dt:0;}
     if(!this.tutorial&&!this.labyrinth&&this._applyOverpressure(dt))return;
+    if(!this.tutorial&&!this.labyrinth&&this.runRecord.maxPressureSeconds>=30)this._awardSlot('pressure-survivor');
     // Continuous pressure director: spawn near the player, not scripted waves.
     const profile=pressureProfile(this.pressure,this.zone);
     if(!this.tutorial&&!this.labyrinth)this._maintainEnemyDensity(dt,profile);
