@@ -91,3 +91,6 @@ Guardian reward history now generates cumulative body anatomy and tier labels; r
 
 ## v1.10.0 — Polyphonic Crown
 All fifteen weapons share nine fixed head sockets with visible gently tracking resting tendrils, unique weapon silhouettes and active firing extension. Multistrike awakens 1–6 nodes (one per two levels); mastery awakens all nine. Each active node has its own muzzle/attack, including single scythe sweeps. Primary acid and Chorus Fan preserve their triple spray/fan; extra nodes add one attack each. Prism charge is per node and damage is normalized by sqrt(active count), preserving the prior aggregate concentrated-beam scaling; Arc keeps chaining per active node. Damage/coverage of the new spread and mobile appearance require playtesting. Existing progression and signing unchanged.
+
+## v1.10.1 — Elastic crown recovery
+Each of the nine tendrils retains its own firing pose and smoothly retracts over 260 ms after a shot ends, the aim stick is released, or firing transfers to another node. Retraction blends extension, bending, tip orientation, blade swing, recoil and brightness without delaying attacks or changing gameplay stats. Weapon swaps and room/depth transitions reset visual state. Mobile visual verification remains needed.

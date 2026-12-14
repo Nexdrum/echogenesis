@@ -47,18 +47,48 @@ export function crownAttackPlan(p,aim,count=crownCount(p)){
  const primary=slots[0].id,sorted=[...slots].sort((a,b)=>a.delta-b.delta),idx=sorted.findIndex(x=>x.id===primary);
  return slots.map(s=>({id:s.id,angle:aim+(sorted.findIndex(x=>x.id===s.id)-idx)*.14,primary:s.id===primary}));
 }
+// Visual-only per-node recovery. A firing handoff never deletes the old
+// tendril's pose; it interpolates to the existing partial idle extension.
+export const CROWN_RETRACT_SECONDS=.26;
+const emptyCrown=()=>Array(CROWN_NODES).fill(null);
+function firingNodePose(node,id){
+ const u=sat(node.age/Math.max(.04,node.duration)),hot=(1-u)**2;
+ return {strength:1-.43*ease(u),hot,swing:id==="scythe"?(-.92+1.84*ease(u))*.70*node.dir:id==="whip"?Math.sin(u*Math.PI)*.48*node.dir:0,bladeSwing:id==="scythe"?(-.92+1.84*ease(u))*.55*node.dir:0,angle:node.angle,blend:1,active:node.age<node.duration};
+}
+function nodeAnimation(node,id){
+ if(!node)return null;
+ if(node.release){
+  const a=node.release.from,blend=1-ease(node.release.age/CROWN_RETRACT_SECONDS);
+  return {...a,strength:a.strength*blend,hot:a.hot*blend,swing:a.swing*blend,bladeSwing:a.bladeSwing*blend,blend:a.blend*blend,active:false};
+ }
+ const a=firingNodePose(node,id);
+ if(node.age<node.duration)return a;
+ const blend=1-ease((node.age-node.duration)/CROWN_RETRACT_SECONDS);
+ return {...a,strength:a.strength*blend,hot:a.hot*blend,swing:a.swing*blend,bladeSwing:a.bladeSwing*blend,blend,active:false};
+}
+function retireNode(node,id){
+ if(!node||node.release||node.age>=node.duration)return;
+ node.release={age:0,from:firingNodePose(node,id)};
+}
+export function releaseWeaponVisual(p){
+ const v=p?.visual;if(!v)return;
+ for(const n of v.crownStates||[])retireNode(n,p.weaponId||"scythe");
+ v.crownPlan=[];
+}
 export function initWeaponVisual(p,instant=false){
  const hue=(WEAPON_PALETTES[p.weaponId]||WEAPON_PALETTES.scythe)[0],old=p.visual;
- p.visual={hue:instant||!old?hue:old.hue,targetHue:hue,age:1,duration:.24,dir:old?.dir||1,fireAngle:p.aimFace||0,interval:1,reach:p.r*4,crownAim:old?.crownAim??p.aimFace??p.face??0,crownPlan:[]};
+ p.visual={hue:instant||!old?hue:old.hue,targetHue:hue,age:1,duration:.24,dir:old?.dir||1,fireAngle:p.aimFace||0,interval:1,reach:p.r*4,crownAim:old?.crownAim??p.aimFace??p.face??0,crownPlan:[],crownStates:emptyCrown()};
 }
 export function advanceWeaponVisual(p,dt){
  if(!p.visual)initWeaponVisual(p,true);
  const v=p.visual,delta=((v.targetHue-v.hue+540)%360)-180;
  v.hue=(v.hue+delta*(1-Math.exp(-dt*12))+360)%360;v.age+=dt;const a=p.aimFace??p.face??0;v.crownAim=(v.crownAim??a)+angleDiff(a,v.crownAim??a)*(1-Math.exp(-dt*12));
+ v.crownStates=v.crownStates||emptyCrown();for(let i=0;i<CROWN_NODES;i++){const n=v.crownStates[i];if(!n)continue;n.age+=Math.max(0,dt);if(n.release)n.release.age+=Math.max(0,dt);if(n.release?n.release.age>=CROWN_RETRACT_SECONDS:n.age>=Math.max(.04,n.duration)+CROWN_RETRACT_SECONDS)v.crownStates[i]=null;}
 }
 export function triggerWeaponVisual(p,stats,angle){
  if(!p.visual)initWeaponVisual(p,true);
  const v=p.visual;v.age=0;v.duration=Math.min(stats.interval,.27);v.dir=-v.dir;v.fireAngle=angle;v.reach=stats.reach;v.interval=stats.interval;v.crownPlan=crownAttackPlan(p,angle,stats.count??crownCount(p));
+ v.crownStates=v.crownStates||emptyCrown();const next=new Set(v.crownPlan.map(n=>n.id));for(let i=0;i<CROWN_NODES;i++)if(!next.has(i))retireNode(v.crownStates[i],p.weaponId||'scythe');for(const n of v.crownPlan)v.crownStates[n.id]={angle:n.angle,primary:n.primary,age:0,duration:v.duration,dir:v.dir,release:null};
 }
 // The same pose defines the rendered organ and its muzzle. All dimensions are in body radii.
 export function weaponPose(p,t=0,beat=0){
@@ -143,23 +173,25 @@ export function weaponAnatomy(p,t=0,beat=0,aim=null,attackPlan=null){
  const q=weaponPose(p,t,beat),body=bodyTransform(p,beat,t),a=aim??p.aimFace??q.a,m=body.m,id=q.id,r=p.r;
  const family=ARM_IDS.includes(id)?"limb":EMITTER_IDS.includes(id)?"emitter":GLAND_IDS.includes(id)?"gland":"skeletal";
  const roots=Array.from({length:CROWN_NODES},(_,i)=>{const angle=i*TAU/CROWN_NODES,root=localWorld(p,Math.cos(angle)*m.length*.87*body.sx,Math.sin(angle)*m.width*.94*body.sy,body.a);return {id:i,angle:angle+body.a,...root};});
- const plan=attackPlan??(aim!==null?crownAttackPlan(p,a):q.active&&p.visual?.crownPlan?.length?p.visual.crownPlan:p.special?.active?crownAttackPlan(p,a,1):[]);
+ const explicit=attackPlan!==null||aim!==null,plan=attackPlan??(aim!==null?crownAttackPlan(p,a):p.special?.active?crownAttackPlan(p,a,1):[]);
  const selected=new Map(plan.map(v=>[v.id,v])),tracking=p.visual?.crownAim??a;
  const maxLen=({scythe:1.23,whip:1.58,lance:1.32,needle:.94,rail:1.18,cryospike:1.08,arc:1.13,crown:.84,prism:1.04,chorusfan:.98,acid:.92,broodshot:.94,mortar:1.02,gravity:.93,echobud:.93})[id]||1;
  const parts=roots.map(root=>{
-   const action=selected.get(root.id),active=!!action,angle=action?.angle??tracking,delta=angleDiff(angle,root.angle),bias=Math.cos(delta),normal={x:Math.cos(root.angle),y:Math.sin(root.angle)},wob=.13*Math.sin(t*4+root.id*1.9+(p.wob||0));
-   // Idle tentacles stay visible and bend in their own local sector. Full firing
-   // bends can reach sideways but never collapse through the torso.
+   const action=selected.get(root.id),state=p.visual?.crownStates?.[root.id],stored=nodeAnimation(state,id);
+   // Explicit poses are used for immediate attack origins; normal rendering
+   // reads independent node animation state, including outgoing tendrils.
+   const live=action?{strength:1,hot:q.hot,swing:id==="scythe"?q.sweep*.70*q.side:id==="whip"?Math.sin(q.u*Math.PI)*.48*q.side:0,bladeSwing:id==="scythe"?q.sweep*.55*q.side:0,angle:action.angle,blend:1,active:true}:explicit?null:stored;
+   const strength=live?.strength||0,blend=live?.blend||0,active=!!live?.active,hot=live?.hot||0;
+   const angle=live?tracking+angleDiff(live.angle,tracking)*blend:tracking,delta=angleDiff(angle,root.angle),bias=Math.cos(delta),normal={x:Math.cos(root.angle),y:Math.sin(root.angle)},wob=.13*Math.sin(t*4+root.id*1.9+(p.wob||0));
    const idleLen=.32+.16*(bias+1)/2+.025*Math.sin(t*5+root.id);
-   const strength=active?(attackPlan||aim!==null||p.special?.active?1:1-.43*ease(q.u)):0;
    const len=r*maxLen*(idleLen+(1-idleLen)*strength);
-   const recoil=active&&["needle","rail","mortar","cryospike"].includes(id)?.13*q.hot:0;
-   const swing=active&&id==="scythe"?q.sweep*.70*q.side:active&&id==="whip"?Math.sin(q.u*Math.PI)*.48*q.side:0;
-   const localBend=clamp(delta+swing,-1.38,1.38)*(.39+.61*strength)+wob*(1-strength*.5);
+   const recoil=["needle","rail","mortar","cryospike"].includes(id)?.13*hot:0;
+   const localBend=clamp(delta+(live?.swing||0),-1.38,1.38)*(.39+.61*strength)+wob*(1-strength*.5);
    const bend=root.angle+localBend;
    const elbow={x:root.x+normal.x*len*.48,y:root.y+normal.y*len*.48};
    const tip={x:elbow.x+Math.cos(bend)*len*(.62-recoil),y:elbow.y+Math.sin(bend)*len*(.62-recoil)};
-   return {root,tip,elbow,active,primary:!!action?.primary,angle:action?.angle??bend,strength,extension:idleLen+(1-idleLen)*strength,bend};
+   const orientation=bend+angleDiff(angle,bend)*blend;
+   return {root,tip,elbow,active,retracting:!active&&blend>0,primary:!!(active&&(action?.primary??state?.primary)),angle:action?.angle??(active?live.angle:bend),orientation,bladeSwing:live?.bladeSwing||0,hot,blend,strength,extension:idleLen+(1-idleLen)*strength,bend};
  });
  const primary=parts.find(q=>q.primary)||parts.reduce((best,q)=>Math.abs(angleDiff(a,q.root.angle))<Math.abs(angleDiff(a,best.root.angle))?q:best,parts[0]);
  return {q,family,parts,muzzle:{...primary.tip,angle:primary.angle},angle:a,body};
@@ -174,7 +206,7 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
  const blade=(x,y,a,l,w,hh)=>{c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(-l*.18,-w);c.quadraticCurveTo(l*.48,-w*1.65,l,0);c.quadraticCurveTo(l*.34,w*.8,-l*.18,w);c.closePath();c.fillStyle=col(hh,53,.35);c.fill();c.strokeStyle=col(hh,82,.70);c.lineWidth=r*.038;c.stroke();c.restore();};
  c.save();c.globalCompositeOperation="source-over";c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.72:1;
  for(const part of parts){
-  const {root,elbow,tip,active,strength}=part,alpha=active?.65+.35*strength:.47,angle=active?part.angle:part.bend,k=r*(.52+.48*strength),z=id;
+  const {root,elbow,tip,strength,blend,hot}=part,alpha=.47+.18*blend+.35*strength,angle=part.orientation,k=r*(.52+.48*strength),z=id;
   const dot=(x,y,rx,ry,a=angle,hh=accent)=>oval(x,y,rx,ry,a,hh,alpha);
   const mark=(x,y,hh=accent,rr=k*.12)=>{c.beginPath();c.arc(x,y,rr,0,TAU);c.strokeStyle=col(hh,82,.54*alpha);c.lineWidth=r*.023;c.stroke();};
   const along=u=>({x:(1-u)**2*root.x+2*(1-u)*u*elbow.x+u*u*tip.x,y:(1-u)**2*root.y+2*(1-u)*u*elbow.y+u*u*tip.y});
@@ -185,7 +217,7 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
   const width=({scythe:.105,whip:.083,lance:.11,needle:.075,rail:.15,cryospike:.095,arc:.065,crown:.095,prism:.11,chorusfan:.10,acid:.125,broodshot:.13,mortar:.16,gravity:.14,echobud:.12})[id]||.1;
   tube(root,elbow,tip,r*width*(.76+.24*strength),r*width*.45,h,alpha);
   if(z==="scythe"){ // One crescent blade on each participating tendril.
-   c.save();c.translate(tip.x,tip.y);c.rotate(angle+(active?q.sweep*.55*q.side:0));c.beginPath();c.moveTo(-k*.26,-k*.10);c.quadraticCurveTo(k*.30,-k*.46,k*.47,k*.04);c.quadraticCurveTo(k*.13,-k*.17,-k*.12,k*.13);c.closePath();c.fillStyle=col(accent,57,.45*alpha);c.fill();c.strokeStyle=col(accent,83,.72*alpha);c.lineWidth=r*.032;c.stroke();c.restore();
+   c.save();c.translate(tip.x,tip.y);c.rotate(angle+part.bladeSwing);c.beginPath();c.moveTo(-k*.26,-k*.10);c.quadraticCurveTo(k*.30,-k*.46,k*.47,k*.04);c.quadraticCurveTo(k*.13,-k*.17,-k*.12,k*.13);c.closePath();c.fillStyle=col(accent,57,.45*alpha);c.fill();c.strokeStyle=col(accent,83,.72*alpha);c.lineWidth=r*.032;c.stroke();c.restore();
   }else if(z==="whip"){for(let j=1;j<=5;j++){const p=along(j/5);dot(p.x,p.y,k*.075*(1-j*.1),k*.087*(1-j*.1),part.bend);} }
   else if(z==="lance"){blade(tip.x-Math.cos(angle)*k*.26,tip.y-Math.sin(angle)*k*.26,angle,k*.32,k*.09,accent);}
   else if(z==="needle"){for(let j=-1;j<=1;j++){const p=off(tip,-k*.13,j*k*.095);blade(p.x,p.y,angle,k*.18,k*.035,accent);}}
@@ -195,7 +227,7 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false){
   else if(z==="crown"){dot(tip.x,tip.y,k*.11,k*.11);mark(tip.x,tip.y,accent,k*.20);mark(tip.x,tip.y,h,k*.145);}
   else if(z==="prism"){const p=off(tip,-k*.14,0);blade(p.x,p.y,angle,k*.23,k*.12,accent);const p2=off(tip,-k*.13,0);line(p2,tip,h,.018);}
   else if(z==="chorusfan"){for(let j=-1;j<=1;j++){const p=off(tip,-k*.09,j*k*.105);dot(p.x,p.y,k*.15,k*.06,angle+j*.28,j===0?accent:h);}}
-  else if(z==="acid"){const s=1-.29*q.hot*strength,p=along(.60);dot(p.x,p.y,k*.20*s,k*.15*s,part.bend,h);dot(tip.x,tip.y,k*.10,k*.13);mark(tip.x,tip.y,h,k*.07);}
+  else if(z==="acid"){const s=1-.29*hot*strength,p=along(.60);dot(p.x,p.y,k*.20*s,k*.15*s,part.bend,h);dot(tip.x,tip.y,k*.10,k*.13);mark(tip.x,tip.y,h,k*.07);}
   else if(z==="broodshot"){for(let j=0;j<3;j++){const p=along(.43+j*.22);dot(p.x,p.y,k*.10,k*.13,part.bend,j%2?h:accent);}dot(tip.x,tip.y,k*.095,k*.105);}
   else if(z==="mortar"){const p=along(.68);dot(p.x,p.y,k*.25*(1+.15*q.charge*strength),k*.17,part.bend,h);dot(tip.x,tip.y,k*.12,k*.14);mark(tip.x,tip.y,h,k*.085);}
   else if(z==="gravity"){dot(tip.x,tip.y,k*.16,k*.16);mark(tip.x,tip.y,accent,k*.18);c.beginPath();c.arc(tip.x,tip.y,k*.095,0,TAU);c.fillStyle=col(h,7,.85*alpha);c.fill();}
