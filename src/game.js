@@ -986,7 +986,7 @@ export class Game {
     const dna = clamp(p.dnaXP / dnaCost(p), 0, 1);
     const wname=weaponStats(p).w.name;
     return {
-      labyrinth:this.labyrinth?{room:this._room().shape,cleared:this.labyrinth.cleared,visited:this.labyrinth.rooms.filter(r=>r.visited).length,locked:!this._room().cleared,remaining:this.critters.filter(e=>e.mass>0).length,map:labyrinthMap(this.labyrinth),objective:this.boss?.mechanic||(this._room().cleared?(this._room().reward&&!this._room().claimed?"Discover the secret":"Explore passages"):"Clear the chamber")}:null,tutorial:!!this.tutorial,zone: this.zone, zoneName: this.labyrinth?"The Labyrinth":this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: ZONE_SCORES[this.zone].sub,
+      labyrinth:this.labyrinth?{room:this._room().shape,cleared:this.labyrinth.cleared,visited:this.labyrinth.rooms.filter(r=>r.visited).length,locked:!this._room().cleared,remaining:this.critters.filter(e=>e.mass>0).length,map:labyrinthMap(this.labyrinth),objective:this.boss?.mechanic||(this._room().cleared?(this._room().reward&&!this._room().claimed?"Discover the secret":"Explore passages"):"Clear the chamber")}:null,tutorial:!!this.tutorial,zone: this.zone, zoneName: this.labyrinth?"The Labyrinth":this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: this.music.score?.()?.sub||ZONE_SCORES[this.zone].sub,
       mass: p.mass, stage: this.depthNodes, stages: ROW_SIZE, mutationLevel:p.nodes, dnaXP:p.dnaXP, dnaNeeded:dnaCost(p), form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
       score: this._scoreTotal(), muts: p.muts.map((m) => m.glyph).join(" "),mutationIcons:mutationInventory(p.muts),
       

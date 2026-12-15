@@ -37,8 +37,8 @@ export function metalGuitar(m,t,midi,duration,volume,muted=true,out=m.musicBus,p
 export function metalDrum(m,t,type,level,out=m.drumBus){
  const c=m.ctx;if(!out||!c?.createBuffer)return;
  const dur=type==="crash"?.48:type==="snare"?.17:type==="hat"?.07:.16;
- const len=Math.max(1,Math.floor(c.sampleRate*dur)),buf=c.createBuffer(1,len,c.sampleRate),data=buf.getChannelData(0);
- for(let i=0;i<len;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/len,type==="crash"?1.2:2);
+ const bank=m.metalNoise||(m.metalNoise=new Map()),key=type+":"+c.sampleRate;
+ let buf=bank.get(key);if(!buf){const len=Math.max(1,Math.floor(c.sampleRate*dur));buf=c.createBuffer(1,len,c.sampleRate);const data=buf.getChannelData(0);for(let i=0;i<len;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/len,type==="crash"?1.2:2);bank.set(key,buf);}
  const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=buf;f.type=type==="snare"?"bandpass":"highpass";f.frequency.value=type==="snare"?1800:type==="kick"?3200:6500;f.Q.value=.65;envelope(g,t,level,dur);n.connect(f);f.connect(g);g.connect(out);n.start(t);n.stop(t+dur);
  if(type==="snare"||type==="kick"){const o=c.createOscillator(),a=c.createGain();o.type="sine";o.frequency.setValueAtTime(type==="kick"?118:230,t);o.frequency.exponentialRampToValueAtTime(type==="kick"?48:140,t+.055);envelope(a,t,level*(type==="kick"?2.5:.7),type==="kick"?.115:.095);o.connect(a);a.connect(out);o.start(t);o.stop(t+.12);}
 }

@@ -312,6 +312,7 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false,theme){
   for(const s of nodeSpikes(root,r,bio)){c.beginPath();c.moveTo(s.base.x,s.base.y);c.quadraticCurveTo(s.edge.x,s.edge.y,s.tip.x,s.tip.y);c.lineTo(s.base.x,s.base.y);c.closePath();c.fillStyle=col(h,65,.26);c.fill();c.strokeStyle=col((h+25)%360,84,.70);c.lineWidth=r*.032;c.stroke();}
   const width=({scythe:.105,whip:.083,lance:.11,needle:.075,rail:.15,cryospike:.095,arc:.065,crown:.095,prism:.11,chorusfan:.10,acid:.125,broodshot:.13,mortar:.16,gravity:.14,echobud:.12})[id]||.1;
   tube(root,elbow,tip,r*width*(.76+.24*strength)*bio.tendrilWidth,r*width*.45*bio.tendrilWidth,h,alpha);
+  if(theme==="metal"){for(let j=1;j<=3;j++){const u=.13+j*.16,a=along(u),b=along(u+.065),d=unit(b.x-a.x,b.y-a.y),w=r*width*bio.tendrilWidth*.75;c.beginPath();c.moveTo(a.x-d.y*w,a.y+d.x*w);c.lineTo(b.x,b.y);c.lineTo(a.x+d.y*w,a.y-d.x*w);c.strokeStyle=col(h,78,.34*alpha);c.lineWidth=r*.022;c.stroke();}}
   // Super musculature and synapses may extend onto the shaft, never the tip.
   if(mature(m,"damage")){for(let j=1;j<=3;j++){const u=.13+j*.13,p0=along(u),p1=along(u+.04),dir=unit(p1.x-p0.x,p1.y-p0.y),ww=r*width*bio.tendrilWidth*.84;nodeLine([{x:p0.x-dir.y*ww,y:p0.y+dir.x*ww},p1,{x:p0.x+dir.y*ww,y:p0.y-dir.x*ww}],h,.46,.028);}}
   if(mature(m,"over")){const points=[along(.07),along(.24),along(.42),along(.67)];nodeLine(points,198,.42+.25*hot+.12*off,.018);const u=(t*3+root.id/9)%1,p0=along(.08+u*.58);dot(p0.x,p0.y,r*.025,r*.025,angle,198);}
@@ -334,12 +335,12 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false,theme){
  }
  c.restore();
 }
-export function drawWeaponSweep(c,s){
+export function drawWeaponSweep(c,s,theme){
  const u=sat(1-s.t/s.max),side=s.dir||1,span=s.arc||1.25,head=s.a+side*(-span+2*span*ease(u)),tail=s.a+side*(-span+2*span*ease(Math.max(0,u-.30))),fade=1-u;
  if(Math.abs(head-tail)<.001||fade<=0)return;
  c.save();c.lineCap="round";c.globalCompositeOperation="source-over";
  for(const [radius,width,alpha] of [[s.r*.96,8,.055],[s.r,3,.29],[s.r*.99,1,.38]]){
-   c.beginPath();c.arc(s.x,s.y,radius,Math.min(tail,head),Math.max(tail,head));c.lineWidth=width;c.strokeStyle="hsla("+s.hue+" 76% 70% / "+alpha*fade+")";c.stroke();
+   c.beginPath();c.arc(s.x,s.y,radius,Math.min(tail,head),Math.max(tail,head));c.lineWidth=width;c.strokeStyle="hsla("+themedHue(s.hue,theme)+" 76% 70% / "+alpha*fade+")";c.stroke();
  }c.restore();
 }
 
