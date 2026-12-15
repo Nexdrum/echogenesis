@@ -103,3 +103,6 @@ Calmer overdamped spine with constrained joint and global curvature. DNA costs a
 
 ## v1.13.0 — Alien Ecosystems
 A short, acceleration-only tail propulsion response after genuine rest increases the first three joints' follow rates while retaining the previous angular limits and calm steering. A separately authored faceless enemy renderer covers all base, endemic and Labyrinth species, eight guardians, two ancient guardians and the Architect. No player weapon crown is reused for enemies; ancient guardians have unique fixed organs. Combat tells, HP bars, gameplay, saves and signing remain unchanged. Enemy geometry is tested across species; on-device appearance and frame rate require playtesting.
+
+## v1.13.1 — Swimming Stroke
+A separate traveling tail wave restores active left/right propulsion without altering passive world-space trailing. Rapid startup strokes taper over approximately 650 ms of acceleration into a gentle cruise; turning alone cannot trigger the burst, and strokes fade at rest. Segment lengths are preserved. Device animation feel remains to be playtested.

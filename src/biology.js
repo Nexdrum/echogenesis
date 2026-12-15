@@ -136,7 +136,7 @@ const unit=(x,y,fa=0)=>{const d=Math.hypot(x,y);return d>1e-6?{x:x/d,y:y/d}:{x:M
 export function resetBodyRig(p){
  const m=morphology(p),a=Number.isFinite(p.face)?p.face:0,r=p.r||20,dx=Math.cos(a),dy=Math.sin(a),nodes=[];
  for(let i=0;i<m.segments;i++){const d=r*(.70+(i+1)*m.spacing),x=p.x-dx*d,y=p.y-dy*d;nodes.push({x,y,px:x,py:y});}
- p.bodyRig={angle:a,x:p.x,y:p.y,r,nodes,stretch:0,turn:0,previousSpeed:Math.hypot(p.vx||0,p.vy||0),launchArmed:Math.hypot(p.vx||0,p.vy||0)<=8,launchAge:1,launchDirection:a,launchBoost:0,morph:m,stamp:(p.muts||[]).length+":"+(p.forms||[]).length};return p.bodyRig;
+ p.bodyRig={angle:a,x:p.x,y:p.y,r,nodes,stretch:0,turn:0,previousSpeed:Math.hypot(p.vx||0,p.vy||0),launchArmed:Math.hypot(p.vx||0,p.vy||0)<=8,launchAge:1,launchDirection:a,launchBoost:0,swimBurst:0,swimPhase:0,swimRate:0,swimAmplitude:0,morph:m,stamp:(p.muts||[]).length+":"+(p.forms||[]).length};return p.bodyRig;
 }
 function bodyMorph(p){const rig=p.bodyRig,stamp=(p.muts||[]).length+":"+(p.forms||[]).length;if(rig&&rig.stamp===stamp)return rig.morph;const m=morphology(p);if(rig){rig.morph=m;rig.stamp=stamp;}return m;}
 export function advanceBodyRig(p,dt){
@@ -148,12 +148,12 @@ export function advanceBodyRig(p,dt){
  // Arm only at rest. A real displacement and rising scalar speed start
  // one brief propulsion response. Steering at speed cannot retrigger it.
  const travel=Math.hypot(p.x-rig.x,p.y-rig.y),direction=speed>8?Math.atan2(p.vy||0,p.vx||0):rig.launchDirection;
- if(speed<=8){rig.launchArmed=true;rig.launchAge=1;}
+ if(speed<=8){rig.launchArmed=true;rig.launchAge=1;rig.swimBurst=0;}
  if(h>0&&rig.launchArmed&&speed>8&&prevSpeed<=8&&accel>80&&travel>.002){
-   rig.launchArmed=false;rig.launchAge=0;rig.launchDirection=direction;
+   rig.launchArmed=false;rig.launchAge=0;rig.launchDirection=direction;rig.swimBurst=1;
  }
  if(speed>8&&prevSpeed>8)rig.launchArmed=false;
- if(accel<=0||Math.abs(angleDiff(direction,rig.launchDirection))>.28)rig.launchAge=1;
+ if(accel<=0||Math.abs(angleDiff(direction,rig.launchDirection))>.28){rig.launchAge=1;rig.swimBurst=0;}
  const launch=p.kind==="player"&&rig.launchAge<.25?sat(1-rig.launchAge/.25)*sat(accel/220):0;
  rig.launchBoost=launch;rig.launchAge+=h;rig.previousSpeed=speed;
  rig.stretch+=(Math.min(.13,speed/2800)-rig.stretch)*(1-Math.exp(-h*7));
@@ -173,6 +173,26 @@ export function advanceBodyRig(p,dt){
   heading+=clamp(angleDiff(global,heading),-.24,.24);
   q.x=prev.x+Math.cos(heading)*length;q.y=prev.y+Math.sin(heading)*length;q.heading=heading;
   q.px=oldX;q.py=oldY;prev=q;
+ }
+ // The propulsion stroke is a separate, muscle-driven traveling wave.
+ // Never feed its displaced points back into the passive trailing solver.
+ // This preserves the damped spine's inertia and avoids accumulating whip.
+ const moving=sat((speed-5)/38),burst=p.kind==="player"?sat(rig.swimBurst||0):0;
+ const targetRate=moving*(.95+3.65*burst),targetAmplitude=moving*(.18+.17*burst);
+ rig.swimRate+=(targetRate-rig.swimRate)*(1-Math.exp(-h*(burst>0?24:9)));
+ rig.swimAmplitude+=(targetAmplitude-rig.swimAmplitude)*(1-Math.exp(-h*(burst>0?17:7)));
+ rig.swimPhase=(rig.swimPhase+TAU*rig.swimRate*h)%TAU;
+ rig.swimBurst=Math.max(0,burst-h/.65);
+ let drawPrev=root;
+ for(let i=0;i<rig.nodes.length;i++){
+  const q=rig.nodes[i],u=(i+1)/rig.nodes.length,baseHeading=q.heading;
+  // Alternating left/right strokes propagate from the base toward the tip.
+  // Root motion is subtle; distal segments have a larger excursion.
+  const offset=rig.swimAmplitude*(.48+.52*u)*Math.sin(rig.swimPhase-i*.62);
+  const waveAngle=baseHeading+offset;
+  q.drawX=drawPrev.x+Math.cos(waveAngle)*length;
+  q.drawY=drawPrev.y+Math.sin(waveAngle)*length;
+  drawPrev={x:q.drawX,y:q.drawY};
  }
  rig.x=p.x;rig.y=p.y;rig.r=r;return rig;
 }
@@ -331,8 +351,8 @@ export function drawEvolvedOrganism(c,p,t,beat=0){
  c.save();c.globalCompositeOperation="source-over";c.globalAlpha=p.iframes>0?.72:1;
  // Tail has independent world-space inertia. Segments overlap into continuous tissue.
  const nodes=rig.nodes;
- for(let i=nodes.length-1;i>=0;i--){const q=nodes[i],prev=nodes[i-1]||localWorld(p,-.69,0,rig.angle),a=Math.atan2(prev.y-q.y,prev.x-q.x),u=(i+1)/nodes.length,sz=.48*(1-u*.78)+.055;
-  c.save();c.translate(q.x,q.y);c.rotate(a);c.scale(r,r);cell(0,0,m.spacing*.64,sz,0,hue,.89);
+ for(let i=nodes.length-1;i>=0;i--){const q=nodes[i],prev=nodes[i-1]||localWorld(p,-.69,0,rig.angle),qx=q.drawX??q.x,qy=q.drawY??q.y,px=prev.drawX??prev.x,py=prev.drawY??prev.y,a=Math.atan2(py-qy,px-qx),u=(i+1)/nodes.length,sz=.48*(1-u*.78)+.055;
+  c.save();c.translate(qx,qy);c.rotate(a);c.scale(r,r);cell(0,0,m.spacing*.64,sz,0,hue,.89);
   if(m.forms.serpentine||m.fin){for(const side of [-1,1]){const l=.18+Math.min(.46,m.fin*.3+m.forms.serpentine*.035)*(1-u*.5);c.beginPath();c.moveTo(.15,side*sz*.60);c.quadraticCurveTo(-.15,side*(sz+l),-.39,side*sz*.44);c.closePath();c.fillStyle=color(hue,62,.22);c.fill();c.strokeStyle=color(hue,81,.40);c.lineWidth=.025;c.stroke();}}
   if(m.armor&&i<Math.min(nodes.length,m.armor*2)){cell(.03,0,m.spacing*.49,sz*1.12,0,(hue+25)%360,.70);}
   if(m.colony&&i<m.colony*2)for(const side of [-1,1])cell(-.06,side*sz*.55,.13,.105,0,(hue+55)%360,.64);
