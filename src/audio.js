@@ -10,6 +10,7 @@ const midiName = (m) => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) -
 // One scale + feel per depth. Like Everyday Shooter, each level = a new guitar.
 import { resolveTheme, volumeLevel } from "./themes.js";
 import { METAL_SCORES, METAL_MENU, METAL_LAB, metalGuitar, metalDrum, scheduleMetal } from "./metal-audio.js";
+import { JAZZ_SCORES, JAZZ_MENU, JAZZ_LAB, jazzVoice, jazzDrum, scheduleJazz, JAZZ_WEAPONS } from "./jazz-audio.js";
 export const ZONE_SCORES = [
   { name: "Sunlit Shallows", sub: "Depth 1 · C major pentatonic · 92 BPM", root: 48, bpm: 92,  scale: [0, 2, 4, 7, 9],    pad: [[0, 4, 7], [-4, 0, 3], [5, 9, 12], [7, 11, 14]], bassPat: [0, -1, 0, 0, 7, -1, 0, 5],  brightness: 0.55 },
   { name: "Twilight Drift",  sub: "Depth 2 · A minor pentatonic · 100 BPM", root: 45, bpm: 100, scale: [0, 3, 5, 7, 10],   pad: [[0, 3, 7], [-2, 2, 5], [-4, 0, 3], [-5, -1, 2]], bassPat: [0, 0, -1, 0, 3, -1, 5, 3],  brightness: 0.6 },
@@ -72,7 +73,7 @@ export const WEAPON_VOICES={
  echobud:{degree:3,octave:12,types:["triangle","sine","triangle"],weights:[.55,.30,.15],attack:.018,decay:.38,cutoff:1800,end:660,q:1.6,peak:.39}
 };
 export function outputCeilingCurve(){const curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1,m=Math.abs(x);curve[i]=Math.sign(x)*(m<=.65?m:.65+.24*Math.tanh((m-.65)/.24));}return curve;}
-const SCORE_PACKS={original:{menu:MENU_SCORE,zones:ZONE_SCORES,labyrinth:LAB_SCORES},metal:{menu:METAL_MENU,zones:METAL_SCORES,labyrinth:METAL_LAB}};
+const SCORE_PACKS={original:{menu:MENU_SCORE,zones:ZONE_SCORES,labyrinth:LAB_SCORES},metal:{menu:METAL_MENU,zones:METAL_SCORES,labyrinth:METAL_LAB},jazz:{menu:JAZZ_MENU,zones:JAZZ_SCORES,labyrinth:JAZZ_LAB}};
 export class FluxMusic {
   constructor() {
     this.ctx = null;
@@ -301,11 +302,12 @@ export class FluxMusic {
     // running when muted and let the simulation read the audio clock directly.
     if(bar16%4===0){
       this.kickClock.push({t,period,ratio:z.bpm/this.score().bpm,beat:Math.floor(bar16/4)});
-      if(this.theme.audio!=="metal")this._sidechain(t,period);
+      if(this.theme.audio==="original")this._sidechain(t,period);
     }
     if(this.bossActive)this._bossLayer(s,t,z);
     if(this.muted)return;
     if(this.theme.audio==="metal"){scheduleMetal(this,s,t,z);return;}
+    if(this.theme.audio==="jazz"){scheduleJazz(this,s,t,z);return;}
     // Strong dry four-on-the-floor foundation; no unsynchronized fill kicks.
     if(bar16%4===0)this._kick(t,bar16===0?.88:.78);
     if(bar16%4===2)this._hat(t,.26,true);
@@ -342,7 +344,7 @@ export class FluxMusic {
       const c=this.ctx,g=c.createGain(),voices=[];
       g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.38,t+.24);g.connect(this.bossFilter||this.bossBus);
       for(let i=0;i<freqs.length;i++){
-        const o=c.createOscillator(),mix=c.createGain();o.type=i===3?'sine':'sawtooth';o.frequency.value=freqs[i];mix.gain.value=[.72,.27,.12,.36][i];o.connect(mix);mix.connect(g);o.start(t);voices.push(o);
+        const o=c.createOscillator(),mix=c.createGain();o.type=this.theme.audio==="jazz"?(i===2?'triangle':'sine'):i===3?'sine':'sawtooth';o.frequency.value=freqs[i];mix.gain.value=[.72,.27,.12,.36][i];o.connect(mix);mix.connect(g);o.start(t);voices.push(o);
       }
       this.bossDrone={voices,gain:g,chord:chordIndex,zone:this.zone};return;
     }
@@ -412,6 +414,7 @@ export class FluxMusic {
   }
   _pluck(freq, t, vel = 0.5, bright = 0.6, level = 1, feedback = false, background = false) {
     if(this.theme.audio==="metal"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;metalGuitar(this,t,69+12*Math.log2(freq/440),feedback?.19:.32,Math.min(.7,vel*level*1.5),!!feedback,out,false);return;}
+    if(this.theme.audio==="jazz"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;jazzVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.30:.52,Math.min(.55,vel*level*1.25),feedback===true?"vibe":feedback==="weapon"?"horn":"piano",out);return;}
     // guitar-ish: dual detuned saws -> aggressive lowpass that opens with velocity -> fast decay
     const c = this.ctx;
     const g = c.createGain(), f = c.createBiquadFilter();
@@ -462,6 +465,7 @@ export class FluxMusic {
   dash() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime;
+    if(this.theme.audio==="jazz"){jazzVoice(this,t,this.score().root+36,.20,.14,"vibe",this.sfxOutput);jazzDrum(this,t,"brush",.10,this.sfxOutput);return;}
     const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
     o.type = "sine"; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(880, t + 0.16);
     f.type = "highpass"; f.frequency.value = 400;
@@ -472,6 +476,7 @@ export class FluxMusic {
   hurt() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime;
+    if(this.theme.audio==="jazz"){jazzDrum(this,t,"cross",.18,this.sfxOutput);jazzVoice(this,t,this.score().root,.26,.17,"horn",this.sfxOutput);return;}
     if(this.theme.audio==="metal"){metalDrum(this,t,"snare",.26,this.sfxOutput);metalGuitar(this,t,this.score().root-12,.22,.18,true,this.sfxOutput,false);return;}
     const o = c.createOscillator(), g = c.createGain();
     o.type = "sawtooth"; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.3);
@@ -501,6 +506,7 @@ export class FluxMusic {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime + 0.01;
     const r = this.score().root + 24;
+    if(this.theme.audio==="jazz"){[0,1,6,10].forEach((n,i)=>jazzVoice(this,t+i*.085,r-12+n,.24,.35,"horn",this.weaponInstrumentBus));return;}
     if(this.theme.audio==="metal"){[0,1,6,0].forEach((n,i)=>metalGuitar(this,t+i*.12,r-12+n,.18,.35,true,this.weaponInstrumentBus,true));return;}
     [0, 1, 0, -2].forEach((s, i) => {
       const o = c.createOscillator(), g = c.createGain();
@@ -562,6 +568,7 @@ export class FluxMusic {
     if(this.lastWeaponSlot?.id===id&&Math.abs(this.lastWeaponSlot.t-t)<.001)return;
     this.lastWeaponSlot={id,t};
     const z=this.score(),base=z.root+v.octave,degree=v.degree%z.scale.length;
+    if(this.theme.audio==="jazz"){const kind=JAZZ_WEAPONS[id]||"piano",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;jazzVoice(this,t,midi,Math.max(.12,v.decay*1.15),v.peak*.95,kind,out);if(id==="scythe"||id==="chorusfan"||id==="echobud")jazzVoice(this,t+(id==="echobud"?.09:0),midi+(id==="echobud"?12:7),Math.max(.12,v.decay),v.peak*.36,kind,out);return;}
     const f=c.createBiquadFilter(),g=c.createGain();f.type="lowpass";f.Q.value=v.q;
     f.frequency.setValueAtTime(v.cutoff,t);f.frequency.exponentialRampToValueAtTime(v.end,t+v.decay);
     g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v.peak,t+v.attack);g.gain.exponentialRampToValueAtTime(.0001,t+v.decay);

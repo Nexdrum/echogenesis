@@ -1,5 +1,6 @@
 // Functional biological parts, body plans, and combinatorial adaptations.
 import { themedHue,metalHabitat,drawMetalProp,drawMetalCarapace } from "./metal.js";
+import { jazzHabitat,drawJazzProp,drawJazzOrnament } from "./jazz.js";
 export const ROW_SIZE=4;
 // Preserve the early curve; late costs rise progressively rather than
 // being overwhelmed by multiplicative nutrition and depth rewards.
@@ -274,7 +275,7 @@ export function weaponAnatomy(p,t=0,beat=0,aim=null,attackPlan=null){
 export function weaponTip(p,t=0,beat=0,aim=null){return weaponAnatomy(p,t,beat,aim).muzzle;}
 export function drawWeaponOrgan(c,p,t,beat=0,aiming=false,theme){
  const rig=weaponAnatomy(p,t,beat),{q,family,parts,anatomy:bio}=rig,m=rig.body.m,r=p.r,id=q.id,h=p.visual?.hue??q.hue,accent=q.accent;
- const col=(hh,l,a)=>"hsla("+themedHue(hh,theme)+" "+(theme==="metal"?45:66)+"% "+l+"% / "+a+")";
+ const col=(hh,l,a)=>"hsla("+themedHue(hh,theme)+" "+(theme==="metal"?45:theme==="jazz"?49:66)+"% "+l+"% / "+a+")";
  const oval=(x,y,rx,ry,a,hh,alpha=.6)=>{c.save();c.translate(x,y);c.rotate(a);const g=c.createRadialGradient(-rx*.2,-ry*.2,0,0,0,Math.max(rx,ry));g.addColorStop(0,col(hh,73,.48*alpha));g.addColorStop(.6,col(hh,37,.65*alpha));g.addColorStop(1,col(hh,26,.5*alpha));c.beginPath();c.ellipse(0,0,Math.max(.1,rx),Math.max(.1,ry),0,0,TAU);c.fillStyle=g;c.fill();c.strokeStyle=col(hh,77,.65*alpha);c.lineWidth=Math.max(.6,r*.033);c.stroke();c.restore();};
  const tube=(root,elbow,tip,width,endWidth,hue,alpha)=>{const d=unit(elbow.x-root.x,elbow.y-root.y),e=unit(tip.x-elbow.x,tip.y-elbow.y),n={x:-d.y,y:d.x},nn={x:-e.y,y:e.x};c.beginPath();c.moveTo(root.x+n.x*width,root.y+n.y*width);c.quadraticCurveTo(elbow.x+nn.x*width,elbow.y+nn.y*width,tip.x+nn.x*endWidth,tip.y+nn.y*endWidth);c.lineTo(tip.x-nn.x*endWidth,tip.y-nn.y*endWidth);c.quadraticCurveTo(elbow.x-nn.x*width,elbow.y-nn.y*width,root.x-n.x*width,root.y-n.y*width);c.closePath();c.fillStyle=col(hue,45,.28*alpha);c.fill();c.strokeStyle=col(hue,78,.51*alpha);c.lineWidth=r*.035;c.stroke();c.beginPath();c.moveTo(root.x,root.y);c.quadraticCurveTo(elbow.x,elbow.y,tip.x,tip.y);c.strokeStyle=col(accent,80,.4*alpha);c.lineWidth=r*.025;c.stroke();};
  const blade=(x,y,a,l,w,hh)=>{c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(-l*.18,-w);c.quadraticCurveTo(l*.48,-w*1.65,l,0);c.quadraticCurveTo(l*.34,w*.8,-l*.18,w);c.closePath();c.fillStyle=col(hh,53,.35);c.fill();c.strokeStyle=col(hh,82,.70);c.lineWidth=r*.038;c.stroke();c.restore();};
@@ -313,6 +314,7 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false,theme){
   const width=({scythe:.105,whip:.083,lance:.11,needle:.075,rail:.15,cryospike:.095,arc:.065,crown:.095,prism:.11,chorusfan:.10,acid:.125,broodshot:.13,mortar:.16,gravity:.14,echobud:.12})[id]||.1;
   tube(root,elbow,tip,r*width*(.76+.24*strength)*bio.tendrilWidth,r*width*.45*bio.tendrilWidth,h,alpha);
   if(theme==="metal"){for(let j=1;j<=3;j++){const u=.13+j*.16,a=along(u),b=along(u+.065),d=unit(b.x-a.x,b.y-a.y),w=r*width*bio.tendrilWidth*.75;c.beginPath();c.moveTo(a.x-d.y*w,a.y+d.x*w);c.lineTo(b.x,b.y);c.lineTo(a.x+d.y*w,a.y-d.x*w);c.strokeStyle=col(h,78,.34*alpha);c.lineWidth=r*.022;c.stroke();}}
+  if(theme==="jazz"){for(let j=1;j<=3;j++){const u=.16+j*.17,a=along(u),d=along(u+.08),angle=Math.atan2(d.y-a.y,d.x-a.x);c.beginPath();c.ellipse(a.x,a.y,r*width*.45,r*width*bio.tendrilWidth*.92,angle,0,TAU);c.strokeStyle=col(43,85,.45*alpha);c.lineWidth=r*.017;c.stroke();}}
   // Super musculature and synapses may extend onto the shaft, never the tip.
   if(mature(m,"damage")){for(let j=1;j<=3;j++){const u=.13+j*.13,p0=along(u),p1=along(u+.04),dir=unit(p1.x-p0.x,p1.y-p0.y),ww=r*width*bio.tendrilWidth*.84;nodeLine([{x:p0.x-dir.y*ww,y:p0.y+dir.x*ww},p1,{x:p0.x+dir.y*ww,y:p0.y-dir.x*ww}],h,.46,.028);}}
   if(mature(m,"over")){const points=[along(.07),along(.24),along(.42),along(.67)];nodeLine(points,198,.42+.25*hot+.12*off,.018);const u=(t*3+root.id/9)%1,p0=along(.08+u*.58);dot(p0.x,p0.y,r*.025,r*.025,angle,198);}
@@ -347,7 +349,7 @@ export function drawWeaponSweep(c,s,theme){
 // Player morphology is a separate renderer: the old NPC renderer remains unchanged.
 export function drawEvolvedOrganism(c,p,t,beat=0,theme){
  const r=p.r,b=bodyTransform(p,beat,t),m=b.m,rig=p.bodyRig||resetBodyRig(p),hue=Math.round(p.visual?.hue??(WEAPON_PALETTES[p.weaponId]||WEAPON_PALETTES.scythe)[0]);
- const color=(hh,l,a)=>"hsla("+themedHue(hh,theme)+" "+(theme==="metal"?42:68)+"% "+l+"% / "+a+")";
+ const color=(hh,l,a)=>"hsla("+themedHue(hh,theme)+" "+(theme==="metal"?42:theme==="jazz"?51:68)+"% "+l+"% / "+a+")";
  const line=(pts,hh,a=.5,w=.033)=>{c.beginPath();c.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);c.strokeStyle=color(hh,78,a);c.lineWidth=w;c.stroke();};
  const cell=(x,y,rx,ry,a=0,hh=hue,alpha=1)=>{c.save();c.translate(x,y);c.rotate(a);rx=Math.max(.015,rx);ry=Math.max(.015,ry);const gr=c.createRadialGradient(-rx*.25,-ry*.25,0,0,0,Math.max(rx,ry));gr.addColorStop(0,color(hh,79,.42*alpha));gr.addColorStop(.55,color(hh,43,.36*alpha));gr.addColorStop(1,color(hh,29,.25*alpha));c.beginPath();c.ellipse(0,0,rx,ry,0,0,TAU);c.fillStyle=gr;c.fill();c.strokeStyle=color(hh,82,.48*alpha);c.lineWidth=.027;c.stroke();c.restore();};
  c.save();c.globalCompositeOperation="source-over";c.globalAlpha=p.iframes>0?.72:1;
@@ -355,6 +357,7 @@ export function drawEvolvedOrganism(c,p,t,beat=0,theme){
  const nodes=rig.nodes;
  for(let i=nodes.length-1;i>=0;i--){const q=nodes[i],prev=nodes[i-1]||localWorld(p,-.69,0,rig.angle),qx=q.drawX??q.x,qy=q.drawY??q.y,px=prev.drawX??prev.x,py=prev.drawY??prev.y,a=Math.atan2(py-qy,px-qx),u=(i+1)/nodes.length,sz=.48*(1-u*.78)+.055;
   c.save();c.translate(qx,qy);c.rotate(a);c.scale(r,r);cell(0,0,m.spacing*.64,sz,0,hue,.89);
+  if(theme==="jazz"){for(const side of [-1,1]){c.beginPath();c.moveTo(.13,side*sz*.32);c.quadraticCurveTo(-.13,side*(sz+.12*(1-u)),-.34,side*sz*.43);c.quadraticCurveTo(-.13,side*sz*.65,.13,side*sz*.32);c.strokeStyle=color(43,85,.39);c.lineWidth=.018;c.stroke();}}
   if(m.forms.serpentine||m.fin){for(const side of [-1,1]){const l=.18+Math.min(.46,m.fin*.3+m.forms.serpentine*.035)*(1-u*.5);c.beginPath();c.moveTo(.15,side*sz*.60);c.quadraticCurveTo(-.15,side*(sz+l),-.39,side*sz*.44);c.closePath();c.fillStyle=color(hue,62,.22);c.fill();c.strokeStyle=color(hue,81,.40);c.lineWidth=.025;c.stroke();}}
   if(m.armor&&i<Math.min(nodes.length,m.armor*2)){cell(.03,0,m.spacing*.49,sz*1.12,0,(hue+25)%360,.70);}
   if(m.colony&&i<m.colony*2)for(const side of [-1,1])cell(-.06,side*sz*.55,.13,.105,0,(hue+55)%360,.64);
@@ -445,7 +448,7 @@ export function enemyBodyType(e){
 }
 export function drawEnemyOrganism(c,e,t,beat=0,theme){
  const r=Math.max(1,e.r||12),h=((e.hue??.4)*360+360)%360,kind=enemyBodyType(e),wob=e.wob||0,phase=t*4+wob,swim=Math.min(1,Math.hypot(e.vx||0,e.vy||0)/240),pulse=.5+.5*Math.sin(phase),tell=Math.min(1,Math.max(0,e.tell||0,e.labTell||0,e.aimT||0,e.special?.active?.9:0)),flash=Math.max(0,Math.min(1,e.flash||0));
- const col=(l,a,hh=h)=>"hsla("+themedHue(hh,theme)+" "+(theme==="metal"?41:58)+"% "+Math.min(95,l+flash*12)+"% / "+Math.min(1,a)+")";
+ const col=(l,a,hh=h)=>"hsla("+themedHue(hh,theme)+" "+(theme==="metal"?41:theme==="jazz"?49:58)+"% "+Math.min(95,l+flash*12)+"% / "+Math.min(1,a)+")";
  c.save();c.translate(e.x,e.y);c.rotate(e.face||0);c.scale(r*(1+.035*beat+.022*Math.sin(phase)),r*(1+.05*beat-.022*Math.sin(phase)));c.globalCompositeOperation="source-over";c.globalAlpha=1;c.lineCap="round";c.lineJoin="round";
  const skin=c.createRadialGradient(-.22,-.25,.06,0,0,1.45);skin.addColorStop(0,col(67,.40));skin.addColorStop(.47,col(39,.38));skin.addColorStop(1,col(18,.26));
  const fill=(alpha=.32,light=43,hh=h,w=.026)=>{c.fillStyle=col(light,alpha,hh);c.fill();c.strokeStyle=col(79,.55+tell*.12,hh);c.lineWidth=w;c.stroke();};
@@ -520,6 +523,7 @@ export function drawOrganism(c,p,t,beat=0,theme){
  if(p.kind==="player")drawEvolvedOrganism(c,p,t,beat,theme);
  else drawEnemyOrganism(c,p,t,beat,theme);
  if(theme==="metal")drawMetalCarapace(c,p,t,beat);
+ else if(theme==="jazz")drawJazzOrnament(c,p,t,beat);
 }
 
 const HABITATS=[
@@ -539,13 +543,14 @@ export function buildHabitat(zone,world){
 }
 export function drawHabitat(c,props,t,cam,w,h,beat=0,theme,zone=0){
  for(const source of props){
-  const p=theme==="metal"?{...source,...metalHabitat(source.kind,source.seed,zone)}:source;
+  const p=theme==="metal"?{...source,...metalHabitat(source.kind,source.seed,zone)}:theme==="jazz"?{...source,...jazzHabitat(source.kind,source.seed,zone)}:source;
   const x=cam.x+(p.x-cam.x)*p.layer,y=cam.y+(p.y-cam.y)*p.layer;
   if(Math.abs(x-cam.x)>w*.5+p.s*3||Math.abs(y-cam.y)>h*.5+p.s*3)continue;
   c.save();c.translate(x,y);c.rotate(p.angle);const swell=1+beat*(["rock","shelf","crystal"].includes(p.kind)?.035:.12);c.scale(p.s*swell,p.s*swell);
   const col=(l,a)=>"hsla("+p.hue+" 55% "+Math.min(90,l+beat*9)+"% / "+Math.min(1,a*(1+beat*.25))+")",wave=Math.sin(t*.8+p.seed);
   c.lineCap="round";c.lineJoin="round";c.strokeStyle=col(48,.4);c.fillStyle=col(22,.5);c.lineWidth=.045;
   if(theme==="metal"&&p.kind!=="vent"){drawMetalProp(c,p.kind,col,wave);}
+  else if(theme==="jazz"&&p.kind!=="vent"){drawJazzProp(c,p.kind,col,wave);}
   else if(p.kind==="grass"||p.kind==="kelp"){
    for(let i=-3;i<=3;i++){let a=i*.17;const len=(p.kind==="kelp"?1.8:1.05)+.18*Math.cos(i+p.seed),sway=wave*.18;c.beginPath();c.moveTo(i*.08,0);c.bezierCurveTo(a-.18,-len*.4,a+sway,-len*.7,a+sway,-len);c.bezierCurveTo(a+sway+.13,-len*.76,a+.14,-len*.34,i*.08,0);c.fillStyle=col(32+i*2,.40);c.fill();c.strokeStyle=col(55,.34);c.stroke();}
   }else if(p.kind==="coral"){
@@ -572,7 +577,7 @@ const RIM_THEMES=[
 ];
 const rimHash=(i,z)=>{const v=Math.sin(i*127.1+z*311.7)*43758.5453;return v-Math.floor(v);};
 export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0,visual){
- const theme=visual==="metal"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:15}:RIM_THEMES[zone],R=world*.5,C=R,N=Math.max(80,Math.ceil(TAU*R/84)),step=TAU/N;
+ const theme=visual==="metal"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:15}:visual==="jazz"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:23}:RIM_THEMES[zone],R=world*.5,C=R,N=Math.max(80,Math.ceil(TAU*R/84)),step=TAU/N;
  if(R-Math.hypot(cam.x-C,cam.y-C)>Math.hypot(w,h)*.5+220)return;
  const col=(l,alpha=1,hue=theme.h)=>"hsla("+hue+" 46% "+l+"% / "+alpha+")";
  c.save();c.globalCompositeOperation="source-over";c.globalAlpha=1;
@@ -587,7 +592,7 @@ export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0,visual){
   grad.addColorStop(0,col(5));grad.addColorStop(.48,col(theme.l*.64));grad.addColorStop(1,col(theme.l+seed*8+beat*2));
   c.fillStyle=grad;c.strokeStyle=col(theme.l+10,.32);c.lineWidth=1.2;
   // positive local y points inward; thick terrain extends outward.
-  c.beginPath();c.moveTo(-halfW-6,inside);c.lineTo(-halfW*.55,inside-4);c.lineTo(0,inside+seed*8);c.lineTo(halfW*.65,inside-3);c.lineTo(halfW+6,-3-next*12);c.lineTo(halfW+19,-thick);c.lineTo(-halfW-19,-thick);c.closePath();c.fill();c.stroke();
+  c.beginPath();c.moveTo(-halfW-6,inside);if(visual==="jazz"){c.quadraticCurveTo(0,inside+seed*16,halfW+6,-3-next*12);}else{c.lineTo(-halfW*.55,inside-4);c.lineTo(0,inside+seed*8);c.lineTo(halfW*.65,inside-3);c.lineTo(halfW+6,-3-next*12);}c.lineTo(halfW+19,-thick);c.lineTo(-halfW-19,-thick);c.closePath();c.fill();c.stroke();
   for(let j=0;j<3;j++){const k=rimHash(i*7+j+83,zone),x=(k-.5)*halfW*1.8,y=-18-j*33-k*18;c.beginPath();c.moveTo(x-halfW*.24,y-10);c.lineTo(x+halfW*.06,y);c.lineTo(x+halfW*.21,y-13);c.strokeStyle=col(theme.l+15,.18);c.lineWidth=1.4;c.stroke();}
   if(zone===7){for(let j=0;j<3;j++){const x=(j-1)*halfW*.7,y=-24-rimHash(i+j*4,zone)*26;c.beginPath();c.ellipse(x,y,14+seed*12,9+seed*7,seed,0,TAU);c.fillStyle=col(30,.32);c.fill();c.strokeStyle=col(42,.36);c.stroke();}}
   c.restore();

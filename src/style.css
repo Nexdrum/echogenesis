@@ -389,3 +389,18 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 :root[data-theme="metal"] .mut-card,:root[data-theme="metal"] .meta-card{background:#352023b8;border-color:#ae6a5366;}
 :root[data-theme="metal"] .meta-card strong,:root[data-theme="metal"] #saveTools summary{color:#f5ba8c;}
 :root[data-theme="metal"] #saveText{background:#1c1216;color:#f4d9c4;border-color:#a76a5666;}
+
+/* Jazz: gilded pearl, warm teal, and deep blue club lighting. */
+:root[data-theme="jazz"]{--ink:#f3ebd9;--dim:#c6bda9;--glass:rgba(14,27,34,.83);--line:rgba(218,190,123,.35);--accent:#e1b96a;--accent2:#5fc7c2;--danger:#ff8093;--gold:#f5dfb2;}
+:root[data-theme="jazz"] .overlay{background:radial-gradient(ellipse at 50% 32%,#304b4eaa,#090f1bef);}
+:root[data-theme="jazz"] .panel{background:linear-gradient(155deg,#1b3035ee,#101820ee);border-color:#b49762;box-shadow:0 30px 100px #000b,0 0 45px #b9985e1a inset;}
+:root[data-theme="jazz"] .panel h1 span{background-image:linear-gradient(90deg,#f5dfb2,#5fc7c2,#d5ad83);}
+:root[data-theme="jazz"] .panel p{color:#d0d0c4;}
+:root[data-theme="jazz"] .big-btn{background:linear-gradient(90deg,#c59d55,#f5dfb2);box-shadow:0 6px 24px #b19b6440;color:#182128;}
+:root[data-theme="jazz"] .theme-choice{background:#15262d;}
+:root[data-theme="jazz"] .theme-choice[aria-pressed="true"]{background:#3b3829;}
+:root[data-theme="jazz"] #hud,:root[data-theme="jazz"] #musicStrip,:root[data-theme="jazz"] #evolveOverlay .panel{background:#12252dee;border-color:#c8ad6866;}
+:root[data-theme="jazz"] #dnaBar{background:linear-gradient(90deg,#5fc7c2,#e1b96a,#f5dfb2);}
+:root[data-theme="jazz"] .mut-card,:root[data-theme="jazz"] .meta-card{background:#253b3bb8;border-color:#baa66b66;}
+:root[data-theme="jazz"] .meta-card strong,:root[data-theme="jazz"] #saveTools summary{color:#f5dfb2;}
+:root[data-theme="jazz"] #saveText{background:#14232a;color:#f4e4c7;border-color:#bda36b66;}
