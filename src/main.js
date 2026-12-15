@@ -4,6 +4,7 @@ import { Game, WEAPONS } from "./game.js";
 import { MetaProgress, META_CATALOG, SLOT_ACHIEVEMENTS, weaponSlotCapacity, MAX_WEAPON_SLOTS } from "./meta.js";
 import { TwinStickControls, bindChoiceButton } from "./input.js";
 import { GameOptions, THEMES, resolveTheme } from "./themes.js";
+import { MODULATION_LABELS } from "./theme-modulation.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
@@ -198,6 +199,8 @@ function refreshMeta(){
 function openMeta(){refreshMeta();$("menuOverlay").hidden=true;$("metaOverlay").hidden=false;}
 function refreshOptions(){
  const choices=$("themeChoices");choices.replaceChildren();
+ let hint=$("themeModHint");if(!hint){hint=document.createElement("p");hint.id="themeModHint";choices.after(hint);}
+ const mod=MODULATION_LABELS[options.values.theme];hint.textContent="Left stick ↕ "+mod.move+" · Right stick ↔ "+mod.aim;
  for(const theme of THEMES){
   const button=document.createElement("button");button.type="button";button.className="theme-choice";button.disabled=!theme.enabled;
   const selected=options.values.theme===theme.id;button.setAttribute("aria-pressed",String(selected));

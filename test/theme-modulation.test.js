@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {FluxMusic} from "../src/audio.js";
+import {modulationValues,MODULATION_LABELS} from "../src/theme-modulation.js";
+const param=()=>({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){assert.ok(v>0);this.value=v;},setTargetAtTime(v){this.value=v;},cancelScheduledValues(){}});
+function fixture(id){
+ const links=[],oscillators=[];
+ const node=()=>({gain:param(),frequency:param(),Q:param(),detune:param(),connect(n){links.push([this,n]);},disconnect(){this.disconnected=true;},start(){},stop(){this.stopped=true;}});
+ const m=new FluxMusic();m.setTheme(id);m.setZone(0);
+ const c=m.ctx={currentTime:0,sampleRate:8000,createGain:node,createOscillator(){const n=node();oscillators.push(n);return n;},createBiquadFilter:node,createWaveShaper:node,createBufferSource:node,createBuffer(ch,n){const data=new Float32Array(n);return {getChannelData(){return data;}};}};
+ for(const key of ["musicOutput","musicBus","drumBus","weaponInstrumentBus","touchFilter","stabDry","stabWet","stabDelay","pumpBus","backgroundInstrumentBus","verb"])m[key]=node();
+ m._refreshThemeModulation();m.setMoveMod(0,0,false);m.setAimMod(0,0,false);
+ return {m,links,oscillators};
+}
+for(const id of ["metal","jazz","alternative","industrial"])test(id+" routes actual accompaniment through its independent modulation graph",()=>{
+ const {m,links}=fixture(id),input=m.themeModBus,p=m.themeModulation.parameters;
+ assert.ok(input);assert.ok(MODULATION_LABELS[id]);
+ const snapshot=()=>Object.fromEntries(Object.entries(p).map(([k,n])=>[k,[n.gain?.value,n.frequency?.value,n.Q?.value]]));
+ const neutral=snapshot();m.setMoveMod(0,-1,true);const up=snapshot();assert.notDeepEqual(up,neutral);m.setMoveMod(0,1,true);assert.notDeepEqual(snapshot(),up);m.setMoveMod(0,0,false);assert.deepEqual(snapshot(),neutral);
+ m.setAimMod(-1,0,true);const left=snapshot();assert.notDeepEqual(left,neutral);m.setAimMod(1,0,true);assert.notDeepEqual(snapshot(),left);m.setAimMod(0,0,false);assert.deepEqual(snapshot(),neutral);
+ for(const section of ["menu","depth","labyrinth"]){
+  if(section==="menu")m.setMenu();else if(section==="labyrinth")m.setLabyrinth(2);else m.setZone(0);
+  const z=m.score();links.length=0;m.kickClock=[];
+  for(let s=0;s<16;s++)m._scheduleStep(s,1+s*60/z.bpm/4,z);
+  assert.ok(links.some(([a,b])=>a!==input&&b===input),section+" sends accompaniment through effects");
+  assert.ok(links.some(([a,b])=>b===m.drumBus));
+  assert.ok(!links.some(([a,b])=>b===m.weaponInstrumentBus));
+  assert.equal(m.kickClock.length,4);
+ }
+ links.length=0;m._nextGridTime=()=>1.1;m.weaponNote("needle");
+ assert.ok(links.some(([a,b])=>b===m.weaponInstrumentBus));assert.ok(!links.some(([a,b])=>b===input));
+});
+test("the modulation modes actually differ and controls are independent",()=>{
+ const metal=modulationValues("metal",-1,1),jazz=modulationValues("jazz",-1,1),alt=modulationValues("alternative",1,1),ind=modulationValues("industrial",-1,1);
+ assert.ok(metal.frequency>2000&&metal.drive>5&&metal.wahGain>0);assert.ok(jazz.tone>0&&jazz.depth>.4);assert.ok(alt.body>0&&alt.room>2);assert.ok(ind.frequency>6000&&ind.depth>.5);
+ assert.equal(modulationValues("metal",-1,0).frequency,metal.frequency);assert.equal(modulationValues("industrial",0,1).depth,ind.depth);
+});
+test("switching theme disposes old modulation nodes and restores original routing",()=>{
+ const {m,oscillators}=fixture("jazz");const old=m.themeModBus;assert.equal(oscillators.length,1);m.setTheme("industrial");assert.ok(old.disconnected);assert.ok(oscillators[0].stopped);assert.notEqual(m.themeModBus,old);m.setTheme("original");assert.ok(oscillators[1].stopped);assert.equal(m.themeModBus,null);
+ m.setMoveMod(0,-1,true);assert.equal(m.touchFilter.frequency.value,6000);m.setAimMod(1,0,true);assert.equal(m.stabWet.gain.value,.6);
+});

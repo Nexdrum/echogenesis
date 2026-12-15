@@ -56,12 +56,12 @@ export function scheduleJazz(m,s,t,z){
   const beat=Math.floor(i/4),walk=[chord[0],chord[2],chord[1],bar%2?nextChord[0]-1:chord[3]],note=walk[beat];let midi=z.root-12+note;while(midi<31)midi+=12;while(midi>48)midi-=12;
   jazzVoice(m,t,midi,period*(latin?.62:.90),.23,"bass",m.musicBus);
  }
- if(z.comp.includes(i)){const voicing=chord.slice(1);for(const n of voicing)jazzVoice(m,swingTime,z.root+12+n,period*(i===0?1.15:.64),.041+(accent?.009:0),"piano",m.musicBus);}
+ if(z.comp.includes(i)){const voicing=chord.slice(1);for(const n of voicing)jazzVoice(m,swingTime,z.root+12+n,period*(i===0?1.15:.64),.041+(accent?.009:0),"piano",m.themeModBus||m.musicBus);}
  if([2,6,10,14].includes(i)&&(bar%2===0||accent||m.menuMode)){
   const degree=z.melody[(bar*3+Math.floor(i/4))%z.melody.length]%z.scale.length;let midi=z.root+24+z.scale[degree];const kind=latin?"piano":fusion||accent?"horn":bar%4===0?"vibe":"horn";
-  jazzVoice(m,swingTime,midi,period*.77,kind==="horn"?.085:.075,kind,m.musicBus);
+  jazzVoice(m,swingTime,midi,period*.77,kind==="horn"?.085:.075,kind,m.themeModBus||m.musicBus);
  }
- if(accent&&i===0)for(const n of chord.slice(0,3))jazzVoice(m,t,z.root+n,period*1.75,.034,"organ",m.musicBus);
+ if(accent&&i===0)for(const n of chord.slice(0,3))jazzVoice(m,t,z.root+n,period*1.75,.034,"organ",m.themeModBus||m.musicBus);
 }
 export const JAZZ_WEAPONS={
  scythe:"horn",needle:"vibe",arc:"organ",acid:"bass",lance:"horn",rail:"piano",whip:"horn",broodshot:"piano",crown:"vibe",mortar:"bass",prism:"vibe",gravity:"organ",chorusfan:"piano",cryospike:"vibe",echobud:"organ"

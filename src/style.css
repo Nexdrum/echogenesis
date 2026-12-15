@@ -434,3 +434,5 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 :root[data-theme="industrial"] .mut-card,:root[data-theme="industrial"] .meta-card{background:#303b3cb8;border-color:#a4b6ac66;}
 :root[data-theme="industrial"] .meta-card strong,:root[data-theme="industrial"] #saveTools summary{color:#f0c477;}
 :root[data-theme="industrial"] #saveText{background:#20282c;color:#e1e4df;border-color:#a4b6ac66;}
+
+#themeModHint{font-size:11px;color:var(--dim);margin:8px 0 0;line-height:1.4;}

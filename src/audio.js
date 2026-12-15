@@ -9,6 +9,7 @@ const midiName = (m) => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) -
 
 // One scale + feel per depth. Like Everyday Shooter, each level = a new guitar.
 import { resolveTheme, volumeLevel } from "./themes.js";
+import { createThemeModulation } from "./theme-modulation.js";
 import { METAL_SCORES, METAL_MENU, METAL_LAB, metalGuitar, metalDrum, scheduleMetal } from "./metal-audio.js";
 import { JAZZ_SCORES, JAZZ_MENU, JAZZ_LAB, jazzVoice, jazzDrum, scheduleJazz, JAZZ_WEAPONS } from "./jazz-audio.js";
 import { ALT_SCORES, ALT_MENU, ALT_LAB, altVoice, altDrum, scheduleAlt, ALT_WEAPONS } from "./alternative-audio.js";
@@ -162,7 +163,7 @@ export class FluxMusic {
     // DNA guitar uses the same clean limited instrument path, without wet bypass.
     const weaponDrive=c.createWaveShaper();weaponDrive.curve=this._driveCurve(28);this.weaponBus.connect(weaponDrive);weaponDrive.connect(this.weaponOut);
     // Weapons have no long delay/reverb tails; preserve the DNA melody and music mix.
-    this._tellZone=-1;this.setBossTell(0);this.setMoveMod(0,0,false);this.setAimMod(0,0,false);
+    this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(0);this.setMoveMod(0,0,false);this.setAimMod(0,0,false);
     this.startScheduler();
     return this.ctx;
   }
@@ -182,7 +183,7 @@ export class FluxMusic {
     return buf;
   }
 
-  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);}return this.theme;}
+  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._refreshThemeModulation();}return this.theme;}
   setVolumes(music,sfx){
     this.musicVolume=volumeLevel(music);this.sfxVolume=volumeLevel(sfx);
     if(this.ctx){this.musicOutput?.gain.setTargetAtTime(this.musicVolume,this.ctx.currentTime,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume,this.ctx.currentTime,.025);}
@@ -200,9 +201,18 @@ export class FluxMusic {
     // Start the new depth on the first chord, so the shared harmonic clock is unambiguous.
     this.step=0;this.kickClock=[];
   }
+  _refreshThemeModulation(){
+    this.themeModulation?.dispose();this.themeModulation=null;this.themeModBus=null;
+    if(!this.ctx||!this.musicOutput)return;
+    this.themeModulation=createThemeModulation(this.ctx,this.theme.audio,this.musicOutput,this.verb);
+    this.themeModBus=this.themeModulation?.input||null;
+    this.themeModulation?.move(this.moveMod?.y||0,!!this.moveMod?.active);
+    this.themeModulation?.aim(this.aimMod?.x||0,!!this.aimMod?.active);
+  }
   setTouch(x,y,active=true){
     x=Math.max(0,Math.min(1,x));y=Math.max(0,Math.min(1,y));
     this.touchMod={x,y,active};
+    this.themeModulation?.move(y*2-1,active);
     if(!this.ctx||!this.touchFilter)return;
     const t=this.ctx.currentTime,cutoff=active?450*Math.pow(5000/450,1-y):900,resonance=active?.45+3.15*x:.4;
     this.touchFilter.frequency.setTargetAtTime(cutoff,t,.085);
@@ -210,6 +220,7 @@ export class FluxMusic {
   }
   setMoveMod(x,y,active=true){
     x=Math.max(-1,Math.min(1,x));y=Math.max(-1,Math.min(1,y));this.moveMod={x,y,active};
+    this.themeModulation?.move(y,active);
     if(!this.ctx||!this.touchFilter)return;
     const cutoff=!active?900:y<0?900*Math.pow(6000/900,-y):900*Math.pow(320/900,y);
     this.touchFilter.frequency.setTargetAtTime(cutoff,this.ctx.currentTime,.085);
@@ -217,6 +228,7 @@ export class FluxMusic {
   }
   setAimMod(x,y,active=true){
     x=Math.max(-1,Math.min(1,x));y=Math.max(-1,Math.min(1,y));this.aimMod={x,y,active};
+    this.themeModulation?.aim(x,active);
     if(!this.ctx||!this.stabWet)return;
     const t=this.ctx.currentTime,amount=active?x:0;
     const wet=amount<0?.18*(1+amount):.18+.42*amount;

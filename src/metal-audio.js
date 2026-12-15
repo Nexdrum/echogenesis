@@ -49,11 +49,11 @@ export function scheduleMetal(m,s,t,z){
  if(i===4||i===12)metalDrum(m,t,"snare",.23);
  if(i===0&&s%32===0)metalDrum(m,t,"crash",.10);else if(i%2===0)metalDrum(m,t,"hat",.045);
  if(note!==null){
-  const root=z.root+chord+note;metalGuitar(m,t,root,step*(note===0?.77:.91),.11+Math.min(.035,m.intensity*.035),note===0);
+  const root=z.root+chord+note;metalGuitar(m,t,root,step*(note===0?.77:.91),.11+Math.min(.035,m.intensity*.035),note===0,m.themeModBus||m.musicBus);
   m._bass(t,freq(root-12),.17,step*.82,.6);
  }
- if(i===0&&s%32===0)metalGuitar(m,t,z.root+chord,period*1.8,.085,false);
+ if(i===0&&s%32===0)metalGuitar(m,t,z.root+chord,period*1.8,.085,false,m.themeModBus||m.musicBus);
  if((m.menuMode||m.zone===4||m.zone===6||m.bossActive)&&[2,6,10,14].includes(i)){
-  const degree=(i/2+Math.floor(s/16))%z.scale.length;metalGuitar(m,t,z.root+24+chord+z.scale[degree],step*1.55,.065,false,m.backgroundInstrumentBus||m.musicBus,false);
+  const degree=(i/2+Math.floor(s/16))%z.scale.length;metalGuitar(m,t,z.root+24+chord+z.scale[degree],step*1.55,m.themeModBus?.012:.065,false,m.themeModBus||m.backgroundInstrumentBus||m.musicBus,false);
  }
 }

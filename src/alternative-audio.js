@@ -51,10 +51,10 @@ export function scheduleAlt(m,s,t,z){
  if(i===0||i===8||heavy&&i===14){let midi=z.root-12+chord[i===8?2:0];while(midi<31)midi+=12;while(midi>48)midi-=12;altVoice(m,t,midi,period*1.55,.20,"bass");}
  const index=z.pattern.indexOf(i);if(index>=0){
   const order=bar%2?[0,2,1,3,2,0,3,1]:[0,1,2,3,2,1,3,2],n=order[index%order.length]%chord.length;
-  altVoice(m,t,z.root+12+chord[n],period*1.3,index===0?.12:.089,z.voice);
-  if(heavy&&[0,8].includes(i))for(const v of chord.slice(1))altVoice(m,t+.011*((v%4+4)%4),z.root+12+v,period*.94,.038,"steel");
+  altVoice(m,t,z.root+12+chord[n],period*1.3,index===0?.12:.089,z.voice,m.themeModBus||m.musicBus);
+  if(heavy&&[0,8].includes(i))for(const v of chord.slice(1))altVoice(m,t+.011*((v%4+4)%4),z.root+12+v,period*.94,.038,"steel",m.themeModBus||m.musicBus);
  }
- if([2,6,10,14].includes(i)){const d=z.melody[(bar*3+Math.floor(i/4))%z.melody.length]%z.scale.length;if(bar%2===0||heavy)altVoice(m,t+step*.08,z.root+24+z.scale[d],period*1.22,.072,bar%4===0?"harmonic":"piano");}
- if((heavy||m.menuMode)&&i===0)for(const v of chord.slice(0,3))altVoice(m,t,z.root+v,period*2.6,.032,"strings");
+ if([2,6,10,14].includes(i)){const d=z.melody[(bar*3+Math.floor(i/4))%z.melody.length]%z.scale.length;if(bar%2===0||heavy)altVoice(m,t+step*.08,z.root+24+z.scale[d],period*1.22,.072,bar%4===0?"harmonic":"piano",m.themeModBus||m.musicBus);}
+ if((heavy||m.menuMode)&&i===0)for(const v of chord.slice(0,3))altVoice(m,t,z.root+v,period*2.6,.032,"strings",m.themeModBus||m.musicBus);
 }
 export const ALT_WEAPONS={scythe:"steel",needle:"harmonic",arc:"strings",acid:"nylon",lance:"bass",rail:"piano",whip:"nylon",broodshot:"steel",crown:"harmonic",mortar:"bass",prism:"harmonic",gravity:"strings",chorusfan:"piano",cryospike:"harmonic",echobud:"nylon"};

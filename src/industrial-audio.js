@@ -41,14 +41,15 @@ export function indDrum(m,t,kind,level,out=m.drumBus){
  const src=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();src.buffer=buf;f.type=kind==="steam"?"highpass":"bandpass";f.frequency.value=kind==="kick"?2900:kind==="snare"?2000:kind==="clang"?1700:kind==="steam"?5000:7200;f.Q.value=kind==="clang"?5:.8;env(g.gain,t,level,d,.003);src.connect(f);f.connect(g);g.connect(out);src.start(t);src.stop(t+d);
  if(["kick","clang","snare"].includes(kind)){const partials=kind==="clang"?[427,681,1027,1731]:kind==="kick"?[125]:[204];for(const [i,hz] of partials.entries()){const o=c.createOscillator(),a=c.createGain();o.type=kind==="clang"?"triangle":"sine";o.frequency.setValueAtTime(hz,t);if(kind!=="clang")o.frequency.exponentialRampToValueAtTime(kind==="kick"?43:122,t+.06);env(a.gain,t,level*(kind==="kick"?2.6:kind==="snare"?.65:.34/(i+1)),kind==="clang"?.20:.14,.003);o.connect(a);a.connect(out);o.start(t);o.stop(t+(kind==="clang"?.22:.16));}}
 }
+function indSub(m,t,midi,d,peak){const c=m.ctx;if(!c?.createOscillator||!m.musicBus)return;const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=freq(midi);env(g.gain,t,peak,d);o.connect(g);g.connect(m.musicBus);o.start(t);o.stop(t+d+.015);}
 export function scheduleInd(m,s,t,z){
  const i=s%16,bar=Math.floor(s/16),period=60/z.bpm,step=period/4,chord=z.pad[Math.floor(s/32)%z.pad.length],note=z.riff[i],heavy=m.bossActive||m.zone>=5||m.labTheme!==null;
  if(i%4===0||heavy&&[3,11,15].includes(i))indDrum(m,t,"kick",i%4===0?.24:.12);
  if(i===4||i===12)indDrum(m,t,"snare",.23);
  if(z.percussion.includes(i))indDrum(m,t,"clang",.095+(heavy?.035:0));
  if(i%4===2)indDrum(m,t,"steam",.065);else if(i%2===1)indDrum(m,t,"tick",.035);
- if(note!==null){let midi=z.root-12+chord[0]+note;while(midi<29)midi+=12;while(midi>44)midi-=12;indVoice(m,t,midi,step*.94,.24,"bass",m.musicBus,z.drive);}
- if([2,6,10,14].includes(i)){const degree=(bar*3+Math.floor(i/4)*2)%z.scale.length;indVoice(m,t,z.root+24+z.scale[degree],step*1.4,.10,bar%2?"pulse":"fm",m.musicBus,z.drive);}
- if(i===0&&s%32===0){for(const n of chord.slice(0,3))indVoice(m,t,z.root+12+n,period*1.8,.044,"alarm",m.musicBus,z.drive*.55);}
+ if(note!==null){let midi=z.root-12+chord[0]+note;while(midi<29)midi+=12;while(midi>44)midi-=12;indVoice(m,t,midi,step*.94,.24,"bass",m.themeModBus||m.musicBus,z.drive);if(m.themeModBus)indSub(m,t,midi,step*.94,.10);}
+ if([2,6,10,14].includes(i)){const degree=(bar*3+Math.floor(i/4)*2)%z.scale.length;indVoice(m,t,z.root+24+z.scale[degree],step*1.4,.10,bar%2?"pulse":"fm",m.themeModBus||m.musicBus,z.drive);}
+ if(i===0&&s%32===0){for(const n of chord.slice(0,3))indVoice(m,t,z.root+12+n,period*1.8,.044,"alarm",m.themeModBus||m.musicBus,z.drive*.55);}
 }
 export const IND_WEAPONS={scythe:"pulse",needle:"spark",arc:"fm",acid:"bass",lance:"bass",rail:"pulse",whip:"fm",broodshot:"spark",crown:"alarm",mortar:"bass",prism:"spark",gravity:"bass",chorusfan:"pulse",cryospike:"fm",echobud:"alarm"};
