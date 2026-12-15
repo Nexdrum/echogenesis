@@ -374,3 +374,18 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 #optionsOverlay .tiny{font-size:12px;margin:4px 0;}
 #optionsOverlay #saveTools{padding:10px;margin:12px 0;}
 @media(orientation:landscape){#optionsOverlay .panel{padding:10px 14px;}#optionsOverlay .option-section{margin:7px 0;padding:7px;}}
+
+/* Metal: scorched bone, iron, molten red, blackened organic surfaces. */
+:root[data-theme="metal"]{--ink:#f3e5d9;--dim:#c4ada5;--glass:rgba(24,12,13,.84);--line:rgba(219,137,107,.35);--accent:#ffa16b;--accent2:#ca6460;--danger:#ff7586;--gold:#ffd095;}
+:root[data-theme="metal"] .overlay{background:radial-gradient(ellipse at 50% 32%,#47201d99,#090507ef);}
+:root[data-theme="metal"] .panel{background:linear-gradient(155deg,#27181aee,#10090cee);border-color:#9c5b49;box-shadow:0 30px 100px #000b,0 0 45px #ab322222 inset;}
+:root[data-theme="metal"] .panel h1 span{background-image:linear-gradient(90deg,#ffc58b,#d55348,#c2b8b0);}
+:root[data-theme="metal"] .panel p{color:#d3bfb6;}
+:root[data-theme="metal"] .big-btn{background:linear-gradient(90deg,#dd6b43,#ffd095);box-shadow:0 6px 24px #b541384a;color:#200c09;}
+:root[data-theme="metal"] .theme-choice{background:#211417;}
+:root[data-theme="metal"] .theme-choice[aria-pressed="true"]{background:#4a241d;}
+:root[data-theme="metal"] #hud,:root[data-theme="metal"] #musicStrip,:root[data-theme="metal"] #evolveOverlay .panel{background:#1d1117ed;border-color:#b76b5266;}
+:root[data-theme="metal"] #dnaBar{background:linear-gradient(90deg,#b82f38,#ffb76b);}
+:root[data-theme="metal"] .mut-card,:root[data-theme="metal"] .meta-card{background:#352023b8;border-color:#ae6a5366;}
+:root[data-theme="metal"] .meta-card strong,:root[data-theme="metal"] #saveTools summary{color:#f5ba8c;}
+:root[data-theme="metal"] #saveText{background:#1c1216;color:#f4d9c4;border-color:#a76a5666;}

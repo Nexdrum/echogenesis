@@ -1,5 +1,6 @@
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
+import { METAL_ART,METAL_LAB_ART,themedHue } from "./metal.js";
 import { availableContent, weaponSlotCapacity, SLOT_ACHIEVEMENTS } from "./meta.js";
 import { LAB_WORLD, generateLabyrinth, seededRandom as seededRoomRandom, roomContains, roomPoint, constrainRoom, roomLineClear, roomRayEnd, roomPathTarget, randomRoomPoint, revealPassage, drawRoomPath, drawRoomWalls, drawOrganicPortal, labyrinthMap } from "./labyrinth.js";
 import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, drawHabitatBoundary, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep, formSummary, advanceBodyRig, resetBodyRig, crownCount, weaponAnatomy, releaseWeaponVisual, crownContactSpikes, spikeTouches } from "./biology.js";
@@ -1601,7 +1602,8 @@ export class Game {
     const ctx = this.ctx, dpr = this.dpr;
     const w = this.canvas.width / dpr, h = this.canvas.height / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const art = this.labyrinth?{sky:["#21112e","#130d25","#080611"],mote:"#c397ff",gate:"#ce98f9"}:ZONE_ART[this.zone];
+    const metal=this.theme?.visual==="metal",theme=this.theme?.visual;
+    const art = metal?(this.labyrinth?METAL_LAB_ART:METAL_ART[this.zone]):this.labyrinth?{sky:["#21112e","#130d25","#080611"],mote:"#c397ff",gate:"#ce98f9"}:ZONE_ART[this.zone];
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, art.sky[0]); g.addColorStop(0.55, art.sky[1]); g.addColorStop(1, art.sky[2]);
     ctx.fillStyle = g;
@@ -1622,7 +1624,7 @@ export class Game {
     }
     ctx.globalAlpha = 1;
 
-    drawHabitat(ctx,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse);
+    drawHabitat(ctx,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme,this.zone);
     // gates
     for (const gt of this.gates) this._drawGate(ctx, gt);
 
@@ -1632,7 +1634,7 @@ export class Game {
     for(const h of this.hazards||[]){ctx.save();ctx.globalCompositeOperation="source-over";const acid=h.kind==="acid",r=acid?h.r:12,fade=Math.min(1,h.life*.8);const gr=ctx.createRadialGradient(h.x,h.y,0,h.x,h.y,r);gr.addColorStop(0,acid?"rgba(81,126,50,.15)":"rgba(147,93,210,.26)");gr.addColorStop(.7,acid?"rgba(73,112,45,.09)":"rgba(147,93,210,.14)");gr.addColorStop(1,"transparent");ctx.globalAlpha=fade;ctx.fillStyle=gr;ctx.beginPath();ctx.arc(h.x,h.y,r,0,TAU);ctx.fill();ctx.strokeStyle=acid?"rgba(135,175,86,.17)":"rgba(174,143,235,.35)";ctx.lineWidth=1;ctx.stroke();ctx.restore();}
     // Distinct organic projectile silhouettes, not generic luminous dots.
     for(const s of this.shots){
-      const hue=s.hue??45,a=s.angle??0;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(a);
+      const hue=themedHue(s.hue??45,theme),a=s.angle??0;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(a);
       const radius=s.acid?17:13,grd=ctx.createRadialGradient(0,0,0,0,0,radius);
       grd.addColorStop(0,"hsla("+hue+" 80% 68% / .28)");grd.addColorStop(1,"hsla("+hue+" 76% 55% / 0)");ctx.fillStyle=grd;ctx.beginPath();ctx.arc(0,0,radius,0,TAU);ctx.fill();
       if(s.organ==="crown"){ctx.beginPath();ctx.ellipse(0,0,5,s.r,0,-Math.PI*.5,Math.PI*.5);ctx.strokeStyle="hsla("+hue+" 76% 72% / .5)";ctx.lineWidth=2.4;ctx.stroke();}
@@ -1683,7 +1685,7 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
-    ctx.restore();if(this.labyrinth)drawRoomWalls(ctx,this._room(),this.beatPulse,this.cam,w/zx,h/zx,this.motionTime);else drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse);
+    ctx.restore();if(this.labyrinth)drawRoomWalls(ctx,this._room(),this.beatPulse,this.cam,w/zx,h/zx,this.motionTime,theme);else drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme);
     ctx.restore();
 
     this._drawDiveGuide(ctx,w,h);this._drawTutorialGuide(ctx,w,h);if(this.labyrinth)this._drawLabGuide(ctx,w,h);
@@ -1698,7 +1700,7 @@ export class Game {
 
   _drawFood(ctx, f) {
     const tw = (0.75 + 0.25 * Math.sin(f.pulse * 2))*(1+.19*this.beatPulse);
-    const hue = Math.floor(f.hue * 360);
+    const hue = themedHue(Math.floor(f.hue * 360),this.theme?.visual);
     const grd = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 2.2);
     grd.addColorStop(0, `hsla(${hue} 95% 72% / 0.95)`);
     grd.addColorStop(0.4, `hsla(${hue} 90% 60% / 0.5)`);
@@ -1740,7 +1742,7 @@ export class Game {
   }
   _drawCritter(ctx,e){
     if(e.mass<=0)return;
-    drawOrganism(ctx,e,this.motionTime,this.beatPulse);
+    drawOrganism(ctx,e,this.motionTime,this.beatPulse,this.theme?.visual);
     // Keep combat information independent from anatomy, including the
     // original directional tells, brood link and boss vitality bars.
     if(e.endemic&&e.tell>0){ctx.save();ctx.strokeStyle="#ffb58a";ctx.lineWidth=2;ctx.globalAlpha=.5;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.5,0,TAU);ctx.stroke();if(["sunskater","veilfin","ventwyrm","bloomspore","choralisk"].includes(e.kind)){ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(e.x+Math.cos(e.tellAngle)*190,e.y+Math.sin(e.tellAngle)*190);ctx.stroke();}ctx.restore();}
@@ -1751,14 +1753,14 @@ export class Game {
 
   _drawPlayer(ctx,p){
     const q=this.rhythm||{},fade=(at,d)=>Math.max(0,1-(this.time-(at??-100))/d);p.bioSignals={off:q.valid?Math.max(0,1-Math.abs((q.phase||0)-.5)*4):0,down:q.valid&&q.beat===0?this.beatPulse:0,back:q.valid&&(q.beat===1||q.beat===3)?this.beatPulse:0,hit:Math.max(fade(p.bioHitAt,.45),fade(p.lastHurt,.40)),heal:fade(p.bioHealAt,.55),phase:fade(p.bioPhaseAt,.8),dna:Math.max(fade(p.bioDnaAt,.45),this.combo>=5?Math.min(1,this.combo/10):0),choir:p.choirUntil>this.time?1:0};
-    drawOrganism(ctx,p,this.motionTime,this.beatPulse);
-    drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active);
-    for(const s of this.swings)drawWeaponSweep(ctx,s);
+    drawOrganism(ctx,p,this.motionTime,this.beatPulse,this.theme?.visual);
+    drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active,this.theme?.visual);
+    for(const s of this.swings)drawWeaponSweep(ctx,s,this.theme?.visual);
   }
 
   _drawGate(ctx,gt){
  const ready=this.postAscension||this._gateReady(),hue=gt.labyrinthPortal?275:gt.exitDepths?48:gt.ascension?48:[162,245,310,345,155,32,190,290][this.zone];
  const label=gt.labyrinthPortal?"CHALLENGE THE LABYRINTH":gt.exitDepths?"EXIT THE DEPTHS":!ready?"SEALED":gt.ascension?"ASCEND":"DIVE";
- drawOrganicPortal(ctx,gt.x,gt.y,gt.r,this.motionTime+gt.seed,hue,ready,label,gt.chan||0);
+ drawOrganicPortal(ctx,gt.x,gt.y,gt.r,this.motionTime+gt.seed,themedHue(hue,this.theme?.visual),ready,label,gt.chan||0,0,this.theme?.visual);
   }
 }

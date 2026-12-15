@@ -129,13 +129,13 @@ export function drawOrganicPortal(ctx,x,y,r,t,hue,open,label="",chan=0,angle=0){
  if(chan>0){ctx.beginPath();ctx.arc(0,0,rr*.63,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,chan));ctx.strokeStyle="#d9ffe8";ctx.lineWidth=3;ctx.stroke();}ctx.restore();
  if(label){ctx.save();ctx.font="700 12px system-ui";ctx.textAlign="center";ctx.lineWidth=3;ctx.strokeStyle="#07101b";ctx.fillStyle=open?"#d3ffe9":"#e4a2b5";ctx.strokeText(label,x,y+r+17);ctx.fillText(label,x,y+r+17);ctx.restore();}
 }
-export function drawRoomWalls(ctx,room,beat,cam,w,h,t=0){
- ctx.save();const hue=[287,170,32][room.theme];ctx.globalCompositeOperation="source-over";
+export function drawRoomWalls(ctx,room,beat,cam,w,h,t=0,theme){
+ ctx.save();const hue=(theme==="metal"?[350,22,215]:[287,170,32])[room.theme];ctx.globalCompositeOperation="source-over";
  ctx.beginPath();ctx.rect(cam.x-w*.5-130,cam.y-h*.5-130,w+260,h+260);const p=room.rounded;ctx.moveTo(p[0].x,p[0].y);for(const q of p.slice(1))ctx.lineTo(q.x,q.y);ctx.closePath();ctx.fillStyle="#090715";ctx.fill("evenodd");
  drawRoomPath(ctx,room);ctx.lineJoin="round";ctx.strokeStyle="hsla("+hue+" 36% 12% / .96)";ctx.lineWidth=64;ctx.stroke();ctx.strokeStyle="hsla("+hue+" 48% 23% / .82)";ctx.lineWidth=30;ctx.stroke();ctx.strokeStyle="hsla("+hue+" 50% "+(32+beat*4)+"% / .52)";ctx.lineWidth=10;ctx.stroke();
  for(let i=0;i<room.boundary.length;i++){const e=room.boundary[i],dx=e.x2-e.x1,dy=e.y2-e.y1,len=Math.hypot(dx,dy);if(len<10)continue;const n=Math.max(1,Math.ceil(len/32));for(let j=0;j<n;j++){const u=(j+.5)/n,x=e.x1+dx*u,y=e.y1+dy*u;if(Math.abs(x-cam.x)>w*.5+90||Math.abs(y-cam.y)>h*.5+90)continue;const seed=Math.sin(room.seed+i*31+j*17);ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(dy,dx));ctx.fillStyle="hsla("+hue+" 46% "+(23+seed*7+beat*2)+"% / .72)";ctx.strokeStyle="hsla("+hue+" 58% 58% / .22)";ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(0,-11,16+seed*5,22+seed*7,seed*.7,0,TAU);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(-13,-19);ctx.quadraticCurveTo(0,seed*12,13,-16);ctx.stroke();ctx.fillStyle="hsla("+(hue+24)+" 62% 64% / .25)";ctx.beginPath();ctx.ellipse(seed*9,-12,4,7,seed,0,TAU);ctx.fill();ctx.restore();}}
  for(const link of room.links){if(link.secret&&!link.revealed){ctx.save();ctx.translate(link.edgeX,link.edgeY);ctx.rotate(Math.atan2(link.ny,link.nx));ctx.beginPath();ctx.ellipse(0,0,24,43,0,0,TAU);ctx.fillStyle="hsla("+hue+" 40% 25% / .8)";ctx.fill();ctx.strokeStyle="hsla("+hue+" 60% 64% / .35)";ctx.lineWidth=2;ctx.stroke();for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(0,i*13);ctx.quadraticCurveTo(-15,i*15+4,-24,i*16);ctx.stroke();}ctx.restore();continue;}
- drawOrganicPortal(ctx,link.x,link.y,44,t,room.cleared?160:340,room.cleared,room.cleared?"PASSAGE":"SEALED",0,Math.atan2(link.ny,link.nx));}ctx.restore();
+ drawOrganicPortal(ctx,link.x,link.y,44,t,room.cleared?(theme==="metal"?38:160):340,room.cleared,room.cleared?"PASSAGE":"SEALED",0,Math.atan2(link.ny,link.nx));}ctx.restore();
 }
 export function labyrinthMap(lab){
  const room=lab.rooms[lab.current],visible=lab.rooms.filter(q=>q.visited||room.links.some(l=>l.to===q.id&&l.revealed&&(q.type!=="boss"||room.links.some(l=>l.to===q.id&&l.revealed))));

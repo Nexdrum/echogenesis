@@ -9,6 +9,7 @@ const midiName = (m) => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) -
 
 // One scale + feel per depth. Like Everyday Shooter, each level = a new guitar.
 import { resolveTheme, volumeLevel } from "./themes.js";
+import { METAL_SCORES, METAL_MENU, METAL_LAB, metalGuitar, metalDrum, scheduleMetal } from "./metal-audio.js";
 export const ZONE_SCORES = [
   { name: "Sunlit Shallows", sub: "Depth 1 · C major pentatonic · 92 BPM", root: 48, bpm: 92,  scale: [0, 2, 4, 7, 9],    pad: [[0, 4, 7], [-4, 0, 3], [5, 9, 12], [7, 11, 14]], bassPat: [0, -1, 0, 0, 7, -1, 0, 5],  brightness: 0.55 },
   { name: "Twilight Drift",  sub: "Depth 2 · A minor pentatonic · 100 BPM", root: 45, bpm: 100, scale: [0, 3, 5, 7, 10],   pad: [[0, 3, 7], [-2, 2, 5], [-4, 0, 3], [-5, -1, 2]], bassPat: [0, 0, -1, 0, 3, -1, 5, 3],  brightness: 0.6 },
@@ -71,7 +72,7 @@ export const WEAPON_VOICES={
  echobud:{degree:3,octave:12,types:["triangle","sine","triangle"],weights:[.55,.30,.15],attack:.018,decay:.38,cutoff:1800,end:660,q:1.6,peak:.39}
 };
 export function outputCeilingCurve(){const curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1,m=Math.abs(x);curve[i]=Math.sign(x)*(m<=.65?m:.65+.24*Math.tanh((m-.65)/.24));}return curve;}
-const SCORE_PACKS={original:{menu:MENU_SCORE,zones:ZONE_SCORES,labyrinth:LAB_SCORES}};
+const SCORE_PACKS={original:{menu:MENU_SCORE,zones:ZONE_SCORES,labyrinth:LAB_SCORES},metal:{menu:METAL_MENU,zones:METAL_SCORES,labyrinth:METAL_LAB}};
 export class FluxMusic {
   constructor() {
     this.ctx = null;
@@ -178,7 +179,7 @@ export class FluxMusic {
     return buf;
   }
 
-  setTheme(id){this.theme=resolveTheme(id);this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;return this.theme;}
+  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);}return this.theme;}
   setVolumes(music,sfx){
     this.musicVolume=volumeLevel(music);this.sfxVolume=volumeLevel(sfx);
     if(this.ctx){this.musicOutput?.gain.setTargetAtTime(this.musicVolume,this.ctx.currentTime,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume,this.ctx.currentTime,.025);}
@@ -300,10 +301,11 @@ export class FluxMusic {
     // running when muted and let the simulation read the audio clock directly.
     if(bar16%4===0){
       this.kickClock.push({t,period,ratio:z.bpm/this.score().bpm,beat:Math.floor(bar16/4)});
-      this._sidechain(t,period);
+      if(this.theme.audio!=="metal")this._sidechain(t,period);
     }
     if(this.bossActive)this._bossLayer(s,t,z);
     if(this.muted)return;
+    if(this.theme.audio==="metal"){scheduleMetal(this,s,t,z);return;}
     // Strong dry four-on-the-floor foundation; no unsynchronized fill kicks.
     if(bar16%4===0)this._kick(t,bar16===0?.88:.78);
     if(bar16%4===2)this._hat(t,.26,true);
@@ -409,6 +411,7 @@ export class FluxMusic {
     });
   }
   _pluck(freq, t, vel = 0.5, bright = 0.6, level = 1, feedback = false, background = false) {
+    if(this.theme.audio==="metal"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;metalGuitar(this,t,69+12*Math.log2(freq/440),feedback?.19:.32,Math.min(.7,vel*level*1.5),!!feedback,out,false);return;}
     // guitar-ish: dual detuned saws -> aggressive lowpass that opens with velocity -> fast decay
     const c = this.ctx;
     const g = c.createGain(), f = c.createBiquadFilter();
@@ -469,6 +472,7 @@ export class FluxMusic {
   hurt() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime;
+    if(this.theme.audio==="metal"){metalDrum(this,t,"snare",.26,this.sfxOutput);metalGuitar(this,t,this.score().root-12,.22,.18,true,this.sfxOutput,false);return;}
     const o = c.createOscillator(), g = c.createGain();
     o.type = "sawtooth"; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.3);
     g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
@@ -497,6 +501,7 @@ export class FluxMusic {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime + 0.01;
     const r = this.score().root + 24;
+    if(this.theme.audio==="metal"){[0,1,6,0].forEach((n,i)=>metalGuitar(this,t+i*.12,r-12+n,.18,.35,true,this.weaponInstrumentBus,true));return;}
     [0, 1, 0, -2].forEach((s, i) => {
       const o = c.createOscillator(), g = c.createGain();
       o.type = "sawtooth"; o.frequency.value = midiToFreq(r + s);
@@ -550,7 +555,8 @@ export class FluxMusic {
   }
   weaponNote(id){
     if(!this.ctx||this.muted)return;
-    const v=WEAPON_VOICES[id];if(!v)return;
+    const baseVoice=WEAPON_VOICES[id];if(!baseVoice)return;
+    const v=this.theme.audio==="metal"?{...baseVoice,types:baseVoice.types.map((type,i)=>i===0?"sawtooth":type),octave:baseVoice.octave-12,cutoff:baseVoice.cutoff*.72,end:Math.max(110,baseVoice.end*.75),attack:Math.max(.003,baseVoice.attack*.65),decay:baseVoice.decay*.85}:baseVoice;
     const c=this.ctx,t=this._nextGridTime();
     // One musical accent per weapon per subdivision, even at maximum attack speed.
     if(this.lastWeaponSlot?.id===id&&Math.abs(this.lastWeaponSlot.t-t)<.001)return;
