@@ -3,6 +3,7 @@ import { ZONE_SCORES } from "./audio.js";
 import { METAL_ART,METAL_LAB_ART,themedHue } from "./metal.js";
 import { JAZZ_ART,JAZZ_LAB_ART } from "./jazz.js";
 import { ALT_ART,ALT_LAB_ART } from "./alternative.js";
+import { IND_ART,IND_LAB_ART } from "./industrial.js";
 import { availableContent, weaponSlotCapacity, SLOT_ACHIEVEMENTS } from "./meta.js";
 import { LAB_WORLD, generateLabyrinth, seededRandom as seededRoomRandom, roomContains, roomPoint, constrainRoom, roomLineClear, roomRayEnd, roomPathTarget, randomRoomPoint, revealPassage, drawRoomPath, drawRoomWalls, drawOrganicPortal, labyrinthMap } from "./labyrinth.js";
 import { ROW_SIZE, dnaCost, formsFor, synergies, drawOrganism, buildHabitat, drawHabitat, drawHabitatBoundary, initWeaponVisual, advanceWeaponVisual, triggerWeaponVisual, weaponPose, weaponTip, drawWeaponOrgan, drawWeaponSweep, formSummary, advanceBodyRig, resetBodyRig, crownCount, weaponAnatomy, releaseWeaponVisual, crownContactSpikes, spikeTouches } from "./biology.js";
@@ -1605,7 +1606,7 @@ export class Game {
     const w = this.canvas.width / dpr, h = this.canvas.height / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const metal=this.theme?.visual==="metal",theme=this.theme?.visual;
-    const art = metal?(this.labyrinth?METAL_LAB_ART:METAL_ART[this.zone]):theme==="jazz"?(this.labyrinth?JAZZ_LAB_ART:JAZZ_ART[this.zone]):theme==="alternative"?(this.labyrinth?ALT_LAB_ART:ALT_ART[this.zone]):this.labyrinth?{sky:["#21112e","#130d25","#080611"],mote:"#c397ff",gate:"#ce98f9"}:ZONE_ART[this.zone];
+    const art = metal?(this.labyrinth?METAL_LAB_ART:METAL_ART[this.zone]):theme==="jazz"?(this.labyrinth?JAZZ_LAB_ART:JAZZ_ART[this.zone]):theme==="alternative"?(this.labyrinth?ALT_LAB_ART:ALT_ART[this.zone]):theme==="industrial"?(this.labyrinth?IND_LAB_ART:IND_ART[this.zone]):this.labyrinth?{sky:["#21112e","#130d25","#080611"],mote:"#c397ff",gate:"#ce98f9"}:ZONE_ART[this.zone];
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, art.sky[0]); g.addColorStop(0.55, art.sky[1]); g.addColorStop(1, art.sky[2]);
     ctx.fillStyle = g;

@@ -419,3 +419,18 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 :root[data-theme="alternative"] .mut-card,:root[data-theme="alternative"] .meta-card{background:#363348b8;border-color:#a49abb66;}
 :root[data-theme="alternative"] .meta-card strong,:root[data-theme="alternative"] #saveTools summary{color:#ddc4e6;}
 :root[data-theme="alternative"] #saveText{background:#232232;color:#eee4e9;border-color:#a49abb66;}
+
+/* Industrial: oxidized steel, amber status lamps and dark machinery. */
+:root[data-theme="industrial"]{--ink:#e1e4df;--dim:#a9b1af;--glass:rgba(25,31,32,.86);--line:rgba(171,184,179,.34);--accent:#f0b64d;--accent2:#9ab6aa;--danger:#ff7f64;--gold:#ffd078;}
+:root[data-theme="industrial"] .overlay{background:radial-gradient(ellipse at 50% 32%,#454c4299,#0b1013ef);}
+:root[data-theme="industrial"] .panel{background:linear-gradient(155deg,#343d3fee,#161c20ee);border-color:#858e84;box-shadow:0 30px 100px #000b,0 0 45px #b9b17b1c inset;}
+:root[data-theme="industrial"] .panel h1 span{background-image:linear-gradient(90deg,#d0dadb,#f0b64d,#9ab6aa);}
+:root[data-theme="industrial"] .panel p{color:#c7cfcc;}
+:root[data-theme="industrial"] .big-btn{background:linear-gradient(90deg,#e4ad48,#c2cbca);box-shadow:0 6px 24px #d8b15f40;color:#191e20;}
+:root[data-theme="industrial"] .theme-choice{background:#252e30;}
+:root[data-theme="industrial"] .theme-choice[aria-pressed="true"]{background:#4a4230;}
+:root[data-theme="industrial"] #hud,:root[data-theme="industrial"] #musicStrip,:root[data-theme="industrial"] #evolveOverlay .panel{background:#20292dee;border-color:#a4b6ac66;}
+:root[data-theme="industrial"] #dnaBar{background:linear-gradient(90deg,#788f83,#f0b64d,#ffd078);}
+:root[data-theme="industrial"] .mut-card,:root[data-theme="industrial"] .meta-card{background:#303b3cb8;border-color:#a4b6ac66;}
+:root[data-theme="industrial"] .meta-card strong,:root[data-theme="industrial"] #saveTools summary{color:#f0c477;}
+:root[data-theme="industrial"] #saveText{background:#20282c;color:#e1e4df;border-color:#a4b6ac66;}

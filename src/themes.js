@@ -5,7 +5,7 @@ export const THEMES=Object.freeze([
  Object.freeze({id:"metal",name:"Metal",enabled:true,visual:"metal",audio:"metal"}),
  Object.freeze({id:"jazz",name:"Jazz",enabled:true,visual:"jazz",audio:"jazz"}),
  Object.freeze({id:"alternative",name:"Alternative",enabled:true,visual:"alternative",audio:"alternative"}),
- ...["Industrial"].map(name=>Object.freeze({id:name.toLowerCase(),name,enabled:false}))
+ Object.freeze({id:"industrial",name:"Industrial",enabled:true,visual:"industrial",audio:"industrial"})
 ]);
 export const ORIGINAL_THEME=THEMES[0];
 export function resolveTheme(id){return THEMES.find(t=>t.id===id&&t.enabled)||ORIGINAL_THEME;}

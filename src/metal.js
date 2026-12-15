@@ -2,6 +2,7 @@
 // Rendering only; never changes entity size, hitboxes, weapons or simulation state.
 import { jazzHue } from "./jazz.js";
 import { altHue } from "./alternative.js";
+import { indHue } from "./industrial.js";
 const palette=[
  ["#432029","#241418","#090608","#f9a36d","#ffd08e"],
  ["#3a202b","#1c1018","#080609","#ca9fa7","#e2b29a"],
@@ -15,7 +16,7 @@ const palette=[
 export const METAL_ART=palette.map(([top,mid,bottom,mote,gate])=>({sky:[top,mid,bottom],mote,gate}));
 export const METAL_LAB_ART={sky:["#35252a","#190e12","#080506"],mote:"#df9b75",gate:"#edb174"};
 export function metalHue(h){h=((h%360)+360)%360;return h<60?12+h*.48:h<140?28+(h-60)*.15:h<220?205+(h-140)*.18:h<290?335+(h-220)*.22:350+(h-290)*.25;}
-export const themedHue=(h,theme)=>theme==="metal"?metalHue(h):theme==="jazz"?jazzHue(h):theme==="alternative"?altHue(h):h;
+export const themedHue=(h,theme)=>theme==="metal"?metalHue(h):theme==="jazz"?jazzHue(h):theme==="alternative"?altHue(h):theme==="industrial"?indHue(h):h;
 const habitats=[
  ["slag","fang","thorn"],["rib","fang","slag"],["thorn","rib","fang"],["fang","slag","rib"],
  ["rib","slag","fang"],["vent","fang","slag"],["fang","slag","rib"],["rib","thorn","fang"]
