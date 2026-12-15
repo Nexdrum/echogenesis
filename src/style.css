@@ -326,13 +326,15 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
  #bossPhaseLabel{font-size:8px;line-height:1.05}
  #tutorialGuide{position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);width:min(70vw,440px);padding:3px 6px}
  #labMap{width:112px;margin-top:3px}
- #musicStrip{left:max(5px,env(safe-area-inset-left));right:auto;transform:none;bottom:calc(4px + env(safe-area-inset-bottom));width:max-content;max-width:46vw;display:flex;gap:4px;padding:2px 4px;border-radius:9px}
- #musicStrip #noteTrail{display:none}
- #musicStrip #beatDots{gap:2px}
- #musicStrip #beatDots i{width:4px;height:4px;flex-basis:4px}
- #musicStrip #keyEl{font-size:9px}
+ /* Music stays on its own slim bottom row. The arsenal sits above it. */
+ #musicStrip{left:max(5px,env(safe-area-inset-left));right:max(5px,env(safe-area-inset-right));transform:none;margin-inline:auto;bottom:calc(4px + env(safe-area-inset-bottom));width:auto;max-width:680px;display:flex;align-items:center;gap:6px;padding:2px 5px;border-radius:9px;overflow:visible}
+ #musicStrip #noteTrail{display:flex;align-items:center;justify-content:flex-start;flex:1 1 170px;min-width:0;height:22px;gap:3px;overflow:hidden}
+ #musicStrip #noteTrail b{display:block;flex:0 1 23px;min-width:13px;width:auto;font-size:10px;line-height:1.25;padding:1px 2px;white-space:nowrap}
+ #musicStrip #beatDots{display:flex;flex:0 0 auto;gap:3px;overflow:visible;padding:0 2px}
+ #musicStrip #beatDots i{width:6px;height:6px;flex-basis:6px}
+ #musicStrip #keyEl{display:block;flex:0 1 auto;min-width:36px;font-size:10px;letter-spacing:0}
  #musicStrip .icon-btn{min-height:27px;min-width:48px;font-size:10px;padding:3px 5px}
- #weaponSlots{bottom:calc(4px + env(safe-area-inset-bottom));right:max(5px,env(safe-area-inset-right));grid-template-columns:repeat(var(--slot-columns,1),minmax(0,32px));gap:3px;padding:2px}
+ #weaponSlots{bottom:calc(43px + env(safe-area-inset-bottom));right:max(5px,env(safe-area-inset-right));grid-template-columns:repeat(var(--slot-columns,1),minmax(0,32px));gap:3px;padding:2px}
  .weapon-slot{width:32px;height:32px;font-size:19px;border-radius:6px}
  #evolveOverlay{padding:calc(4px + env(safe-area-inset-top)) 6px 4px}
  #evolveOverlay .panel{width:min(92vw,740px);padding:8px 10px;max-height:calc(100dvh - 10px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
@@ -343,7 +345,13 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
  #evolveOverlay p#evoPrompt{margin:3px 0}
 }
 @media(orientation:landscape) and (max-width:550px){
- #musicStrip #beatDots,#musicStrip #keyEl{display:none}
+ #musicStrip{gap:3px;padding:2px 3px}
+ #musicStrip #beatDots{gap:2px;padding:0 1px}
+ #musicStrip #beatDots i{width:4px;height:4px;flex-basis:4px}
+ #musicStrip #keyEl{font-size:9px}
+ #musicStrip #noteTrail{gap:2px;flex-basis:120px}
+ #musicStrip #noteTrail b{flex-basis:17px;min-width:11px;font-size:9px;padding:1px 0}
+ #musicStrip .icon-btn{min-width:44px;padding:3px 3px;font-size:10px}
  #weaponSlots{grid-template-columns:repeat(var(--slot-columns,1),minmax(0,28px))}
  .weapon-slot{width:28px;height:29px;font-size:17px}
  #hud{grid-template-columns:minmax(120px,32%) minmax(0,1fr) minmax(55px,13%)}

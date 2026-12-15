@@ -109,3 +109,6 @@ A separate traveling tail wave restores active left/right propulsion without alt
 
 ## v1.13.2 — Mobile interface polish
 Compact landscape status and music bars, lower-right weapon slots, explicit selection and confirmation for all full non-tutorial loadouts (including one slot and secret rewards). Mutation screens release stick captures, ignore duplicate touch-generated clicks and block pinch zoom via WebView settings, viewport and gesture handling. Single-finger menu scrolling remains. Device layout and native gestures require playtesting.
+
+## v1.13.3 — Landscape music HUD
+Restores the live seven-note trail, all eight beat indicators and harmonic/key readout in landscape, including narrow landscape screens. Music controls remain in a slim bottom row; the weapon arsenal is above it, aligned to the right. Portrait and gameplay remain unchanged.
