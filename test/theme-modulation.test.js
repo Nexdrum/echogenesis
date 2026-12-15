@@ -5,7 +5,7 @@ import {modulationValues,MODULATION_LABELS} from "../src/theme-modulation.js";
 const param=()=>({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){assert.ok(v>0);this.value=v;},setTargetAtTime(v){this.value=v;},cancelScheduledValues(){}});
 function fixture(id){
  const links=[],oscillators=[];
- const node=()=>({gain:param(),frequency:param(),Q:param(),detune:param(),connect(n){links.push([this,n]);},disconnect(){this.disconnected=true;},start(){},stop(){this.stopped=true;}});
+ const node=()=>({gain:param(),frequency:param(),Q:param(),detune:param(),delayTime:param(),connect(n){links.push([this,n]);},disconnect(){this.disconnected=true;},start(){},stop(){this.stopped=true;}});
  const m=new FluxMusic();m.setTheme(id);m.setZone(0);
  const c=m.ctx={currentTime:0,sampleRate:8000,createGain:node,createOscillator(){const n=node();oscillators.push(n);return n;},createBiquadFilter:node,createWaveShaper:node,createBufferSource:node,createBuffer(ch,n){const data=new Float32Array(n);return {getChannelData(){return data;}};}};
  for(const key of ["musicOutput","musicBus","drumBus","weaponInstrumentBus","touchFilter","stabDry","stabWet","stabDelay","pumpBus","backgroundInstrumentBus","verb"])m[key]=node();
