@@ -3,11 +3,12 @@ import { FluxMusic, ZONE_SCORES } from "./audio.js";
 import { Game, WEAPONS } from "./game.js";
 import { MetaProgress, META_CATALOG, SLOT_ACHIEVEMENTS, weaponSlotCapacity, MAX_WEAPON_SLOTS } from "./meta.js";
 import { TwinStickControls, bindChoiceButton } from "./input.js";
+import { GameOptions, THEMES, resolveTheme } from "./themes.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
 const music = new FluxMusic();
-let storage=null;try{storage=window.localStorage;}catch{}const meta=new MetaProgress(storage);
+let storage=null;try{storage=window.localStorage;}catch{}const meta=new MetaProgress(storage);const options=new GameOptions(storage);
 
 let lastHud = 0, lastInventory="",lastLoadout="",replacement=null;
 const ui = {
@@ -94,6 +95,13 @@ const ui = {
 };
 
 const game = new Game(canvas, music, ui, meta);
+function applyOptions(){
+ const theme=resolveTheme(options.values.theme);
+ document.documentElement.dataset.theme=theme.visual;
+ game.theme=theme;music.setTheme(theme.id);
+ music.setVolumes(options.values.musicVolume,options.values.sfxVolume);
+}
+applyOptions();
 function renderWeaponSlots(slots){
  if(!Array.isArray(slots))return;const strip=$("weaponSlots"),key=slots.map(w=>w?w.id+":"+w.active:"empty").join("|");strip.hidden=!game.running||!!game.tutorial||game.over||(game.won&&!game.postAscension);
  if(key===lastLoadout)return;lastLoadout=key;strip.style.setProperty("--slot-columns",Math.max(1,Math.min(7,slots.length)));strip.replaceChildren();
@@ -153,13 +161,14 @@ addEventListener("blur",()=>resetSteering());
 document.addEventListener("touchmove",e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault();},{passive:false});
 document.addEventListener("gesturestart",e=>{if(e.cancelable)e.preventDefault();},{passive:false});
 addEventListener("orientationchange",()=>resetSteering(false));
-addEventListener("keydown",e=>{game.keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==="m")toggleMute();if(e.key.toLowerCase()==="p")togglePause();});
+addEventListener("keydown",e=>{game.keys[e.key.toLowerCase()]=true;if(!e.target?.matches?.("input,textarea,select,button")){if(e.key.toLowerCase()==="m")toggleMute();if(e.key.toLowerCase()==="p")togglePause();}});
 addEventListener("keyup",e=>{game.keys[e.key.toLowerCase()]=false;});
 addEventListener("contextmenu",e=>{if(game.running)e.preventDefault();});
 function toggleMute() {
   music.ensure();
   const m = music.toggleMute();
-  $("muteBtn").textContent = m ? "🔇 muted" : "🔊 music";
+  $("muteBtn").textContent = m ? "🔇 muted" : "🔊 audio";
+  $("muteBtn").setAttribute("aria-label",m?"Unmute all audio":"Mute all audio");
   if (!m) ui.toast("Everyday-shooter rule: <b>eating = guitar</b>. Feast to build the track.");
 }
 function togglePause() {
@@ -187,13 +196,29 @@ function refreshMeta(){
  for(const item of META_CATALOG){const unlocked=p.unlocked.includes(item.id),card=document.createElement("div");card.className="meta-card";const title=document.createElement("strong");title.textContent=item.name;const desc=document.createElement("p");desc.textContent=item.desc;const btn=document.createElement("button");btn.className="ghost-btn";btn.textContent=unlocked?"Unlocked":item.secret?"Hidden in Labyrinth":item.cost+" Super DNA";btn.disabled=unlocked||item.secret||p.superDNA<item.cost;btn.onclick=()=>{if(meta.purchase(item.id))refreshMeta();else{$("metaStatus").textContent="Unable to save this unlock. Your Super DNA was not spent.";}};card.append(title,desc,btn);box.append(card);}
 }
 function openMeta(){refreshMeta();$("menuOverlay").hidden=true;$("metaOverlay").hidden=false;}
+function refreshOptions(){
+ const choices=$("themeChoices");choices.replaceChildren();
+ for(const theme of THEMES){
+  const button=document.createElement("button");button.type="button";button.className="theme-choice";button.disabled=!theme.enabled;
+  const selected=options.values.theme===theme.id;button.setAttribute("aria-pressed",String(selected));
+  const name=document.createElement("strong");name.textContent=theme.name;
+  const status=document.createElement("small");status.textContent=selected?"Active":theme.enabled?"Available":"Coming soon";
+  button.append(name,status);button.onclick=()=>{if(!theme.enabled)return;const saved=options.update({theme:theme.id});applyOptions();refreshOptions();$("optionsStatus").textContent=saved?"":"Settings could not be saved on this device.";};choices.append(button);
+ }
+ for(const key of ["musicVolume","sfxVolume"]){const value=Math.round(options.values[key]*100);$(key).value=value;$(key+"Value").textContent=value+"%";}
+}
+for(const key of ["musicVolume","sfxVolume"]){
+ $(key).addEventListener("input",()=>{const value=Number($(key).value);const saved=options.update({[key]:value/100});music.setVolumes(options.values.musicVolume,options.values.sfxVolume);$(key+"Value").textContent=value+"%";$("optionsStatus").textContent=saved?"":"Settings could not be saved on this device.";});
+}
+$("optionsBtn").onclick=()=>{refreshOptions();$("saveStatus").textContent="";$("menuOverlay").hidden=true;$("optionsOverlay").hidden=false;$("optionsOverlay").querySelector(".panel").scrollTop=0;};
+$("optionsBack").onclick=()=>{$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();};
 function beginGame(tutorial=false) {
   tutorial=tutorial===true;
   resetSteering();
   lastInventory="";lastLoadout="";$("slotNotice").hidden=true;$("mutationStrip").replaceChildren();$("mutationStrip").hidden=true;
   music.ensure();
   if (music.ctx.state === "suspended") music.ctx.resume();
-  $("menuOverlay").hidden = true;$("metaOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;
+  $("menuOverlay").hidden = true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;
   $("overOverlay").hidden = true;
   $("winOverlay").hidden = true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;
   $("pauseOverlay").hidden = true;
@@ -213,7 +238,7 @@ $("tutorialMenuBtn").onclick=returnToMenu;
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
+function returnToMenu(){replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
 $("labWinMenuBtn").onclick=returnToMenu;
 $("exportSave").onclick=()=>{const el=$("saveText");el.value=meta.exportBackup();el.focus();el.select();$("saveStatus").textContent="Copy this text and store it privately."};
