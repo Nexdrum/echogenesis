@@ -404,3 +404,18 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 :root[data-theme="jazz"] .mut-card,:root[data-theme="jazz"] .meta-card{background:#253b3bb8;border-color:#baa66b66;}
 :root[data-theme="jazz"] .meta-card strong,:root[data-theme="jazz"] #saveTools summary{color:#f5dfb2;}
 :root[data-theme="jazz"] #saveText{background:#14232a;color:#f4e4c7;border-color:#bda36b66;}
+
+/* Alternative: natural moss, smoky violet and warm wood highlights. */
+:root[data-theme="alternative"]{--ink:#eee4e9;--dim:#beb5c6;--glass:rgba(31,28,42,.84);--line:rgba(185,158,196,.35);--accent:#c7a3d5;--accent2:#a7bf98;--danger:#f18c9a;--gold:#e5b68b;}
+:root[data-theme="alternative"] .overlay{background:radial-gradient(ellipse at 50% 32%,#46445a99,#12111bee);}
+:root[data-theme="alternative"] .panel{background:linear-gradient(155deg,#353343ee,#191824ee);border-color:#9a84a9;box-shadow:0 30px 100px #000b,0 0 45px #a99ab41a inset;}
+:root[data-theme="alternative"] .panel h1 span{background-image:linear-gradient(90deg,#a7bf98,#c7a3d5,#e5b68b);}
+:root[data-theme="alternative"] .panel p{color:#d4cbd8;}
+:root[data-theme="alternative"] .big-btn{background:linear-gradient(90deg,#a7bf98,#c7a3d5);box-shadow:0 6px 24px #9688aa40;color:#22212a;}
+:root[data-theme="alternative"] .theme-choice{background:#272736;}
+:root[data-theme="alternative"] .theme-choice[aria-pressed="true"]{background:#454052;}
+:root[data-theme="alternative"] #hud,:root[data-theme="alternative"] #musicStrip,:root[data-theme="alternative"] #evolveOverlay .panel{background:#232535ee;border-color:#b69bc866;}
+:root[data-theme="alternative"] #dnaBar{background:linear-gradient(90deg,#a7bf98,#c7a3d5,#e5b68b);}
+:root[data-theme="alternative"] .mut-card,:root[data-theme="alternative"] .meta-card{background:#363348b8;border-color:#a49abb66;}
+:root[data-theme="alternative"] .meta-card strong,:root[data-theme="alternative"] #saveTools summary{color:#ddc4e6;}
+:root[data-theme="alternative"] #saveText{background:#232232;color:#eee4e9;border-color:#a49abb66;}
