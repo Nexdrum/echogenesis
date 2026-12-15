@@ -9,19 +9,19 @@ export class TwinStickControls{
 // Native click can be suppressed for non-primary touch pointers on Android.
 // Resolve each touch independently on its own release, without disturbing steering.
 export function bindChoiceButton(button,choose){
- let touch=null;
+ let touch=null,lastTouchRelease=-Infinity;
  button.addEventListener("pointerdown",e=>{
-  if(e.pointerType==="mouse"||touch!==null)return;
+  if(button.disabled||e.pointerType==="mouse"||touch!==null)return;
   e.preventDefault();e.stopPropagation();touch=e.pointerId;
   try{button.setPointerCapture(e.pointerId);}catch{}
  });
  button.addEventListener("pointerup",e=>{
   if(touch!==e.pointerId)return;
-  touch=null;e.preventDefault();e.stopPropagation();
+  touch=null;lastTouchRelease=performance.now();e.preventDefault();e.stopPropagation();
   const b=button.getBoundingClientRect();
-  if(e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom)choose();
+  if(!button.disabled&&e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom)choose();
  });
  for(const type of ["pointercancel","lostpointercapture"])button.addEventListener(type,e=>{if(touch===e.pointerId)touch=null;});
  // Mouse, keyboard and accessibility activation remain supported.
- button.addEventListener("click",e=>{if(touch===null)choose();});
+ button.addEventListener("click",e=>{if(touch!==null||button.disabled)return;if(e?.pointerType==="touch"||e?.sourceCapabilities?.firesTouchEvents||(e?.detail>0&&performance.now()-lastTouchRelease<700)){e.preventDefault?.();e.stopPropagation?.();return;}choose();});
 }

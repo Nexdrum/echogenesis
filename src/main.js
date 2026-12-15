@@ -9,7 +9,7 @@ const canvas = $("gameCanvas");
 const music = new FluxMusic();
 let storage=null;try{storage=window.localStorage;}catch{}const meta=new MetaProgress(storage);
 
-let lastHud = 0, lastInventory="",lastLoadout="";
+let lastHud = 0, lastInventory="",lastLoadout="",replacement=null;
 const ui = {
   hud(s) {
     const now = performance.now();
@@ -62,20 +62,20 @@ const ui = {
   tutorial(s){$("tutorialGuide").hidden=false;$("tutorialStep").textContent=`TUTORIAL ${s.step} / ${s.total}`;$("tutorialTitle").textContent=s.title;$("tutorialBody").textContent=s.body;},
   tutorialComplete(){resetSteering();$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=false;},
   evolve(picks, type="mutation") {
-    music.setBossTell(0);if(game.tutorial)$("tutorialGuide").hidden=true;
-    $("replacementBack").hidden=true;$("evoHeading").textContent=type==="form"?"Metamorphosis":type==="secret"?"Discovered organ":"New adaptation";
+    resetSteering(false);music.setBossTell(0);if(game.tutorial)$("tutorialGuide").hidden=true;
+    replacement=null;$("replacementActions").hidden=true;$("evolveCards").classList.remove("replacement-grid");$("evoHeading").textContent=type==="form"?"Metamorphosis":type==="secret"?"Discovered organ":"New adaptation";
     $("evoPrompt").textContent=type==="form"?"Guardian defeated! Grow another major body adaptation. All earlier anatomy and bonuses remain.":game.tutorial?"DNA upgrades fill growth nodes. Passive upgrades stay with you even when changing weapons. At level 10, another duplicate unlocks a super form.":type==="secret"?"This organ is permanently unlocked. Equip it or leave it for a later run.":"Choose a passive adaptation or acquire a weapon.";
     const ov = $("evolveOverlay"), box = $("evolveCards");
     box.innerHTML = "";
     picks.forEach((m) => {
       const d = document.createElement("button");
       d.className = "mut-card"+(m.super?" super-card":"");
-      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?`<small>ANATOMY TIER ${m.level||1} · STACKS</small>`:`<small>${m.weapon?"WEAPON ORGAN":m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
-      bindChoiceButton(d,()=>{if(!game.pendingEvolve||!game.pendingChoices?.includes(m))return;if(m.weapon&&game.needsReplacement(m.id)){showReplacement(m,type);return;}game.chooseMutation(m);finishChoice();});
+      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?`<small>ANATOMY TIER ${m.level||1} · STACKS</small>`:`<small>${m.weapon?(game.needsReplacement(m.id)?"CHOOSE SLOT TO REPLACE":"WEAPON ORGAN"):m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
+      bindChoiceButton(d,()=>{if(replacement||!game.pendingEvolve||!game.pendingChoices?.includes(m))return;if(m.weapon&&game.needsReplacement(m.id)){showReplacement(m,type);return;}game.chooseMutation(m);finishChoice();});
       box.appendChild(d);
     });
     $("skipMutationBtn").hidden=type==="form";$("skipMutationBtn").textContent=type==="secret"?"Leave organ · keep loadout":"Skip · +15 max HP · Full heal";
-    ov.hidden = false;
+    ov.hidden = false;ov.querySelector(".panel").scrollTop=0;
   },
   metaChanged(){refreshMeta();},
   slotUnlocked(name,n){const el=$("slotNotice");el.textContent="✦ "+name+" · Weapon slot "+n+" unlocked!";el.hidden=false;clearTimeout(el._h);el._h=setTimeout(()=>el.hidden=true,4500);},
@@ -99,12 +99,20 @@ function renderWeaponSlots(slots){
  if(key===lastLoadout)return;lastLoadout=key;strip.style.setProperty("--slot-columns",Math.max(1,Math.min(7,slots.length)));strip.replaceChildren();
  slots.forEach((w,i)=>{const btn=document.createElement("button");btn.className="weapon-slot"+(w?.active?" equipped":"")+(w?"":" empty");btn.textContent=w?.glyph||"+";btn.title=w?.name||"Empty weapon slot";btn.setAttribute("aria-label",w?(w.active?"Equipped ":"Equip ")+w.name:"Empty weapon slot "+(i+1));btn.setAttribute("aria-pressed",String(!!w?.active));if(w)btn.style.setProperty("--weapon-hue",w.hue);btn.disabled=!w;bindChoiceButton(btn,()=>{if(game.switchWeapon(i)){lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}});strip.append(btn);});
 }
-function finishChoice(){if(!game.pendingEvolve){$("evolveOverlay").hidden=true;$("replacementBack").hidden=true;if(game.tutorial)$("tutorialGuide").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}}
+function finishChoice(){if(!game.pendingEvolve){replacement=null;$("evolveOverlay").hidden=true;$("replacementActions").hidden=true;$("evolveCards").classList.remove("replacement-grid");resetSteering(false);if(game.tutorial)$("tutorialGuide").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}}
 function showReplacement(m,type){
- $("evoHeading").textContent="Replace a weapon";$("evoPrompt").textContent="Choose which stored weapon to replace with "+m.name+". Your passive mutations stay.";
- const box=$("evolveCards");box.replaceChildren();game.loadout().forEach((id,i)=>{const w=WEAPONS.find(w=>w.id===id),btn=document.createElement("button");btn.className="mut-card";btn.innerHTML='<div class="glyph">'+w.glyph+'</div><h4>'+w.name+'</h4><small>'+(id===game.player.weaponId?"CURRENT WEAPON":"STORED WEAPON")+'</small><p>Replace slot '+(i+1)+'</p>';bindChoiceButton(btn,()=>{if(!game.pendingEvolve||!game.pendingChoices?.includes(m))return;game.chooseMutation(m,i);finishChoice();});box.append(btn);});
- $("skipMutationBtn").hidden=true;const back=$("replacementBack");back.hidden=false;back.onclick=()=>ui.evolve(game.pendingChoices,type);
+ replacement={m,type,index:null};
+ $("evoHeading").textContent="Replace a weapon";
+ $("evoPrompt").textContent="All "+game.loadout().length+" slots are full. Select a stored weapon to remove, then confirm "+m.name+". Your mutations stay.";
+ const box=$("evolveCards");box.replaceChildren();box.classList.add("replacement-grid");
+ const confirm=$("replacementConfirm");confirm.disabled=true;confirm.textContent="Select a slot";
+ game.loadout().forEach((id,i)=>{const w=WEAPONS.find(w=>w.id===id),btn=document.createElement("button");btn.className="mut-card replacement-slot";btn.type="button";btn.setAttribute("aria-pressed","false");
+ btn.innerHTML='<div class="glyph" style="color:hsl('+w.hue+' 75% 75%)">'+w.glyph+'</div><h4>'+w.name+'</h4><small>Slot '+(i+1)+(id===game.player.weaponId?" · EQUIPPED":"")+'</small>';
+ bindChoiceButton(btn,()=>{if(replacement?.m!==m||!game.pendingEvolve)return;replacement.index=i;for(const [j,el] of [...box.children].entries()){el.classList.toggle("selected",j===i);el.setAttribute("aria-pressed",String(j===i));}confirm.disabled=false;confirm.textContent="Replace "+w.name;});box.append(btn);});
+ $("skipMutationBtn").hidden=true;$("replacementActions").hidden=false;$("evolveOverlay").querySelector(".panel").scrollTop=0;
 }
+bindChoiceButton($("replacementBack"),()=>{if(replacement&&game.pendingEvolve){const type=replacement.type;replacement=null;ui.evolve(game.pendingChoices,type);}});
+bindChoiceButton($("replacementConfirm"),()=>{const q=replacement;if(!q||!Number.isInteger(q.index)||!game.pendingEvolve||!game.pendingChoices?.includes(q.m))return;game.chooseMutation(q.m,q.index);finishChoice();});
 window.__game = game; window.__music = music;
 game.resize();
 addEventListener("resize", () => game.resize());
@@ -131,16 +139,20 @@ const controls=new TwinStickControls({
  stopMove(){game.releaseSteering();music.setMoveMod(0,0,false);},
  aim(x,y){game.setAim(x,y);music.setAimMod(x,y,Math.hypot(x,y)>.01);},stopAim(){game.releaseAim();music.setAimMod(0,0,false);}
 });
-function resetSteering(){controls.reset();game.releaseSteering(true);}
+function resetSteering(hard=true){const ids=[controls.moveStick?.id,controls.aimStick?.id];controls.reset();for(const id of ids){if(id!==undefined){try{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}catch{}}}game.releaseSteering(hard);game.releaseAim();}
 function renderSticks(){
  for(const [id,s] of [["moveStick",controls.moveStick],["aimStick",controls.aimStick]]){const el=$(id);el.hidden=!s||!game.running||game.paused||game.pendingEvolve||game.over||(game.won&&!game.postAscension);if(s){el.style.left=s.x+"px";el.style.top=s.y+"px";el.firstElementChild.style.transform="translate("+s.dx*38+"px,"+s.dy*38+"px)";}}
  requestAnimationFrame(renderSticks);
 }
 renderSticks();
 canvas.addEventListener("pointerdown",e=>{if(!canPlay())return;e.preventDefault();controls.down(e.pointerId,e.clientX,e.clientY);try{canvas.setPointerCapture(e.pointerId);}catch{}});
-canvas.addEventListener("pointermove",e=>{if(game.running&&!game.paused&&!game.over&&(!game.won||game.postAscension))controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
+canvas.addEventListener("pointermove",e=>{if(canPlay())controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
 for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId));
-addEventListener("blur",resetSteering);
+addEventListener("blur",()=>resetSteering());
+// Block multi-finger browser zoom while allowing normal one-finger menu scrolling.
+document.addEventListener("touchmove",e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault();},{passive:false});
+document.addEventListener("gesturestart",e=>{if(e.cancelable)e.preventDefault();},{passive:false});
+addEventListener("orientationchange",()=>resetSteering(false));
 addEventListener("keydown",e=>{game.keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==="m")toggleMute();if(e.key.toLowerCase()==="p")togglePause();});
 addEventListener("keyup",e=>{game.keys[e.key.toLowerCase()]=false;});
 addEventListener("contextmenu",e=>{if(game.running)e.preventDefault();});
@@ -186,7 +198,7 @@ function beginGame(tutorial=false) {
   $("winOverlay").hidden = true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;
   $("pauseOverlay").hidden = true;
   game.paused = false;
-  $("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
+  replacement=null;$("replacementActions").hidden=true;$("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
   game.start(0,tutorial);renderWeaponSlots(game._hudState().weaponSlots);
   if(!tutorial)ui.toast("Left stick: swim · Right stick: aim and attack");
 }
@@ -201,7 +213,7 @@ $("tutorialMenuBtn").onclick=returnToMenu;
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
+function returnToMenu(){replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
 $("labWinMenuBtn").onclick=returnToMenu;
 $("exportSave").onclick=()=>{const el=$("saveText");el.value=meta.exportBackup();el.focus();el.select();$("saveStatus").textContent="Copy this text and store it privately."};

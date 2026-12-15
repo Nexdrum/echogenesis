@@ -106,3 +106,6 @@ A short, acceleration-only tail propulsion response after genuine rest increases
 
 ## v1.13.1 — Swimming Stroke
 A separate traveling tail wave restores active left/right propulsion without altering passive world-space trailing. Rapid startup strokes taper over approximately 650 ms of acceleration into a gentle cruise; turning alone cannot trigger the burst, and strokes fade at rest. Segment lengths are preserved. Device animation feel remains to be playtested.
+
+## v1.13.2 — Mobile interface polish
+Compact landscape status and music bars, lower-right weapon slots, explicit selection and confirmation for all full non-tutorial loadouts (including one slot and secret rewards). Mutation screens release stick captures, ignore duplicate touch-generated clicks and block pinch zoom via WebView settings, viewport and gesture handling. Single-finger menu scrolling remains. Device layout and native gestures require playtesting.

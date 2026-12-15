@@ -467,7 +467,7 @@ export class Game {
   releaseAim(){this.aim.active=false;releaseWeaponVisual(this.player);}
   slotCapacity(){return this.tutorial?1:weaponSlotCapacity(this.meta?.profile);}
   loadout(){const p=this.player;if(!p)return [];if(!Array.isArray(p.weaponSlots))p.weaponSlots=p.weaponId?[p.weaponId]:[];return p.weaponSlots;}
-  needsReplacement(id){const slots=this.loadout();return !slots.includes(id)&&slots.length>=this.slotCapacity()&&slots.length>1;}
+  needsReplacement(id){const slots=this.loadout();return !this.tutorial&&!slots.includes(id)&&slots.length>=this.slotCapacity();}
   _awardSlot(id){
     if(this.tutorial||!this.meta?.achievement?.(id))return false;
     this.ui.metaChanged?.();const name=SLOT_ACHIEVEMENTS.find(a=>a.id===id)?.name||id;
@@ -492,7 +492,7 @@ export class Game {
     if(!availableWeapons(this.tutorial?null:this.meta?.profile).some(w=>w.id===id))return false;
     const slots=this.loadout();if(slots.includes(id))return this._activateWeapon(id);
     if(slots.length<this.slotCapacity())slots.push(id);
-    else{const i=slots.length===1?0:replaceIndex;if(!Number.isInteger(i)||i<0||i>=slots.length)return false;slots[i]=id;}
+    else{const i=this.tutorial&&slots.length===1?0:replaceIndex;if(!Number.isInteger(i)||i<0||i>=slots.length)return false;slots[i]=id;}
     return this._activateWeapon(id);
   }
   switchWeapon(index){
@@ -1548,7 +1548,7 @@ export class Game {
     if(!this.pendingEvolve||!this.pendingChoices?.includes(m)||this.won||this.over)return;
     const p=this.player;
     if(m.form&&!this.formRewardPending)return;
-    if(m.weapon){if(!this.acquireWeapon(m.id,replaceIndex))return;const secret=!!m.secretReward;this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;if(!secret){p.nodes++;this._recordDepthNode();this.nextMutationAt=this.time+3;}this.ui.toast(m.glyph+' '+m.name+' equipped · mutations retained');this.ui.hud(this._hudState());return;}
+    if(m.weapon){if(this.needsReplacement(m.id)&&(!Number.isInteger(replaceIndex)||replaceIndex<0||replaceIndex>=this.loadout().length))return;if(!this.acquireWeapon(m.id,replaceIndex))return;const secret=!!m.secretReward;this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;if(!secret){p.nodes++;this._recordDepthNode();this.nextMutationAt=this.time+3;}this.ui.toast(m.glyph+' '+m.name+' equipped · mutations retained');this.ui.hud(this._hudState());return;}
     if(!m.form&&(!availableContent(m.id,this.tutorial?null:this.meta?.profile)||mastery(p,m.id)||mutationLevel(p,m.id)>=10&&!m.super||m.super&&mutationLevel(p,m.id)!==10))return;
     m.apply(p);
     if(m.form){
