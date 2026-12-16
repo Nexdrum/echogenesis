@@ -4,10 +4,10 @@ const clamp=v=>Math.max(-1,Math.min(1,Number.isFinite(v)?v:0));
 const between=(x,min,mid,max)=>x<0?mid+(mid-min)*x:mid+(max-mid)*x;
 export const MODULATION_LABELS=Object.freeze({
  original:{move:"Pad filter",aim:"Chord delay"},
- metal:{move:"Guitar wah",aim:"Saturation"},
- jazz:{move:"Tone",aim:"Tremolo"},
- alternative:{move:"Body resonance",aim:"Room ambience"},
- industrial:{move:"Resonant filter",aim:"Ring modulation"}
+ metal:{move:"Saturation",aim:"Guitar wah"},
+ jazz:{move:"Tremolo",aim:"Tone"},
+ alternative:{move:"Room ambience",aim:"Body resonance"},
+ industrial:{move:"Ring modulation",aim:"Resonant filter"}
 });
 export function modulationValues(id,y=0,x=0){
  y=clamp(y);x=clamp(x);
@@ -44,6 +44,8 @@ export function createThemeModulation(c,id,out,verb){
   oscillator=c.createOscillator();oscillator.type="sine";oscillator.frequency.value=43;oscillator.connect(mod);mod.connect(amp.gain);oscillator.start();
   input.connect(sweep);sweep.connect(amp);amp.connect(dry);Object.assign(p,{sweep,amp,mod});
  }else return null;
+ // Physical left Y now controls the stronger effect (up increases it).
+ // Physical right X controls the former tone axis (right equals former up).
  let y=0,x=0;
  function apply(immediate=false){
   const v=modulationValues(id,y,x),t=c.currentTime;
@@ -54,5 +56,5 @@ export function createThemeModulation(c,id,out,verb){
   if(id==="industrial"){set(p.sweep.frequency,v.frequency);set(p.sweep.Q,v.q);set(p.amp.gain,1-v.depth);set(p.mod.gain,v.depth);}
  }
  apply(true);
- return {id,input,parameters:p,move(v,active){const next=active?Math.round(clamp(v)*100)/100:0;if(next===y)return;y=next;apply();},aim(v,active){const next=active?Math.round(clamp(v)*100)/100:0;if(next===x)return;x=next;apply();},dispose(){try{oscillator?.stop();oscillator?.disconnect();}catch{}for(const n of nodes)try{n.disconnect();}catch{}}};
+ return {id,input,parameters:p,move(v,active){const next=active?Math.round(-clamp(v)*100)/100:0;if(next===x)return;x=next;apply();},aim(v,active){const next=active?Math.round(-clamp(v)*100)/100:0;if(next===y)return;y=next;apply();},dispose(){try{oscillator?.stop();oscillator?.disconnect();}catch{}for(const n of nodes)try{n.disconnect();}catch{}}};
 }

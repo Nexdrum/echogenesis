@@ -39,3 +39,18 @@ test("switching theme disposes old modulation nodes and restores original routin
  const {m,oscillators}=fixture("jazz");const old=m.themeModBus;assert.equal(oscillators.length,1);m.setTheme("industrial");assert.ok(old.disconnected);assert.ok(oscillators[0].stopped);assert.notEqual(m.themeModBus,old);m.setTheme("original");assert.ok(oscillators[1].stopped);assert.equal(m.themeModBus,null);
  m.setMoveMod(0,-1,true);assert.equal(m.touchFilter.frequency.value,6000);m.setAimMod(1,0,true);assert.equal(m.stabWet.gain.value,.6);
 });
+
+test("new themes swap actual stick effects, preserve axis independence and increase transformative effect upward",()=>{
+ const checks={metal:["pre","gain","wah","frequency"],jazz:["lfoGain","gain","tone","gain"],alternative:["send","gain","body","gain"],industrial:["mod","gain","sweep","frequency"]};
+ for(const [id,[effect,ep,tone,tp]] of Object.entries(checks)){
+  const {m}=fixture(id),p=m.themeModulation.parameters,e=()=>p[effect][ep].value,t=()=>p[tone][tp].value;
+  const en=e(),tn=t();m.setMoveMod(1,0,true);assert.equal(e(),en);assert.equal(t(),tn);
+  m.setMoveMod(0,-1,true);assert.ok(e()>en);assert.equal(t(),tn);const high=e();
+  m.setAimMod(0,1,true);assert.equal(t(),tn);assert.equal(e(),high);
+  m.setAimMod(1,0,true);assert.notEqual(t(),tn);assert.equal(e(),high);
+  m.setMoveMod(0,1,true);assert.ok(e()<en);m.setMoveMod(0,0,false);assert.equal(e(),en);
+  m.setAimMod(0,0,false);assert.equal(t(),tn);
+ }
+ assert.deepEqual(MODULATION_LABELS.original,{move:"Pad filter",aim:"Chord delay"});
+ assert.equal(MODULATION_LABELS.industrial.move,"Ring modulation");assert.equal(MODULATION_LABELS.metal.aim,"Guitar wah");
+});
