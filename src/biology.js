@@ -41,7 +41,7 @@ const COMBOS=[
 export function synergies(p){const added=[];for(const [name,a,b,apply] of COMBOS)if(count(p,a)&&count(p,b)&&!p.synergies.includes(name)){apply(p);p.synergies.push(name);added.push(name);}return added;}
 const TAU=Math.PI*2;
 // Pure visual state and geometry: animation does not alter attack timing or stats.
-export const WEAPON_PALETTES={scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316],whip:[312,340],broodshot:[222,194],crown:[352,16],mortar:[30,48],prism:[188,215],gravity:[268,310],chorusfan:[156,130],cryospike:[207,180],echobud:[326,282]};
+export const WEAPON_PALETTES={scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316],whip:[312,340],broodshot:[222,194],crown:[352,16],mortar:[30,48],prism:[188,215],gravity:[268,310],chorusfan:[156,130],cryospike:[207,180],echobud:[326,282],resonator:[46,46]};
 const sat=v=>Math.max(0,Math.min(1,v));
 const ease=v=>{v=sat(v);return v*v*(3-2*v);};
 // Nine permanent head sockets, independent of the current weapon.
@@ -244,7 +244,7 @@ export function spikeTouches(spike,x,y,r){
  const a=spike.base,b=spike.tip,dx=b.x-a.x,dy=b.y-a.y,u=sat(((x-a.x)*dx+(y-a.y)*dy)/Math.max(1e-6,dx*dx+dy*dy));
  return Math.hypot(x-a.x-u*dx,y-a.y-u*dy)<=r;
 }
-const ARM_IDS=["scythe","whip","lance"],EMITTER_IDS=["arc","crown","prism","chorusfan"],GLAND_IDS=["acid","broodshot","mortar","gravity","echobud"];
+const ARM_IDS=["scythe","whip","lance"],EMITTER_IDS=["arc","crown","prism","chorusfan","resonator"],GLAND_IDS=["acid","broodshot","mortar","gravity","echobud"];
 // Permanent anchor positions rotate only with the torso, never with aim.
 export function weaponAnatomy(p,t=0,beat=0,aim=null,attackPlan=null){
  const q=weaponPose(p,t,beat),body=bodyTransform(p,beat,t),a=aim??p.aimFace??q.a,m=body.m,id=q.id,r=p.r;
@@ -337,6 +337,7 @@ export function drawWeaponOrgan(c,p,t,beat=0,aiming=false,theme){
   else if(z==="broodshot"){for(let j=0;j<3;j++){const p=along(.43+j*.22);dot(p.x,p.y,k*.10,k*.13,part.bend,j%2?h:accent);}dot(tip.x,tip.y,k*.095,k*.105);}
   else if(z==="mortar"){const p=along(.68);dot(p.x,p.y,k*.25*(1+.15*q.charge*strength),k*.17,part.bend,h);dot(tip.x,tip.y,k*.12,k*.14);mark(tip.x,tip.y,h,k*.085);}
   else if(z==="gravity"){dot(tip.x,tip.y,k*.16,k*.16);mark(tip.x,tip.y,accent,k*.18);c.beginPath();c.arc(tip.x,tip.y,k*.095,0,TAU);c.fillStyle=col(h,7,.85*alpha);c.fill();}
+  else if(z==="resonator"){dot(tip.x,tip.y,k*.14,k*.13,angle,h);mark(tip.x,tip.y,h,k*.19);}
   else if(z==="echobud"){for(let j=0;j<4;j++){const a=angle+j*TAU/4,p={x:tip.x+Math.cos(a)*k*.10,y:tip.y+Math.sin(a)*k*.10};dot(p.x,p.y,k*.11,k*.075,a,j%2?h:accent);}dot(tip.x,tip.y,k*.07,k*.07);}
  }
  c.restore();

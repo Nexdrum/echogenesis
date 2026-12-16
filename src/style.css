@@ -436,3 +436,7 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 :root[data-theme="industrial"] #saveText{background:#20282c;color:#e1e4df;border-color:#a4b6ac66;}
 
 #themeModHint{font-size:11px;color:var(--dim);margin:8px 0 0;line-height:1.4;}
+
+/* Permanent rainbow edge, never a timing ring. */
+.resonator-icon{color:#030305!important;background:linear-gradient(#050507,#050507) padding-box,conic-gradient(#ffd052,#77ed61,#4ce9ff,#a6d8ff,#b18aff,#f563cd,#ffd052) border-box!important;border:2px solid transparent!important;text-shadow:0 -1px #ffd052,1px 0 #4ce9ff,0 1px #b18aff,-1px 0 #f563cd!important;}
+.resonator-shop-icon{display:inline-flex;align-items:center;justify-content:center;width:1.6em;height:1.6em;border-radius:5px;margin-right:.4em;}

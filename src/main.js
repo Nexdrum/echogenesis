@@ -72,7 +72,7 @@ const ui = {
     picks.forEach((m) => {
       const d = document.createElement("button");
       d.className = "mut-card"+(m.super?" super-card":"");
-      d.innerHTML = `<div class="glyph">${m.glyph}</div><h4>${m.name}</h4>${m.form?`<small>ANATOMY TIER ${m.level||1} · STACKS</small>`:`<small>${m.weapon?(game.needsReplacement(m.id)?"CHOOSE SLOT TO REPLACE":"WEAPON ORGAN"):m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
+      d.innerHTML = `<div class="glyph${m.id==="resonator"?" resonator-icon":""}">${m.glyph}</div><h4>${m.name}</h4>${m.form?`<small>ANATOMY TIER ${m.level||1} · STACKS</small>`:`<small>${m.weapon?(game.needsReplacement(m.id)?"CHOOSE SLOT TO REPLACE":"WEAPON ORGAN"):m.super?"✦ SUPER EVOLUTION":"Level "+m.level+"/10"}</small>`}<p>${m.desc}</p>`;
       bindChoiceButton(d,()=>{if(replacement||!game.pendingEvolve||!game.pendingChoices?.includes(m))return;if(m.weapon&&game.needsReplacement(m.id)){showReplacement(m,type);return;}game.chooseMutation(m);finishChoice();});
       box.appendChild(d);
     });
@@ -106,7 +106,7 @@ applyOptions();
 function renderWeaponSlots(slots){
  if(!Array.isArray(slots))return;const strip=$("weaponSlots"),key=slots.map(w=>w?w.id+":"+w.active:"empty").join("|");strip.hidden=!game.running||!!game.tutorial||game.over||(game.won&&!game.postAscension);
  if(key===lastLoadout)return;lastLoadout=key;strip.style.setProperty("--slot-columns",Math.max(1,Math.min(7,slots.length)));strip.replaceChildren();
- slots.forEach((w,i)=>{const btn=document.createElement("button");btn.className="weapon-slot"+(w?.active?" equipped":"")+(w?"":" empty");btn.textContent=w?.glyph||"+";btn.title=w?.name||"Empty weapon slot";btn.setAttribute("aria-label",w?(w.active?"Equipped ":"Equip ")+w.name:"Empty weapon slot "+(i+1));btn.setAttribute("aria-pressed",String(!!w?.active));if(w)btn.style.setProperty("--weapon-hue",w.hue);btn.disabled=!w;bindChoiceButton(btn,()=>{if(game.switchWeapon(i)){lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}});strip.append(btn);});
+ slots.forEach((w,i)=>{const btn=document.createElement("button");btn.className="weapon-slot"+(w?.active?" equipped":"")+(w?"":" empty");btn.textContent=w?.glyph||"+";btn.title=w?.name||"Empty weapon slot";btn.setAttribute("aria-label",w?(w.active?"Equipped ":"Equip ")+w.name:"Empty weapon slot "+(i+1));btn.setAttribute("aria-pressed",String(!!w?.active));if(w){btn.style.setProperty("--weapon-hue",w.hue);if(w.id==="resonator")btn.classList.add("resonator-icon");}btn.disabled=!w;bindChoiceButton(btn,()=>{if(game.switchWeapon(i)){lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}});strip.append(btn);});
 }
 function finishChoice(){if(!game.pendingEvolve){replacement=null;$("evolveOverlay").hidden=true;$("replacementActions").hidden=true;$("evolveCards").classList.remove("replacement-grid");resetSteering(false);if(game.tutorial)$("tutorialGuide").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}}
 function showReplacement(m,type){
@@ -116,7 +116,7 @@ function showReplacement(m,type){
  const box=$("evolveCards");box.replaceChildren();box.classList.add("replacement-grid");
  const confirm=$("replacementConfirm");confirm.disabled=true;confirm.textContent="Select a slot";
  game.loadout().forEach((id,i)=>{const w=WEAPONS.find(w=>w.id===id),btn=document.createElement("button");btn.className="mut-card replacement-slot";btn.type="button";btn.setAttribute("aria-pressed","false");
- btn.innerHTML='<div class="glyph" style="color:hsl('+w.hue+' 75% 75%)">'+w.glyph+'</div><h4>'+w.name+'</h4><small>Slot '+(i+1)+(id===game.player.weaponId?" · EQUIPPED":"")+'</small>';
+ btn.innerHTML='<div class="glyph'+(w.id==="resonator"?" resonator-icon":"")+'" style="color:hsl('+w.hue+' 75% 75%)">'+w.glyph+'</div><h4>'+w.name+'</h4><small>Slot '+(i+1)+(id===game.player.weaponId?" · EQUIPPED":"")+'</small>';
  bindChoiceButton(btn,()=>{if(replacement?.m!==m||!game.pendingEvolve)return;replacement.index=i;for(const [j,el] of [...box.children].entries()){el.classList.toggle("selected",j===i);el.setAttribute("aria-pressed",String(j===i));}confirm.disabled=false;confirm.textContent="Replace "+w.name;});box.append(btn);});
  $("skipMutationBtn").hidden=true;$("replacementActions").hidden=false;$("evolveOverlay").querySelector(".panel").scrollTop=0;
 }
@@ -194,7 +194,7 @@ function refreshMeta(){
  const p=meta.profile;$("slotHeading").textContent="Weapon slots · "+weaponSlotCapacity(p)+"/"+MAX_WEAPON_SLOTS;const achievements=$("slotAchievements");achievements.replaceChildren();for(const a of SLOT_ACHIEVEMENTS){const row=document.createElement("div");row.className="slot-achievement"+(p.achievements.includes(a.id)?" earned":"");const label=document.createElement("strong");label.textContent=(p.achievements.includes(a.id)?"✓ ":"◇ ")+a.name;const desc=document.createElement("small");desc.textContent=a.desc;row.append(label,desc);achievements.append(row);}$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories · "+p.labyrinthWins+" Labyrinth victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
  $("metaStatus").textContent=meta.saved?"Unlocks are saved on this device.": "Storage unavailable — progress may not persist.";
  const box=$("metaCards");box.replaceChildren();
- for(const item of META_CATALOG){const unlocked=p.unlocked.includes(item.id),card=document.createElement("div");card.className="meta-card";const title=document.createElement("strong");title.textContent=item.name;const desc=document.createElement("p");desc.textContent=item.desc;const btn=document.createElement("button");btn.className="ghost-btn";btn.textContent=unlocked?"Unlocked":item.secret?"Hidden in Labyrinth":item.cost+" Super DNA";btn.disabled=unlocked||item.secret||p.superDNA<item.cost;btn.onclick=()=>{if(meta.purchase(item.id))refreshMeta();else{$("metaStatus").textContent="Unable to save this unlock. Your Super DNA was not spent.";}};card.append(title,desc,btn);box.append(card);}
+ for(const item of META_CATALOG){const unlocked=p.unlocked.includes(item.id),card=document.createElement("div");card.className="meta-card";const title=document.createElement("strong");title.textContent=item.name;if(item.id==="resonator"){const icon=document.createElement("span");icon.className="resonator-icon resonator-shop-icon";icon.textContent="✺";title.prepend(icon);}const desc=document.createElement("p");desc.textContent=item.desc;const btn=document.createElement("button");btn.className="ghost-btn";btn.textContent=unlocked?"Unlocked":item.secret?"Hidden in Labyrinth":item.cost+" Super DNA";btn.disabled=unlocked||item.secret||p.superDNA<item.cost;btn.onclick=()=>{if(meta.purchase(item.id))refreshMeta();else{$("metaStatus").textContent="Unable to save this unlock. Your Super DNA was not spent.";}};card.append(title,desc,btn);box.append(card);}
 }
 function openMeta(){refreshMeta();$("menuOverlay").hidden=true;$("metaOverlay").hidden=false;}
 function refreshOptions(){

@@ -283,7 +283,7 @@ export class FluxMusic {
     let beat=null;
     for(let i=this.kickClock.length-1;i>=0;i--)if(this.kickClock[i].t<=now){beat=this.kickClock[i];break;}
     if(!beat||now-beat.t>beat.period*1.6)return {pulse:0,motion:1,between:1};
-    const age=now-beat.t;return {...rhythmState(age,beat.period,beat.ratio),valid:age<beat.period*1.15,phase:Math.min(1,age/beat.period),beat:beat.beat??0,onset:beat.t};
+    const age=now-beat.t;return {...rhythmState(age,beat.period,beat.ratio),valid:age<beat.period*1.15,phase:Math.min(1,age/beat.period),beat:beat.beat??0,onset:beat.t,period:beat.period};
   }
   _sidechain(t,period){
     if(!this.pumpBus)return;
@@ -596,8 +596,27 @@ export class FluxMusic {
     const deg = z.scale[Math.floor(Math.random() * z.scale.length)];
     this._pluck(midiToFreq(z.root + 48 + deg), t, 0.14, 0.85,1,"weapon");
   }
+  // One cue per volley, not per tendril or damage tick. Each mode uses a
+  // distinct instrument/scale contour in all five theme palettes.
+  resonatorNote(mode){
+    if(!this.ctx||this.muted)return;
+    const profiles={rupture:[0,12,.22,"bass","bass","bass"],venom:[1,24,.18,"vibe","nylon","spark"],arc:[4,36,.11,"horn","harmonic","fm"],parasite:[2,24,.16,"piano","steel","pulse"],vortex:[3,12,.30,"organ","strings","bass"],cryostasis:[5,36,.24,"vibe","piano","alarm"]};
+    const v=profiles[mode];if(!v)return;
+    const c=this.ctx,t=c.currentTime+.012,z=this.score(),midi=z.root+v[1]+z.scale[v[0]%z.scale.length],out=this.weaponInstrumentBus||this.weaponOut,d=v[2],p=.34;
+    if(this.theme.audio==="metal"){metalGuitar(this,t,midi,d,p,mode!=="vortex"&&mode!=="cryostasis",out,mode==="rupture"||mode==="vortex");return;}
+    if(this.theme.audio==="jazz"){jazzVoice(this,t,midi,d,p,v[3],out);return;}
+    if(this.theme.audio==="alternative"){altVoice(this,t,midi,d,p,v[4],out);return;}
+    if(this.theme.audio==="industrial"){indVoice(this,t,midi,d,p,v[5],out,mode==="vortex"?.8:.55);return;}
+    const o=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter(),hz=midiToFreq(midi);
+    o.type=({rupture:"sine",venom:"triangle",arc:"square",parasite:"triangle",vortex:"sawtooth",cryostasis:"sine"})[mode];
+    const start=mode==="rupture"?hz*2:mode==="venom"?hz*1.5:mode==="vortex"?hz*.75:hz;
+    o.frequency.setValueAtTime(start,t);o.frequency.exponentialRampToValueAtTime(mode==="parasite"?hz*1.5:mode==="cryostasis"?hz*1.02:hz,t+d*.7);
+    f.type="lowpass";f.Q.value=.85;f.frequency.setValueAtTime(mode==="arc"?5300:mode==="cryostasis"?4000:1900,t);f.frequency.exponentialRampToValueAtTime(mode==="vortex"?180:mode==="rupture"?300:900,t+d);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(p,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(f);f.connect(g);g.connect(out);o.start(t);o.stop(t+d+.025);
+  }
   weaponNote(id){
     if(!this.ctx||this.muted)return;
+    if(id==="resonator"){this.resonatorNote("rupture");return;}
     const baseVoice=WEAPON_VOICES[id];if(!baseVoice)return;
     const v=this.theme.audio==="metal"?{...baseVoice,types:baseVoice.types.map((type,i)=>i===0?"sawtooth":type),octave:baseVoice.octave-12,cutoff:baseVoice.cutoff*.72,end:Math.max(110,baseVoice.end*.75),attack:Math.max(.003,baseVoice.attack*.65),decay:baseVoice.decay*.85}:baseVoice;
     const c=this.ctx,t=this._nextGridTime();
