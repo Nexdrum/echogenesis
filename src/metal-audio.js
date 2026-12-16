@@ -26,11 +26,14 @@ const envelope=(g,t,peak,d)=>{g.gain.setValueAtTime(.0001,t);g.gain.linearRampTo
 export function metalGuitar(m,t,midi,duration,volume,muted=true,out=m.musicBus,power=true){
  const c=m.ctx;if(!c?.createWaveShaper||!out)return;
  const sum=c.createGain(),shape=c.createWaveShaper(),cab=c.createBiquadFilter(),low=c.createBiquadFilter(),amp=c.createGain();
- sum.gain.value=.25;shape.curve=m.metalDrive||(m.metalDrive=drive());cab.type="lowpass";cab.Q.value=.7;
+ sum.gain.value=muted&&power?.30:.25;shape.curve=m.metalDrive||(m.metalDrive=drive());cab.type="lowpass";cab.Q.value=.7;
  cab.frequency.setValueAtTime(muted?3100:4600,t);cab.frequency.exponentialRampToValueAtTime(muted?680:2100,t+duration*.82);
  low.type="highpass";low.frequency.value=72;envelope(amp,t,volume,duration);
  sum.connect(shape);shape.connect(low);low.connect(cab);cab.connect(amp);amp.connect(out);
- for(const detune of [-8,8])for(const interval of power?[0,7,12]:[0]){
+ // Keep the doubled root on rapid palm-muted chords; single fifth and octave
+ // reduce six oscillators to four without removing the power chord.
+ const notes=muted&&power?[[-8,0],[8,0],[0,7],[0,12]]:[-8,8].flatMap(detune=>(power?[0,7,12]:[0]).map(interval=>[detune,interval]));
+ for(const [detune,interval] of notes){
   const o=c.createOscillator();o.type=interval===12?"triangle":"sawtooth";o.frequency.value=freq(midi+interval);o.detune.value=detune;o.connect(sum);o.start(t);o.stop(t+duration+.012);
  }
 }

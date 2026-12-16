@@ -1,3 +1,4 @@
+import {staticHarmonicWave} from "./audio-waves.js";
 // Acoustic alternative / progressive folk, no distortion or electric power riffs.
 const major=[0,2,4,5,7,9,11],minor=[0,2,3,5,7,8,10],dorian=[0,2,3,5,7,9,10],lydian=[0,2,4,6,7,9,11],phrygian=[0,1,3,5,7,8,10];
 const make=(name,root,bpm,scale,pad,pattern,melody,style,voice="steel")=>({name,sub:style+" · "+bpm+" BPM",root,bpm,scale,pad,pattern,melody,style,voice,brightness:.68});
@@ -31,7 +32,20 @@ export function altVoice(m,t,midi,duration,peak,kind="steel",out=m.musicBus){
  const c=m.ctx;if(!out||!c?.createOscillator)return;const v=voices[kind]||voices.steel,d=Math.max(.085,duration),amp=c.createGain(),filter=c.createBiquadFilter();
  filter.type="lowpass";filter.Q.value=.55;filter.frequency.setValueAtTime(v.cut,t);filter.frequency.exponentialRampToValueAtTime(Math.max(260,v.cut*(kind==="strings"?.83:.42)),t+d);
  env(amp.gain,t,peak,d,v.attack);filter.connect(amp);amp.connect(out);
- for(const [ratio,weight] of v.partials){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=freq(midi)*ratio;g.gain.setValueAtTime(weight,t);if(ratio>1&&kind!=="strings")g.gain.exponentialRampToValueAtTime(Math.max(.0001,weight*.07),t+d*Math.max(.17,.75/Math.sqrt(ratio)));o.connect(g);g.connect(filter);o.start(t);o.stop(t+d+.015);}
+ // Static strings need only one oscillator; plucked instruments retain a
+ // separately decaying bright harmonic layer rather than one node per partial.
+ // Native PeriodicWave tables are cached and band-limited by the audio engine.
+ const harmonic=v.partials.every(([ratio])=>Number.isInteger(ratio));
+ if(harmonic&&c.createPeriodicWave){
+  const sustain=kind==="strings",body=sustain?v.partials:v.partials.filter(([ratio])=>ratio===1),bright=sustain?[]:v.partials.filter(([ratio])=>ratio>1);
+  const play=(name,partials,decay)=>{
+   if(!partials.length)return;
+   const wave=staticHarmonicWave(m,"alt:"+kind+":"+name,partials),o=c.createOscillator();o.setPeriodicWave(wave);o.frequency.value=freq(midi);
+   if(decay){const g=c.createGain();g.gain.setValueAtTime(1,t);g.gain.exponentialRampToValueAtTime(.07,t+d*.42);o.connect(g);g.connect(filter);}else o.connect(filter);
+   o.start(t);o.stop(t+d+.015);
+  };
+  play("body",body,false);play("bright",bright,true);
+ }else for(const [ratio,weight] of v.partials){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=freq(midi)*ratio;g.gain.setValueAtTime(weight,t);if(ratio>1&&kind!=="strings")g.gain.exponentialRampToValueAtTime(Math.max(.0001,weight*.07),t+d*Math.max(.17,.75/Math.sqrt(ratio)));o.connect(g);g.connect(filter);o.start(t);o.stop(t+d+.015);}
 }
 export function altDrum(m,t,kind,level,out=m.drumBus){
  const c=m.ctx;if(!out||!c?.createBuffer)return;

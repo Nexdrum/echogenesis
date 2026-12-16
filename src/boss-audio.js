@@ -2,7 +2,7 @@
 // the player's sticks. Pitch follows the current two-bar harmonic clock.
 const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
 export const BOSS_PROFILES=Object.freeze({
- metal:{types:["sawtooth","sawtooth","triangle","sine"],weights:[.37,.31,.16,.34],ratios:[1,2.006,1.5,1],level:.31,attack:.23},
+ metal:{types:["sawtooth","sawtooth","triangle","sine"],weights:[.37,.31,.16,.34],ratios:[1,2.006,1.5,1],level:.13,attack:.23},
  jazz:{types:["triangle","sine","sine","sine"],weights:[.55,.29,.18,.15],ratios:[1,2,3,4],level:.37,attack:.33},
  alternative:{types:["triangle","sawtooth","sine","sine"],weights:[.48,.15,.20,.26],ratios:[1,2.003,3,1],level:.35,attack:.42},
  industrial:{types:["sine","sine","triangle","sine"],weights:[.56,.12,.19,.30],ratios:[1,2.71,2,1],level:.32,attack:.24}
@@ -10,7 +10,7 @@ export const BOSS_PROFILES=Object.freeze({
 export function bossTellValues(id,amount){
  const a=clamp(amount);
  switch(id){
- case "metal":return {drive:1.3+4.2*a,feedback:.025+.23*a,cutoff:1300+1300*a,level:1+.10*a};
+ case "metal":return {drive:1.3+4.2*a,feedback:.018+.12*a,cutoff:1300+1300*a,level:1+.10*a};
  case "jazz":return {vibrato:3+24*a,rate:4.1+2.2*a,brightness:650+1350*a,level:1+.23*a};
  case "alternative":return {bow:.12+.34*a,brightness:530+1550*a,pressure:1+2.1*a,vibrato:2+11*a,level:1+.18*a};
  case "industrial":return {fm:.30+2.5*a,ring:.04+.68*a,rate:33+43*a,level:1+.12*a};

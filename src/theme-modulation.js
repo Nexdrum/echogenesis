@@ -46,10 +46,11 @@ export function createThemeModulation(c,id,out,verb){
  }else return null;
  // Physical left Y now controls the stronger effect (up increases it).
  // Physical right X controls the former tone axis (right equals former up).
+ const targets=new Map();
  let y=0,x=0;
  function apply(immediate=false){
   const v=modulationValues(id,y,x),t=c.currentTime;
-  const set=(param,val)=>{if(immediate)param.value=val;else param.setTargetAtTime(val,t,.075);};
+  const set=(param,val)=>{if(targets.get(param)===val)return;targets.set(param,val);if(immediate)param.value=val;else param.setTargetAtTime(val,t,.075);};
   if(id==="metal"){set(p.wah.frequency,v.frequency);set(p.wah.Q,v.wahQ);set(p.wah.gain,v.wahGain);set(p.pre.gain,v.drive);set(p.clean.gain,1-v.blend*.75);set(p.wet.gain,v.blend*.65);}
   if(id==="jazz"){set(p.tone.gain,v.tone);set(p.amp.gain,1-v.depth*.5);set(p.lfoGain.gain,v.depth*.5);}
   if(id==="alternative"){set(p.body.gain,v.body);set(p.send.gain,v.room);}

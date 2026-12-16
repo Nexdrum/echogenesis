@@ -212,31 +212,39 @@ export class FluxMusic {
     this.themeModulation?.move(this.moveMod?.y||0,!!this.moveMod?.active);
     this.themeModulation?.aim(this.aimMod?.x||0,!!this.aimMod?.active);
   }
+  _analogTarget(param,value,time,constant){
+    // Pointer events can arrive far faster than the audio control rate. Do not
+    // append identical automation events or retarget a settled axis needlessly.
+    const cache=this._analogTargets||(this._analogTargets=new WeakMap());
+    if(cache.get(param)===value)return;cache.set(param,value);param.setTargetAtTime(value,time,constant);
+  }
   setTouch(x,y,active=true){
     x=Math.max(0,Math.min(1,x));y=Math.max(0,Math.min(1,y));
     this.touchMod={x,y,active};
     this.themeModulation?.move(y*2-1,active);
     if(!this.ctx||!this.touchFilter)return;
     const t=this.ctx.currentTime,cutoff=active?450*Math.pow(5000/450,1-y):900,resonance=active?.45+3.15*x:.4;
-    this.touchFilter.frequency.setTargetAtTime(cutoff,t,.085);
-    this.touchFilter.Q.setTargetAtTime(resonance,t,.1);
+    this._analogTarget(this.touchFilter.frequency,cutoff,t,.085);
+    this._analogTarget(this.touchFilter.Q,resonance,t,.1);
   }
   setMoveMod(x,y,active=true){
     x=Math.max(-1,Math.min(1,x));y=Math.max(-1,Math.min(1,y));this.moveMod={x,y,active};
     this.themeModulation?.move(y,active);
+    y=Math.round(y*64)/64;
     if(!this.ctx||!this.touchFilter)return;
     const cutoff=!active?900:y<0?900*Math.pow(6000/900,-y):900*Math.pow(320/900,y);
-    this.touchFilter.frequency.setTargetAtTime(cutoff,this.ctx.currentTime,.085);
-    this.touchFilter.Q.setTargetAtTime(.4,this.ctx.currentTime,.1);
+    this._analogTarget(this.touchFilter.frequency,cutoff,this.ctx.currentTime,.085);
+    this._analogTarget(this.touchFilter.Q,.4,this.ctx.currentTime,.1);
   }
   setAimMod(x,y,active=true){
     x=Math.max(-1,Math.min(1,x));y=Math.max(-1,Math.min(1,y));this.aimMod={x,y,active};
     this.themeModulation?.aim(x,active);
+    x=Math.round(x*64)/64;
     if(!this.ctx||!this.stabWet)return;
     const t=this.ctx.currentTime,amount=active?x:0;
     const wet=amount<0?.18*(1+amount):.18+.42*amount;
-    this.stabWet.gain.setTargetAtTime(wet,t,.10);
-    this.stabDry.gain.setTargetAtTime(.8-.20*Math.max(0,amount),t,.10);
+    this._analogTarget(this.stabWet.gain,wet,t,.10);
+    this._analogTarget(this.stabDry.gain,.8-.20*Math.max(0,amount),t,.10);
   }
   setBoss(active){
     this.bossActive=!!active;
@@ -296,7 +304,7 @@ export class FluxMusic {
     const now=this.ctx.currentTime;
     // Never burst-schedule several overdue attacks into the same audio sample.
     // Keep the next musical subdivision in order, with safe lead time after a stall.
-    if(this.nextTime<now+.012)this.nextTime=now+.025;
+    if(this.nextTime<now+.012){if(!this.muted&&!this.menuMode){this.audioLateRecoveries=(this.audioLateRecoveries||0)+1;this.audioWorstLateMs=Math.max(this.audioWorstLateMs||0,Math.max(0,Math.round((now-this.nextTime)*1000)));}this.nextTime=now+.025;}
     this.grid=this.grid.filter(t=>t>=now-.05);this.kickClock=this.kickClock.filter(k=>k.t>=now-2);
     while(this.nextTime<now+.18){
       this.currentBpm+=(this.targetBpm()-this.currentBpm)*.12;
@@ -410,7 +418,7 @@ export class FluxMusic {
     o.type="sine";o.frequency.value=freq;
     o2.type="sawtooth";o2.frequency.value=freq*2.002;mix.gain.value=.38;
     f.type="lowpass";f.Q.value=1.15;f.frequency.setValueAtTime(700+color*1750,t);f.frequency.exponentialRampToValueAtTime(210+color*200,t+dur);
-    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.setValueAtTime(v*.78,t+dur*.56);g.gain.exponentialRampToValueAtTime(.001,t+dur+.035);
+    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(v,t+.01);const sustain=t+Math.max(.012,dur*.56);g.gain.setValueAtTime(v,Math.max(t+.01,sustain-.008));g.gain.linearRampToValueAtTime(v*.78,sustain);g.gain.exponentialRampToValueAtTime(.001,t+dur+.035);
     o.connect(f);o2.connect(mix);mix.connect(f);f.connect(g);g.connect(this.pumpBus||this.musicBus);
     o.start(t);o.stop(t+dur+.05);o2.start(t);o2.stop(t+dur+.05);
   }
@@ -482,7 +490,7 @@ export class FluxMusic {
     if(!this._feedbackNote(midi,t,vel,z.brightness))return;
     const label = midiName(midi);
     const delayMs = Math.max(0, (t - c.currentTime) * 1000);
-    setTimeout(() => this.onPluck && this.onPluck(label), delayMs);
+    if(this.onPluck)setTimeout(() => this.onPluck && this.onPluck(label), delayMs);
   }
   _nextGridTime(){const now=this.ctx.currentTime+.012;return this.grid.find(t=>t>=now)??Math.max(this.nextTime,now);}
 

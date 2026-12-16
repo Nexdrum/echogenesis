@@ -1,3 +1,4 @@
+import {staticHarmonicWave} from "./audio-waves.js";
 // Original procedural jazz arrangements, sharing the campaign's quarter-note clock.
 const dorian=[0,2,3,5,7,9,10],major=[0,2,4,5,7,9,11],minor=[0,2,3,5,7,8,10],altered=[0,1,3,4,6,8,10],lydian=[0,2,4,6,7,9,11];
 const maj=r=>[r,r+4,r+7,r+11,r+14],min=r=>[r,r+3,r+7,r+10,r+14],dom=r=>[r,r+4,r+7,r+10,r+14],half=r=>[r,r+3,r+6,r+10,r+13],sus=r=>[r,r+5,r+7,r+10,r+14];
@@ -32,7 +33,8 @@ export function jazzVoice(m,t,midi,duration,peak,kind="piano",out=m.musicBus){
  const v=timbres[kind]||timbres.piano,d=Math.max(.07,duration),amp=c.createGain(),filter=c.createBiquadFilter();
  filter.type="lowpass";filter.Q.value=.65;filter.frequency.setValueAtTime(v.cut,t);filter.frequency.exponentialRampToValueAtTime(Math.max(300,v.cut*(kind==="horn"?.78:.42)),t+d);
  envelope(amp.gain,t,peak,d,Math.min(v.attack,d*.3));filter.connect(amp);
- for(const [ratio,type,weight] of v.partials){const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=freq(midi)*ratio;g.gain.setValueAtTime(weight,t);if(ratio>2&&kind!=="organ")g.gain.exponentialRampToValueAtTime(Math.max(.0001,weight*.12),t+d*.65);o.connect(g);g.connect(filter);o.start(t);o.stop(t+d+.015);}
+ const wave=kind==="organ"?staticHarmonicWave(m,"organ",v.partials.map(([ratio,type,weight])=>[ratio,weight])):null;
+ if(wave){const o=c.createOscillator();o.setPeriodicWave(wave);o.frequency.value=freq(midi);o.connect(filter);o.start(t);o.stop(t+d+.015);}else for(const [ratio,type,weight] of v.partials){const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=freq(midi)*ratio;g.gain.setValueAtTime(weight,t);if(ratio>2&&kind!=="organ")g.gain.exponentialRampToValueAtTime(Math.max(.0001,weight*.12),t+d*.65);o.connect(g);g.connect(filter);o.start(t);o.stop(t+d+.015);}
  if(kind==="vibe"){const lfo=c.createOscillator(),depth=c.createGain(),trem=c.createGain();lfo.type="sine";lfo.frequency.value=5.2;depth.gain.value=.10;trem.gain.value=.90;lfo.connect(depth);depth.connect(trem.gain);amp.connect(trem);trem.connect(out);lfo.start(t);lfo.stop(t+d+.015);}else amp.connect(out);
 }
 export function jazzDrum(m,t,kind,level,out=m.drumBus){

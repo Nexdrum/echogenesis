@@ -201,6 +201,7 @@ function refreshOptions(){
  const choices=$("themeChoices");choices.replaceChildren();
  let hint=$("themeModHint");if(!hint){hint=document.createElement("p");hint.id="themeModHint";choices.after(hint);}
  const mod=MODULATION_LABELS[options.values.theme];hint.textContent="Left stick ↕ "+mod.move+" · Right stick ↔ "+mod.aim;
+ let diagnostic=$("audioDiagnostic");if(!diagnostic){diagnostic=document.createElement("p");diagnostic.id="audioDiagnostic";diagnostic.style.fontSize="11px";diagnostic.style.opacity=".7";hint.after(diagnostic);}diagnostic.textContent="Audio timing (session): "+(music.audioLateRecoveries||0)+" late scheduler recoveries · worst "+(music.audioWorstLateMs||0)+" ms";
  for(const theme of THEMES){
   const button=document.createElement("button");button.type="button";button.className="theme-choice";button.disabled=!theme.enabled;
   const selected=options.values.theme===theme.id;button.setAttribute("aria-pressed",String(selected));
