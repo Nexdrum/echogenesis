@@ -100,7 +100,9 @@ export class FluxMusic {
       return this.ctx;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
-    this.ctx = new AC({latencyHint:"playback"});
+    // Interactive output is essential for a rhythm-controlled shooter. Avoid the
+    // larger playback buffer, which delays audible beats and combat feedback.
+    this.ctx = new AC({latencyHint:"interactive"});
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = this.muted?0:0.9;
     this.comp = c.createDynamicsCompressor();
@@ -296,7 +298,7 @@ export class FluxMusic {
     // Keep the next musical subdivision in order, with safe lead time after a stall.
     if(this.nextTime<now+.012)this.nextTime=now+.025;
     this.grid=this.grid.filter(t=>t>=now-.05);this.kickClock=this.kickClock.filter(k=>k.t>=now-2);
-    while(this.nextTime<now+.24){
+    while(this.nextTime<now+.18){
       this.currentBpm+=(this.targetBpm()-this.currentBpm)*.12;
       const spb=60/this.currentBpm/4;this.grid.push(this.nextTime);
       // Only retarget delays when the tempo has audibly changed.

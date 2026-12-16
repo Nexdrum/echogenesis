@@ -33,3 +33,8 @@ test("noise buffers are reused and original drum attacks fade in",()=>{
  const {m,links}=fixture("original");assert.equal(m._noiseBuffer("pick",.015,1),m._noiseBuffer("pick",.015,1));assert.notEqual(m._noiseBuffer("pick",.015,1),m._noiseBuffer("clap",.12,2));
  m._hat(1,.2);const g=links.find(([a,b])=>b===m.drumBus)[0];assert.equal(g.gain.events[0][1],.0001);assert.equal(g.gain.events[1][0],"linear");
 });
+
+test("scheduler uses the original low-latency lookahead without catching up past notes",()=>{
+ const {m}=fixture("original");m.nextTime=1.19;const calls=[];m._scheduleStep=(s,t)=>calls.push(t);m._pump();assert.equal(calls.length,0);
+ m.nextTime=1.02;m._pump();assert.ok(calls.length>0);assert.ok(calls.every(t=>t>=1.012&&t<1.18));
+});
