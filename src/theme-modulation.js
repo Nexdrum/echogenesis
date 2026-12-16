@@ -54,5 +54,5 @@ export function createThemeModulation(c,id,out,verb){
   if(id==="industrial"){set(p.sweep.frequency,v.frequency);set(p.sweep.Q,v.q);set(p.amp.gain,1-v.depth);set(p.mod.gain,v.depth);}
  }
  apply(true);
- return {id,input,parameters:p,move(v,active){y=active?clamp(v):0;apply();},aim(v,active){x=active?clamp(v):0;apply();},dispose(){try{oscillator?.stop();oscillator?.disconnect();}catch{}for(const n of nodes)try{n.disconnect();}catch{}}};
+ return {id,input,parameters:p,move(v,active){const next=active?Math.round(clamp(v)*100)/100:0;if(next===y)return;y=next;apply();},aim(v,active){const next=active?Math.round(clamp(v)*100)/100:0;if(next===x)return;x=next;apply();},dispose(){try{oscillator?.stop();oscillator?.disconnect();}catch{}for(const n of nodes)try{n.disconnect();}catch{}}};
 }

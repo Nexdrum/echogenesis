@@ -31,9 +31,9 @@ export function jazzVoice(m,t,midi,duration,peak,kind="piano",out=m.musicBus){
  const c=m.ctx;if(!out||!c?.createOscillator)return;
  const v=timbres[kind]||timbres.piano,d=Math.max(.07,duration),amp=c.createGain(),filter=c.createBiquadFilter();
  filter.type="lowpass";filter.Q.value=.65;filter.frequency.setValueAtTime(v.cut,t);filter.frequency.exponentialRampToValueAtTime(Math.max(300,v.cut*(kind==="horn"?.78:.42)),t+d);
- envelope(amp.gain,t,peak,d,Math.min(v.attack,d*.3));filter.connect(amp);amp.connect(out);
+ envelope(amp.gain,t,peak,d,Math.min(v.attack,d*.3));filter.connect(amp);
  for(const [ratio,type,weight] of v.partials){const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=freq(midi)*ratio;g.gain.setValueAtTime(weight,t);if(ratio>2&&kind!=="organ")g.gain.exponentialRampToValueAtTime(Math.max(.0001,weight*.12),t+d*.65);o.connect(g);g.connect(filter);o.start(t);o.stop(t+d+.015);}
- if(kind==="vibe"){const lfo=c.createOscillator(),depth=c.createGain();lfo.type="sine";lfo.frequency.value=5.2;depth.gain.value=peak*.10;lfo.connect(depth);depth.connect(amp.gain);lfo.start(t);lfo.stop(t+d);}
+ if(kind==="vibe"){const lfo=c.createOscillator(),depth=c.createGain(),trem=c.createGain();lfo.type="sine";lfo.frequency.value=5.2;depth.gain.value=.10;trem.gain.value=.90;lfo.connect(depth);depth.connect(trem.gain);amp.connect(trem);trem.connect(out);lfo.start(t);lfo.stop(t+d+.015);}else amp.connect(out);
 }
 export function jazzDrum(m,t,kind,level,out=m.drumBus){
  const c=m.ctx;if(!out||!c?.createBuffer)return;

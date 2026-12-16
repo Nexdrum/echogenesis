@@ -10,6 +10,7 @@ const midiName = (m) => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) -
 // One scale + feel per depth. Like Everyday Shooter, each level = a new guitar.
 import { resolveTheme, volumeLevel } from "./themes.js";
 import { createThemeModulation } from "./theme-modulation.js";
+import { createBossVoice } from "./boss-audio.js";
 import { METAL_SCORES, METAL_MENU, METAL_LAB, metalGuitar, metalDrum, scheduleMetal } from "./metal-audio.js";
 import { JAZZ_SCORES, JAZZ_MENU, JAZZ_LAB, jazzVoice, jazzDrum, scheduleJazz, JAZZ_WEAPONS } from "./jazz-audio.js";
 import { ALT_SCORES, ALT_MENU, ALT_LAB, altVoice, altDrum, scheduleAlt, ALT_WEAPONS } from "./alternative-audio.js";
@@ -99,7 +100,7 @@ export class FluxMusic {
       return this.ctx;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
-    this.ctx = new AC();
+    this.ctx = new AC({latencyHint:"playback"});
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = this.muted?0:0.9;
     this.comp = c.createDynamicsCompressor();
@@ -183,7 +184,7 @@ export class FluxMusic {
     return buf;
   }
 
-  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._refreshThemeModulation();}return this.theme;}
+  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);}return this.theme;}
   setVolumes(music,sfx){
     this.musicVolume=volumeLevel(music);this.sfxVolume=volumeLevel(sfx);
     if(this.ctx){this.musicOutput?.gain.setTargetAtTime(this.musicVolume,this.ctx.currentTime,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume,this.ctx.currentTime,.025);}
@@ -194,8 +195,8 @@ export class FluxMusic {
   setZone(i) {
     this.menuMode=false;this.labTheme=null;this.labIntensity=0;this.zone = Math.max(0, Math.min(this.scorePack.zones.length - 1, i));
     const z = this.score();
-    this.pressure=0;this.currentBpm=z.bpm;
-    if (this.ctx && this.delay) this.delay.delayTime.setValueAtTime(60 / z.bpm * 0.75, this.ctx.currentTime);
+    this.pressure=0;this.currentBpm=z.bpm;this._delayTarget=undefined;
+    if (this.ctx && this.delay) this.delay.delayTime.setTargetAtTime(60 / z.bpm * 0.75, this.ctx.currentTime,.08);
     this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.lastWeaponSlot=null;this.feedbackSlots.clear();this.growthChimeUntil=0;
     if(this.ctx&&this.stabDelay)this.stabDelay.delayTime.setTargetAtTime(60/z.bpm*.75,this.ctx.currentTime,.08);
     // Start the new depth on the first chord, so the shared harmonic clock is unambiguous.
@@ -243,8 +244,9 @@ export class FluxMusic {
   }
   setBossTell(amount){
     amount=Math.round(Math.max(0,Math.min(1,amount))*20)/20;
-    if(amount===this.bossTell&&this._tellZone===this.zone)return;
-    this.bossTell=amount;this._tellZone=this.zone;
+    if(amount===this.bossTell&&this._tellZone===this.zone&&this._tellTheme===this.theme.audio)return;
+    this.bossTell=amount;this._tellZone=this.zone;this._tellTheme=this.theme.audio;
+    if(this.theme.audio!=="original"){this.bossDrone?.tell?.(amount,this.ctx?.currentTime||0);return;}
     if(!this.ctx||!this.bossFilter)return;
     const t=this.ctx.currentTime,base=[350,380,390,310,440,450,420,280][this.zone],top=[2100,2450,2200,1750,2800,3000,2600,2400][this.zone];
     this.bossFilter.frequency.setTargetAtTime(base*Math.pow(top/base,amount),t,.045);
@@ -253,7 +255,7 @@ export class FluxMusic {
   _stopBossDrone(){
     if(!this.bossDrone||!this.ctx)return;
     const d=this.bossDrone,t=this.ctx.currentTime;this.bossDrone=null;
-    d.gain.gain.setTargetAtTime(.0001,t,.20);
+    d.gain.gain.cancelScheduledValues?.(t);d.gain.gain.setTargetAtTime(.0001,t,.14);
     for(const o of d.voices)try{o.stop(t+1.1);}catch{}
   }
   setPressure(level) { this.pressure=Math.max(0,Math.min(6,level)); }
@@ -290,13 +292,15 @@ export class FluxMusic {
     if(!this.ctx)return;
     const z = this.score();
     const now=this.ctx.currentTime;
-    if(this.nextTime<now-.25)this.nextTime=now+.025;
+    // Never burst-schedule several overdue attacks into the same audio sample.
+    // Keep the next musical subdivision in order, with safe lead time after a stall.
+    if(this.nextTime<now+.012)this.nextTime=now+.025;
     this.grid=this.grid.filter(t=>t>=now-.05);this.kickClock=this.kickClock.filter(k=>k.t>=now-2);
-    while(this.nextTime<now+.18){
+    while(this.nextTime<now+.24){
       this.currentBpm+=(this.targetBpm()-this.currentBpm)*.12;
       const spb=60/this.currentBpm/4;this.grid.push(this.nextTime);
-      this.delay.delayTime.setTargetAtTime(spb*3,this.nextTime,.08);
-      if(this.stabDelay)this.stabDelay.delayTime.setTargetAtTime(spb*3,this.nextTime,.08);
+      // Only retarget delays when the tempo has audibly changed.
+      if(this._delayTarget===undefined||Math.abs(this._delayTarget-spb*3)>.0015){this._delayTarget=spb*3;this.delay.delayTime.setTargetAtTime(spb*3,this.nextTime,.08);if(this.stabDelay)this.stabDelay.delayTime.setTargetAtTime(spb*3,this.nextTime,.08);}
       this._scheduleStep(this.step,this.nextTime,{...z,bpm:this.currentBpm});
       this.nextTime+=spb;this.step=(this.step+1)%128;
     }
@@ -356,11 +360,15 @@ export class FluxMusic {
     const root=midiToFreq(midi),upper=midiToFreq(midi+12),color=midiToFreq(midi+12+(chord[2]??chord[0])-chord[0]);
     const freqs=[root,upper*1.003,color*.998,root];
     let d=this.bossDrone;
+    if(this.theme.audio!=="original"&&this.bossBus){
+      if(!d){d=createBossVoice(this.ctx,this.theme.audio,t,root,this.bossBus,this.bossTell);if(d){d.chord=chordIndex;d.zone=this.zone;this.bossDrone=d;}return;}
+      if(d.chord!==chordIndex||d.zone!==this.zone){d.retune(root,t);d.chord=chordIndex;d.zone=this.zone;}return;
+    }
     if(!d){
       const c=this.ctx,g=c.createGain(),voices=[];
       g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.38,t+.24);g.connect(this.bossFilter||this.bossBus);
       for(let i=0;i<freqs.length;i++){
-        const o=c.createOscillator(),mix=c.createGain();o.type=["jazz","alternative"].includes(this.theme.audio)?(i===2?'triangle':'sine'):i===3?'sine':'sawtooth';o.frequency.value=freqs[i];mix.gain.value=[.72,.27,.12,.36][i];o.connect(mix);mix.connect(g);o.start(t);voices.push(o);
+        const o=c.createOscillator(),mix=c.createGain();o.type=i===3?'sine':'sawtooth';o.frequency.value=freqs[i];mix.gain.value=[.72,.27,.12,.36][i];o.connect(mix);mix.connect(g);o.start(t);voices.push(o);
       }
       this.bossDrone={voices,gain:g,chord:chordIndex,zone:this.zone};return;
     }
@@ -376,26 +384,23 @@ export class FluxMusic {
     o.type="sine";o.frequency.setValueAtTime(180,t);o.frequency.exponentialRampToValueAtTime(58,t+.035);o.frequency.exponentialRampToValueAtTime(43,t+.15);
     g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(v,t+.004);g.gain.exponentialRampToValueAtTime(.19,t+.085);g.gain.exponentialRampToValueAtTime(.001,t+.24);
     click.type="triangle";click.frequency.setValueAtTime(1700,t);click.frequency.exponentialRampToValueAtTime(100,t+.022);
-    cg.gain.setValueAtTime(.09,t);cg.gain.exponentialRampToValueAtTime(.001,t+.025);
+    cg.gain.setValueAtTime(.0001,t);cg.gain.linearRampToValueAtTime(.09,t+.0015);cg.gain.exponentialRampToValueAtTime(.0001,t+.025);
     const out=this.drumBus||this.musicBus;o.connect(g);g.connect(out);click.connect(cg);cg.connect(out);
     o.start(t);o.stop(t+.26);click.start(t);click.stop(t+.03);
   }
+  _noiseBuffer(key,dur,power){const c=this.ctx,bank=this.noiseBank||(this.noiseBank=new Map()),id=key+":"+c.sampleRate;let b=bank.get(id);if(!b){const len=Math.max(1,Math.floor(c.sampleRate*dur));b=c.createBuffer(1,len,c.sampleRate);const d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,power);bank.set(id,b);}return b;}
   _hat(t,v,open=false,out=this.drumBus||this.musicBus){
-    const c=this.ctx,dur=open?.13:.038,len=Math.floor(c.sampleRate*dur);
-    const b=c.createBuffer(1,len,c.sampleRate),d=b.getChannelData(0);
-    for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,open?1.4:2);
+    const c=this.ctx,dur=open?.13:.038,b=this._noiseBuffer(open?"openHat":"hat",dur,open?1.4:2);
     const src=c.createBufferSource();src.buffer=b;
     const f=c.createBiquadFilter();f.type="highpass";f.frequency.value=open?6200:7900;
-    const g=c.createGain();g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+.002);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
     src.connect(f);f.connect(g);g.connect(out);src.start(t);
   }
   _clap(t, v) {
-    const c = this.ctx, len = Math.floor(c.sampleRate * 0.12);
-    const b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    const c=this.ctx,b=this._noiseBuffer("clap",.12,2);
     const src = c.createBufferSource(); src.buffer = b;
     const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1800; f.Q.value = 1.2;
-    const g = c.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    const g = c.createGain(); g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+.003);g.gain.exponentialRampToValueAtTime(.0001,t+.12);
     src.connect(f); f.connect(g); g.connect(this.drumBus||this.musicBus); src.start(t);
   }
   _bass(t,freq,v,dur=.23,color=.6){
@@ -450,10 +455,9 @@ export class FluxMusic {
     o1.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(out);
     o1.start(t);o1.stop(t+tail+.04);o2.start(t);o2.stop(t+tail+.04);
     // pick attack tick
-    const len = Math.floor(c.sampleRate * 0.015), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const b=this._noiseBuffer("pick",.015,1);
     const n = c.createBufferSource(); n.buffer = b;
-    const ng = c.createGain(); ng.gain.setValueAtTime(vel * (dna?.17:.5) * level,t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
+    const ng = c.createGain(); ng.gain.setValueAtTime(.0001,t);ng.gain.linearRampToValueAtTime(Math.max(.0002,vel*(dna?.17:.5)*level),t+.0015);ng.gain.exponentialRampToValueAtTime(.0001,t+.015);
     n.connect(ng); ng.connect(out); n.start(t);
   }
 
@@ -489,7 +493,7 @@ export class FluxMusic {
     const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
     o.type = "sine"; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(880, t + 0.16);
     f.type = "highpass"; f.frequency.value = 400;
-    g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(0.16,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+0.22);
     o.connect(f); f.connect(g); g.connect(this.sfxOutput||this.master); o.start(t); o.stop(t + 0.25);
     this._hat(t, 0.3,false,this.sfxDrumBus||this.sfxOutput||this.master);
   }
@@ -502,7 +506,7 @@ export class FluxMusic {
     if(this.theme.audio==="metal"){metalDrum(this,t,"snare",.26,this.sfxOutput);metalGuitar(this,t,this.score().root-12,.22,.18,true,this.sfxOutput,false);return;}
     const o = c.createOscillator(), g = c.createGain();
     o.type = "sawtooth"; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.3);
-    g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(0.4,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+0.35);
     o.connect(g); g.connect(this.sfxOutput||this.master); o.start(t); o.stop(t + 0.4);
   }
   chime(kind = "evolve") {
@@ -550,14 +554,13 @@ export class FluxMusic {
     const o = c.createOscillator(), g = c.createGain();
     o.type = "sine";
     o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.4);
-    g.gain.setValueAtTime(0.7, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(0.7,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+0.45);
     o.connect(g); g.connect(this.weaponOut); o.start(t); o.stop(t + 0.5);
-    const len = Math.floor(c.sampleRate * 0.25), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.6);
+    const b=this._noiseBuffer("blast",.25,1.6);
     const n = c.createBufferSource(); n.buffer = b;
     const f = c.createBiquadFilter(); f.type = "lowpass";
     f.frequency.setValueAtTime(3000, t); f.frequency.exponentialRampToValueAtTime(200, t + 0.25);
-    const ng = c.createGain(); ng.gain.setValueAtTime(0.4, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    const ng = c.createGain(); ng.gain.setValueAtTime(.0001,t);ng.gain.linearRampToValueAtTime(.4,t+.004);ng.gain.exponentialRampToValueAtTime(.0001,t+.25);
     n.connect(f); f.connect(ng); ng.connect(this.weaponOut); n.start(t);
   }
   /** active weapon: rail spike */
@@ -570,7 +573,7 @@ export class FluxMusic {
     o.type = "sawtooth";
     o.frequency.setValueAtTime(300, t); o.frequency.exponentialRampToValueAtTime(1500, t + 0.12);
     f.type = "highpass"; f.frequency.value = 1200;
-    g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(0.12,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+0.16);
     o.connect(f); f.connect(g); g.connect(this.weaponOut); o.start(t); o.stop(t + 0.18);
   }
   /** passive needler tick */
