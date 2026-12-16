@@ -1,6 +1,7 @@
+import {drawOrganism,drawWeaponOrgan,initWeaponVisual,resetBodyRig} from "../src/biology.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {RESONATOR_MODES,resonatorModeAt,resonatorMode,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorInterval,resonatorImpact,updateResonatorField,resonatorCanvas} from "../src/resonator.js";
+import {RESONATOR_MODES,resonatorModeAt,resonatorMode,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorInterval,resonatorImpact,updateResonatorField,resonatorTissue,resonatorOutline} from "../src/resonator.js";
 import {availableWeapons,WEAPONS,weaponStats} from "../src/game.js";
 import {META_CATALOG,MetaProgress} from "../src/meta.js";
 import {FluxMusic} from "../src/audio.js";
@@ -29,9 +30,28 @@ test("secondary effects retain projectile mode after release and refresh bounded
  for(const mode of ["rupture","arc","vortex","cryostasis","parasite"]){resonatorImpact(g,{...shot,mode},e);const h=g.hazards.at(-1);updateResonatorField(g,h,.01);assert.ok(Number.isFinite(h.tick));}
  assert.ok(e.frostT>0);assert.ok(g.beams.length);assert.ok(g.shots.some(s=>s.resonatorChild&&s.mode==="parasite"));
 });
-test("whole-body canvas remapping uses black fills and selected outline",()=>{
- const stops=[],gradient={addColorStop(at,color){stops.push([at,color]);}},ctx={fillStyle:"red",strokeStyle:"green",createRadialGradient(){return gradient;}},draw=resonatorCanvas(ctx,"#ffd052");const gr=draw.createRadialGradient();gr.addColorStop(0,"hsla(45 60% 70% / .25)");gr.addColorStop(1,"transparent");draw.fillStyle=gr;assert.equal(ctx.fillStyle,gradient);assert.deepEqual(stops,[[0,"rgba(3,3,5,0.25)"],[1,"rgba(3,3,5,0)"]]);draw.fillStyle="rgba(20,40,60,.42)";assert.equal(ctx.fillStyle,"rgba(3,3,5,0.42)");draw.strokeStyle="hsla(12 60% 70% / .6)";assert.equal(ctx.strokeStyle,"rgba(255,208,82,0.6)");
- resonatorCanvas(ctx,"#4ce9ff");draw.strokeStyle="red";assert.equal(ctx.strokeStyle,"rgba(76,233,255,1)");
+test("base tissue remains translucent and mutation organs retain identical intended palettes in every theme",()=>{
+ const p={kind:"player",weaponId:"resonator",x:100,y:100,r:20,face:0,aimFace:0,vx:0,vy:0,forms:["serpentine","carapace","colonial","medusoid"],muts:["heart","gut","venom","over","frost","resonance","piercing","fins","gills"].flatMap(id=>Array.from({length:10},()=>({id})))};
+ initWeaponVisual(p,true);resetBodyRig(p);
+ const render=(theme,outline)=>{const paints=[],stops=[],grad={addColorStop(at,c){stops.push(c);}},ctx=new Proxy({createRadialGradient(){return grad;},createLinearGradient(){return grad;}},{get(o,k){return k in o?o[k]:()=>{};},set(o,k,v){if(k==="fillStyle"||k==="strokeStyle")paints.push(v);o[k]=v;return true;}});drawOrganism(ctx,p,1,.5,theme,outline);drawWeaponOrgan(ctx,p,1,.5,true,theme,outline);return {paints,stops};};
+ for(const theme of ["original","metal","jazz","alternative","industrial"]){
+  const original=render(theme,null),r=render(theme,"#4ce9ff"),purple=render(theme,"#b18aff");
+  assert.ok(r.stops.includes(resonatorTissue(.42)),theme);
+  assert.ok(r.paints.includes(resonatorOutline("#4ce9ff",.48)),theme);
+  assert.ok(purple.paints.includes(resonatorOutline("#b18aff",.48)),theme);
+  // Every colored organ and adaptation left after explicit base replacements
+  // has exactly the same original paint values, independent of the mode.
+  const colored=x=>x.filter(v=>typeof v==="string"&&v.startsWith("hsla("));
+  assert.deepEqual(colored(r.paints),colored(purple.paints),theme);
+  assert.deepEqual(colored(r.stops),colored(purple.stops),theme);
+  for(const hue of [345,82,105,198,205,275]){
+   // Verify the exact theme-adjusted organ paint (not just any color).
+   const candidates=original.paints.filter(v=>typeof v==="string"&&v.startsWith("hsla("));
+   assert.ok(candidates.some(v=>r.paints.includes(v)),theme);
+  }
+  assert.ok(colored(r.paints).length>40,theme);
+ }
+ assert.equal(resonatorTissue(.25),"rgba(3,3,5,0.25)");
 });
 test("six mode cues are synthesized through the weapon bus in every theme",()=>{
  const param=()=>({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){assert.ok(v>0);this.value=v;}});

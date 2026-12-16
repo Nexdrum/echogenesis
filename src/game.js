@@ -1,4 +1,4 @@
-import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorImpact,updateResonatorField,resonatorArcInFlight,drawResonatorProjectile,resonatorCanvas} from "./resonator.js";
+import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorImpact,updateResonatorField,resonatorArcInFlight,drawResonatorProjectile} from "./resonator.js";
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
 import { METAL_ART,METAL_LAB_ART,themedHue } from "./metal.js";
@@ -472,7 +472,7 @@ export class Game {
   setSteering(x,y){this.pointer.x=x;this.pointer.y=y;this.pointer.down=true;this.moveVector=null;}
   setMoveVector(x,y){this.moveVector={x,y};this.pointer.down=true;}
   releaseSteering(hard=false){this.pointer.down=false;this.moveVector=null;if(hard&&this.player){this.player.vx=0;this.player.vy=0;}}
-  setAim(x,y){const d=Math.hypot(x,y);if(d>.01){const start=!this.aim.active;this.aim={x:x/d,y:y/d,active:true};if(this.player){this.player.aimFace=Math.atan2(y,x);if(start&&this.player.weaponId==="resonator")lockResonator(this.player,resonatorRhythm(this.music,this.rhythm));}}else this.releaseAim();}
+  setAim(x,y){const d=Math.hypot(x,y);if(d>.01){const start=!this.aim.active;this.aim={x:x/d,y:y/d,active:true};if(this.player){this.player.aimFace=Math.atan2(y,x);if(start&&this.player.weaponId==="resonator")lockResonator(this.player,resonatorRhythm(this.music,this.rhythm));}}/* Neutral stick retains the last valid direction and active trigger. Only releaseAim ends the hold. */}
   releaseAim(){this.aim.active=false;releaseResonator(this.player);releaseWeaponVisual(this.player);}
   slotCapacity(){return this.tutorial?1:weaponSlotCapacity(this.meta?.profile);}
   loadout(){const p=this.player;if(!p)return [];if(!Array.isArray(p.weaponSlots))p.weaponSlots=p.weaponId?[p.weaponId]:[];return p.weaponSlots;}
@@ -1765,9 +1765,9 @@ export class Game {
 
   _drawPlayer(ctx,p){
     const q=this.rhythm||{},fade=(at,d)=>Math.max(0,1-(this.time-(at??-100))/d);p.bioSignals={off:q.valid?Math.max(0,1-Math.abs((q.phase||0)-.5)*4):0,down:q.valid&&q.beat===0?this.beatPulse:0,back:q.valid&&(q.beat===1||q.beat===3)?this.beatPulse:0,hit:Math.max(fade(p.bioHitAt,.45),fade(p.lastHurt,.40)),heal:fade(p.bioHealAt,.55),phase:fade(p.bioPhaseAt,.8),dna:Math.max(fade(p.bioDnaAt,.45),this.combo>=5?Math.min(1,this.combo/10):0),choir:p.choirUntil>this.time?1:0};
-    const draw=p.weaponId==="resonator"?resonatorCanvas(ctx,(p.resonatorMode?resonatorMode(p.resonatorMode):resonatorModeAt(resonatorRhythm(this.music,this.rhythm).phase)).color):ctx;
-    drawOrganism(draw,p,this.motionTime,this.beatPulse,this.theme?.visual);
-    drawWeaponOrgan(draw,p,this.motionTime,this.beatPulse,this.aim.active,this.theme?.visual);
+    const outline=p.weaponId==="resonator"?(p.resonatorMode?resonatorMode(p.resonatorMode):resonatorModeAt(resonatorRhythm(this.music,this.rhythm).phase)).color:null;
+    drawOrganism(ctx,p,this.motionTime,this.beatPulse,this.theme?.visual,outline);
+    drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active,this.theme?.visual,outline);
     for(const s of this.swings)drawWeaponSweep(ctx,s,this.theme?.visual);
   }
 

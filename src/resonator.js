@@ -78,25 +78,12 @@ export function resonatorArcInFlight(g,s,dt){
  s.arcTick=resonatorInterval(resonatorMode("arc"),s.stats.effectRate);
  resonatorPulse(g,{...s,r:120*(.7+s.stats.reach/1100)});
 }
-// Only the organism is black. Retain all theme and mutation geometry, remap
-// every painted surface to black and every outline to the selected mode.
-const contexts=new WeakMap();
-export function tissueAlpha(style){
- if(typeof style!=="string")return 1;
- const s=style.trim().toLowerCase();if(s==="transparent")return 0;
- const h=s.match(/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i);
- if(h){if(s.length===5)return parseInt(s[4]+s[4],16)/255;if(s.length===9)return parseInt(s.slice(-2),16)/255;return 1;}
- const match=s.match(/\/\s*([\d.]+%?)\s*\)$/)||s.match(/^(?:rgba|hsla)\([^,]+,[^,]+,[^,]+,\s*([\d.]+%?)\s*\)$/);
- return match?Math.max(0,Math.min(1,parseFloat(match[1])/(match[1].endsWith("%")?100:1))):1;
-}
-const blackTissue=s=>"rgba(3,3,5,"+tissueAlpha(s)+")";
-function coloredOutline(color,style){const h=color.match(/^#([\da-f]{6})$/i);if(!h)return color;const n=parseInt(h[1],16);return "rgba("+(n>>16)+","+((n>>8)&255)+","+(n&255)+","+tissueAlpha(style)+")";}
-export function resonatorCanvas(ctx,color){
- let state=contexts.get(ctx);
- if(!state){state={color,methods:new Map(),gradients:new WeakMap()};state.proxy=new Proxy(ctx,{
-  get(o,k){if(k==="createRadialGradient"||k==="createLinearGradient"||k==="createConicGradient")return (...args)=>{const original=o[k](...args),wrapper={addColorStop(at,s){original.addColorStop(at,blackTissue(s));}};state.gradients.set(wrapper,original);return wrapper;};const v=Reflect.get(o,k,o);if(typeof v!=="function")return v;if(!state.methods.has(k))state.methods.set(k,v.bind(o));return state.methods.get(k);},
-  set(o,k,v){if(k==="fillStyle")v=typeof v==="object"&&v!==null&&state.gradients.has(v)?state.gradients.get(v):blackTissue(v);else if(k==="strokeStyle")v=coloredOutline(state.color,v);return Reflect.set(o,k,v,o);}
- });contexts.set(ctx,state);}state.color=color;return state.proxy;
+// Only explicitly tagged base tissue uses these materials. Mutation
+// organs, adaptations and thematic ornaments retain their own palettes.
+export const resonatorTissue=alpha=>"rgba(3,3,5,"+alpha+")";
+export function resonatorOutline(color,alpha){
+ const n=parseInt(color.slice(1),16);
+ return "rgba("+(n>>16)+","+((n>>8)&255)+","+(n&255)+","+alpha+")";
 }
 export function drawResonatorProjectile(c,s){
  const m=resonatorMode(s.mode),r=s.r;
