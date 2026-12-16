@@ -38,7 +38,7 @@ const integer=n=>Number.isSafeInteger(n)&&n>=0?n:0;
 export function normalizeProfile(raw){
  raw=raw&&typeof raw==="object"?raw:{};
  const achievements=[...new Set(Array.isArray(raw.achievements)?raw.achievements.filter(id=>SLOT_ACHIEVEMENTS.some(a=>a.id===id)):[])];if(integer(raw.labyrinthWins)>0&&!achievements.includes('labyrinth-victory'))achievements.push('labyrinth-victory');
- return {version:1,achievements,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
+ return {version:1,labyrinthVisited:raw.labyrinthVisited===true||integer(raw.labyrinthWins)>0||achievements.includes("labyrinth-victory")||!!raw.unlocked?.includes?.("prism")||!!raw.unlocked?.includes?.("gravity"),achievements,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
 }
 export function availableContent(id,profile){return !META_CATALOG.some(x=>x.id===id)||!!profile?.unlocked?.includes(id);}
 // Text backups are portable across installs; reject malformed or unsupported data.
@@ -47,6 +47,7 @@ export function parseBackup(text){
  if(!raw||raw.version!==1||!Array.isArray(raw.unlocked)||raw.unlocked.some(id=>typeof id!=="string"))return null;
  for(const k of ["superDNA","wins","guardians","labyrinthWins"])if(!Number.isSafeInteger(raw[k])||raw[k]<0)return null;
  if(raw.unlocked.some(id=>!META_CATALOG.some(x=>x.id===id)))return null;
+ if(raw.labyrinthVisited!==undefined&&typeof raw.labyrinthVisited!=="boolean")return null;
  if(raw.achievements!==undefined&&(!Array.isArray(raw.achievements)||raw.achievements.some(id=>!SLOT_ACHIEVEMENTS.some(a=>a.id===id))))return null;
  return normalizeProfile(raw);
 }
@@ -57,9 +58,10 @@ export class MetaProgress{
  importBackup(text){const next=parseBackup(text);if(!next)return false;const old=this.profile;this.profile=next;if(!this.save()){this.profile=old;return false;}return true;}
  guardian(){this.profile.superDNA++;this.profile.guardians++;this.save();return 1;}
  victory(){this.profile.wins++;this.save();}
- labyrinthVictory(){this.profile.labyrinthWins++;this.achievement('labyrinth-victory');this.save();}
- achievement(id){if(!SLOT_ACHIEVEMENTS.some(a=>a.id===id)||this.profile.achievements.includes(id))return false;this.profile.achievements.push(id);this.save();return true;}
+ visitLabyrinth(){if(this.profile.labyrinthVisited)return false;this.profile.labyrinthVisited=true;this.save();return true;}
+ labyrinthVictory(){this.profile.labyrinthVisited=true;this.profile.labyrinthWins++;this.achievement('labyrinth-victory');this.save();}
+ achievement(id){if(!SLOT_ACHIEVEMENTS.some(a=>a.id===id)||this.profile.achievements.includes(id))return false;this.profile.achievements.push(id);if(id==="labyrinth-victory")this.profile.labyrinthVisited=true;this.save();return true;}
  purchase(id){const item=META_CATALOG.find(x=>x.id===id);if(!item||item.secret||this.profile.unlocked.includes(id)||this.profile.superDNA<item.cost)return false;
   const old=normalizeProfile(this.profile);this.profile.superDNA-=item.cost;this.profile.unlocked.push(id);if(!this.save()){this.profile=old;return false;}return true;}
- discover(id){const item=META_CATALOG.find(x=>x.id===id);if(!item?.secret||this.profile.unlocked.includes(id))return false;this.profile.unlocked.push(id);this.save();return true;}
+ discover(id){const item=META_CATALOG.find(x=>x.id===id);if(!item?.secret||this.profile.unlocked.includes(id))return false;this.profile.unlocked.push(id);this.profile.labyrinthVisited=true;this.save();return true;}
 }

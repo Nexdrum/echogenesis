@@ -51,6 +51,8 @@ export const DEPTH_SPECIES=[
  {id:"voidsnare",name:"Void Snare",mass:1050,hue:.76,speed:125,lobes:9}
 ];
 export const availableWeapons=profile=>WEAPONS.filter(w=>availableContent(w.id,profile));
+export const startingWeapons=profile=>profile?.labyrinthVisited?availableWeapons(profile):[];
+export const startingWeapon=(profile,id,rng=Math.random,tutorial=false)=>!tutorial&&startingWeapons(profile).some(w=>w.id===id)?id:randomWeapon(rng,tutorial?null:profile).id;
 export const randomWeapon=(rng=Math.random,profile=null)=>{const pool=availableWeapons(profile);return pool[Math.min(pool.length-1,Math.floor(rng()*pool.length))];};
 const stat=(id,glyph,name,desc,superName,superDesc,apply=()=>{},superApply=()=>{})=>({id,glyph,name,desc,superName,superDesc,apply,superApply});
 export const MUTATIONS=[
@@ -232,7 +234,7 @@ export class Game {
     this.dpr = dpr;
   }
 
-  start(zone = 0, tutorial=false) {
+  start(zone = 0, tutorial=false, initialWeapon=null) {
     this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.labyrinthEligible=!tutorial&&!!this.meta?.profile.wins;this.resize();
     this.zone = zone;
     this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
@@ -250,7 +252,7 @@ export class Game {
       speedMul: 1, mawMul: 1, dashCdMul: 1, spines: 0, lure: 0, stealth: 0,
       stage: 1, dnaXP: 0, nodes: 0, form: "Primitive", forms: [], synergies: [], muts: [], wob: Math.random() * 10,
       dashing: 0,
-      arsenal: {}, coolMul: 1, weaponId:randomWeapon(Math.random,tutorial?null:this.meta?.profile).id, weaponCd:0, aimFace:0, attackT:0,
+      arsenal: {}, coolMul: 1, weaponId:startingWeapon(this.meta?.profile,initialWeapon,Math.random,tutorial), weaponCd:0, aimFace:0, attackT:0,
     };
     this.player.weaponSlots=[this.player.weaponId];this.player.weaponHistory=[this.player.weaponId];
     initWeaponVisual(this.player,true);this.releaseSteering(true);this.releaseAim();
@@ -849,7 +851,7 @@ export class Game {
   }
   enterLabyrinth(seed=Date.now()){
     if(!this.won||!this.endingShown||!this.labyrinthEligible||this.tutorial||this.labyrinth||!this.player||!this.meta?.profile.wins)return false;
-    this.labyrinth=generateLabyrinth(seed);this.postAscension=false;this.won=false;this.over=false;this.paused=false;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
+    this.labyrinth=generateLabyrinth(seed);this.meta?.visitLabyrinth?.();this.ui.metaChanged?.();this.postAscension=false;this.won=false;this.over=false;this.paused=false;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
     this.world=LAB_WORLD;this.pressure=0;this.depthTime=0;this.overpressure=0;this.formRewardPending=false;this.formRewardClaimed=false;this.depthNodes=0;
     this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.maxHp*.25);this.releaseSteering(true);this.releaseAim();
     this._enterLabRoom(0);this.ui.toast("<b>THE LABYRINTH</b> · Seek the hidden passages. Clear each chamber to reopen its exits.");return true;

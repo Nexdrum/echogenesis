@@ -30,8 +30,8 @@ test("secondary effects retain projectile mode after release and refresh bounded
  assert.ok(e.frostT>0);assert.ok(g.beams.length);assert.ok(g.shots.some(s=>s.resonatorChild&&s.mode==="parasite"));
 });
 test("whole-body canvas remapping uses black fills and selected outline",()=>{
- const ctx={fillStyle:"red",strokeStyle:"green",createRadialGradient(){throw Error("should not allocate gradient");}},draw=resonatorCanvas(ctx,"#ffd052");draw.fillStyle=draw.createRadialGradient();draw.strokeStyle="blue";assert.equal(ctx.fillStyle,"#030305");assert.equal(ctx.strokeStyle,"#ffd052");
- resonatorCanvas(ctx,"#4ce9ff");draw.strokeStyle="red";assert.equal(ctx.strokeStyle,"#4ce9ff");
+ const stops=[],gradient={addColorStop(at,color){stops.push([at,color]);}},ctx={fillStyle:"red",strokeStyle:"green",createRadialGradient(){return gradient;}},draw=resonatorCanvas(ctx,"#ffd052");const gr=draw.createRadialGradient();gr.addColorStop(0,"hsla(45 60% 70% / .25)");gr.addColorStop(1,"transparent");draw.fillStyle=gr;assert.equal(ctx.fillStyle,gradient);assert.deepEqual(stops,[[0,"rgba(3,3,5,0.25)"],[1,"rgba(3,3,5,0)"]]);draw.fillStyle="rgba(20,40,60,.42)";assert.equal(ctx.fillStyle,"rgba(3,3,5,0.42)");draw.strokeStyle="hsla(12 60% 70% / .6)";assert.equal(ctx.strokeStyle,"rgba(255,208,82,0.6)");
+ resonatorCanvas(ctx,"#4ce9ff");draw.strokeStyle="red";assert.equal(ctx.strokeStyle,"rgba(76,233,255,1)");
 });
 test("six mode cues are synthesized through the weapon bus in every theme",()=>{
  const param=()=>({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){assert.ok(v>0);this.value=v;}});
@@ -41,3 +41,5 @@ test("six mode cues are synthesized through the weapon bus in every theme",()=>{
   for(const mode of RESONATOR_MODES){const n=started.length;routes.length=0;m.resonatorNote(mode.id);assert.ok(started.length>n,id+":"+mode.id);assert.ok(routes.includes(m.weaponInstrumentBus));}
  }
 });
+
+test("starting choice requires Labyrinth entry and an available weapon",async()=>{const {startingWeapon,startingWeapons}=await import("../src/game.js");const p={labyrinthVisited:true,unlocked:["resonator"]};assert.ok(startingWeapons(p).some(w=>w.id==="resonator"));assert.equal(startingWeapon(p,"resonator",()=>0),"resonator");assert.equal(startingWeapon({...p,labyrinthVisited:false},"resonator",()=>0),"scythe");assert.equal(startingWeapon(p,"prism",()=>0),"scythe");assert.equal(startingWeapon(p,"resonator",()=>0,true),"scythe");});

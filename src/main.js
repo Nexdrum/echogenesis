@@ -1,6 +1,6 @@
 /* FLUX wiring — menus, HUD, input, music visualizer. */
 import { FluxMusic, ZONE_SCORES } from "./audio.js";
-import { Game, WEAPONS } from "./game.js";
+import { Game, WEAPONS, startingWeapons } from "./game.js";
 import { MetaProgress, META_CATALOG, SLOT_ACHIEVEMENTS, weaponSlotCapacity, MAX_WEAPON_SLOTS } from "./meta.js";
 import { TwinStickControls, bindChoiceButton } from "./input.js";
 import { GameOptions, THEMES, resolveTheme } from "./themes.js";
@@ -216,8 +216,23 @@ for(const key of ["musicVolume","sfxVolume"]){
 }
 $("optionsBtn").onclick=()=>{refreshOptions();$("saveStatus").textContent="";$("menuOverlay").hidden=true;$("optionsOverlay").hidden=false;$("optionsOverlay").querySelector(".panel").scrollTop=0;};
 $("optionsBack").onclick=()=>{$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();};
-function beginGame(tutorial=false) {
+function showStartingWeapons(){
+ resetSteering();game.running=false;music.setMenu();
+ for(const id of ["menuOverlay","overOverlay","tutorialCompleteOverlay","winOverlay","labWinOverlay","pauseOverlay","metaOverlay","optionsOverlay"])$(id).hidden=true;
+ const box=$("startingWeaponChoices");box.replaceChildren();
+ for(const w of startingWeapons(meta.profile)){
+  const btn=document.createElement("button");btn.type="button";btn.className="start-weapon";btn.style.setProperty("--weapon-hue",w.hue);
+  const icon=document.createElement("span");icon.className="start-weapon-glyph"+(w.id==="resonator"?" resonator-icon":"");icon.textContent=w.glyph;
+  const label=document.createElement("span"),name=document.createElement("strong"),desc=document.createElement("small");name.textContent=w.name;desc.textContent=w.desc;label.append(name,desc);btn.append(icon,label);btn.onclick=()=>beginGame(false,w.id,true);box.append(btn);
+ }
+ $("startingWeaponOverlay").hidden=false;$("startingWeaponOverlay").querySelector(".panel").scrollTop=0;
+}
+$("startingWeaponRandom").onclick=()=>beginGame(false,null,true);
+$("startingWeaponBack").onclick=()=>{$("startingWeaponOverlay").hidden=true;returnToMenu();};
+function beginGame(tutorial=false,initialWeapon=null,confirmed=false) {
   tutorial=tutorial===true;
+  if(!tutorial&&!confirmed&&startingWeapons(meta.profile).length){showStartingWeapons();return;}
+  $("startingWeaponOverlay").hidden=true;
   resetSteering();
   lastInventory="";lastLoadout="";$("slotNotice").hidden=true;$("mutationStrip").replaceChildren();$("mutationStrip").hidden=true;
   music.ensure();
@@ -228,7 +243,7 @@ function beginGame(tutorial=false) {
   $("pauseOverlay").hidden = true;
   game.paused = false;
   replacement=null;$("replacementActions").hidden=true;$("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
-  game.start(0,tutorial);renderWeaponSlots(game._hudState().weaponSlots);
+  game.start(0,tutorial,initialWeapon);renderWeaponSlots(game._hudState().weaponSlots);
   if(!tutorial)ui.toast("Left stick: swim · Right stick: aim and attack");
 }
 
@@ -242,7 +257,7 @@ $("tutorialMenuBtn").onclick=returnToMenu;
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
+function returnToMenu(){$("startingWeaponOverlay").hidden=true;replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
 $("labWinMenuBtn").onclick=returnToMenu;
 $("exportSave").onclick=()=>{const el=$("saveText");el.value=meta.exportBackup();el.focus();el.select();$("saveStatus").textContent="Copy this text and store it privately."};
