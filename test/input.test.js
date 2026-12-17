@@ -10,3 +10,5 @@ test("touch choice fires once even if a compatibility click follows",()=>{let n=
 test("cancelled touch never activates its choice",()=>{let n=0;const h={},btn={addEventListener:(k,v)=>h[k]=v,setPointerCapture(){},getBoundingClientRect:()=>({left:0,right:100,top:0,bottom:100})};bindChoiceButton(btn,()=>n++);const e={pointerId:7,pointerType:"touch",clientX:50,clientY:50,preventDefault(){},stopPropagation(){}};h.pointerdown(e);h.pointercancel(e);h.pointerup(e);assert.equal(n,0);});
 
 test("aim pointerdown signals exactly once, before any drag or dead zone",()=>{const {c,log}=fixture();c.actions.beginAim=()=>log.push(["beginAim"]);c.down(1,300,200);c.down(1,300,200);c.move(1,302,200);c.move(1,348,200);assert.deepEqual(log,[["beginAim"],["aim",0,0],["aim",1,0]]);});
+
+test("aim touch timestamp survives independent pointer routing",()=>{const {c}=fixture();let at;c.actions.beginAim=t=>at=t;c.down(1,300,200,123.5);assert.equal(at,123.5);});

@@ -14,8 +14,8 @@ export const resonatorMode=id=>RESONATOR_MODES.find(m=>m.id===id)||RESONATOR_MOD
 const barStep=s=>((Math.floor(Number.isFinite(s)?s:0)%16)+16)%16;
 export const resonatorModeAt=step=>resonatorMode(RESONATOR_SELECTION[barStep(step)]);
 export const resonatorFiresAt=(id,step)=>resonatorMode(id).steps.includes(barStep(step));
-export function resonatorRhythm(music,fallback={}){
- const r=music?.pulseState?.()||fallback||{},bpm=Number.isFinite(music?.currentBpm)?music.currentBpm:120,grid=music?.resonatorGridState?.();
+export function resonatorRhythm(music,fallback={},at){
+ const r=music?.pulseState?.()||fallback||{},bpm=Number.isFinite(music?.currentBpm)?music.currentBpm:120,grid=music?.resonatorSelectionState?.(at)||music?.resonatorGridState?.();
  return {step:Number.isFinite(grid?.step)?grid.step:Math.max(0,Math.min(15,(r.beat||0)*4+Math.floor((r.valid?r.phase||0:0)*4))),period:Math.max(.12,Number.isFinite(r.period)?r.period:60/bpm),now:music?.ctx?.currentTime,clocked:Number.isFinite(music?.ctx?.currentTime)&&typeof music?.takeResonatorShot==="function"};
 }
 export function resonatorInterval(mode,rate){return Math.max(.065,mode.interval/Math.max(1,rate||1));}

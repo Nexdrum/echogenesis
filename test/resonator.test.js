@@ -98,3 +98,20 @@ test("Resonator color and projectile consume speaker time, not the ahead-of-outp
  assert.equal(m.resonatorGridState(m.resonatorAudibleTime(150)).step,0);assert.equal(m.resonatorGridState(m.resonatorAudibleTime(185)).step,2);
  m.ctx.getOutputTimestamp=undefined;m.resonatorMode="arc";m.resonatorQueue=[{t:1.10,mode:"arc",step:2,id:2}];assert.equal(m.takeResonatorShot(),null);m.ctx.currentTime=1.22;assert.equal(m.takeResonatorShot().step,2);
 });
+
+test("eight centered selection windows choose Parasite on beat three even just before its onset",()=>{
+ const m=new FluxMusic();let audible=0;m.resonatorAudibleTime=()=>audible;
+ let t=1;const grid=[];for(let i=0;i<48;i++){grid.push({t,step:i%16,id:i,period:4*(.12-i*.0006)});t+=.12-i*.0006;}
+ m.resonatorGrid=grid;
+ for(let i=2;i<46;i+=2){
+  const e=grid[i],prev=grid[i-2],next=grid[i+2],left=(prev.t+e.t)/2,right=(e.t+next.t)/2;
+  for(const at of [left+1e-6,e.t-.015,e.t,e.t+.015,right-1e-6]){audible=at;assert.equal(m.resonatorSelectionState().step,e.step);assert.equal(resonatorModeAt(resonatorRhythm(m).step).id,RESONATOR_SELECTION[e.step]);}
+  audible=right+1e-6;assert.equal(m.resonatorSelectionState().step,next.step);
+ }
+ const beat3=grid[8];for(const offset of [-.055,-.015,0,.015,.055]){audible=beat3.t+offset;assert.equal(resonatorModeAt(resonatorRhythm(m).step).id,"parasite");}
+});
+test("touch timestamp selects its own onset instead of a later dispatch or stale render",()=>{
+ const m=new FluxMusic();m.ctx={currentTime:2.2};m.ctx.getOutputTimestamp=()=>({contextTime:2,performanceTime:1000});m.resonatorGrid=[{t:1.8,step:6},{t:2,step:8},{t:2.2,step:10}];
+ assert.equal(m.resonatorSelectionState(990).step,8);assert.equal(m.resonatorSelectionState(1150).step,10);
+ assert.equal(resonatorRhythm(m,{},990).step,8);
+});
