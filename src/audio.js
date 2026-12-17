@@ -1,4 +1,4 @@
-import {resonatorFiresAt} from "./resonator.js";
+import {resonatorVolleyMode} from "./resonator.js";
 import {playResonatorPercussion} from "./resonator-audio.js";
 /* FLUX music engine — Everyday-Shooter-style: gameplay PLAYS the lead guitar.
    Bed (bass/drums/pads) runs generatively per depth zone.
@@ -638,19 +638,16 @@ export class FluxMusic {
   }
   _queueResonator(e){
     if(!this.resonatorMode||!this.ctx||e.t<this.ctx.currentTime+.006||this.resonatorQueue.some(q=>q.id===e.id))return;
-    const first=this.resonatorFirstPending,regular=resonatorFiresAt(this.resonatorMode,e.step);
-    if(!first&&!regular)return;
-    // Avoid a pickup followed immediately by a regular hit one sixteenth later.
-    // In that case the regular onset is the first attack (at most two grid steps away).
-    if(first&&!regular&&resonatorFiresAt(this.resonatorMode,e.step+1))return;
+    const first=this.resonatorFirstPending,mode=this.resonatorMode,shotMode=resonatorVolleyMode(mode,e.step,first);
     this.resonatorFirstPending=false;
-    const mode=this.resonatorMode,cancel=this.resonatorNote(mode,e.t);
-    this.resonatorQueue.push({...e,mode,cancel,first});
+    // Exactly one attack and percussion cue per grid event, including the pickup.
+    const cancel=this.resonatorNote(shotMode,e.t);
+    this.resonatorQueue.push({...e,mode,shotMode,cancel,first});
     if(this.resonatorQueue.length>24)this.resonatorQueue.shift();
   }
   takeResonatorShot(now=this.resonatorAudibleTime()){
     if(!Number.isFinite(now))return null;
-    let hit=null;while(this.resonatorQueue.length&&this.resonatorQueue[0].t<=now){const e=this.resonatorQueue.shift();if(e.mode===this.resonatorMode&&now-e.t<.13)hit=e;}return hit;
+    while(this.resonatorQueue.length&&this.resonatorQueue[0].t<=now){const e=this.resonatorQueue.shift();if(e.mode===this.resonatorMode&&now-e.t<.13)return e;}return null;
   }
   resonatorNote(mode,t=this.ctx?.currentTime+.012){
     if(!this.ctx||this.muted)return;

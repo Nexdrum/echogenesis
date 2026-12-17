@@ -1,7 +1,7 @@
 import {drawOrganism,drawWeaponOrgan,initWeaponVisual,resetBodyRig} from "../src/biology.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {RESONATOR_MODES,RESONATOR_SELECTION,resonatorFiresAt,resonatorInFlight,resonatorModeAt,resonatorMode,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorInterval,resonatorImpact,updateResonatorField,resonatorTissue,resonatorOutline} from "../src/resonator.js";
+import {RESONATOR_MODES,RESONATOR_FILLER,RESONATOR_SELECTION,resonatorVolleyMode,resonatorFiresAt,resonatorInFlight,resonatorModeAt,resonatorMode,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorInterval,resonatorImpact,updateResonatorField,resonatorTissue,resonatorOutline} from "../src/resonator.js";
 import {availableWeapons,WEAPONS,weaponStats} from "../src/game.js";
 import {META_CATALOG,MetaProgress} from "../src/meta.js";
 import {FluxMusic} from "../src/audio.js";
@@ -19,7 +19,7 @@ test("locked selection and pattern cadence are independent of attack speed",()=>
 });
 test("scheduled percussion and launch share the same exact subdivision, including changing tempo and cancellation",()=>{
  const m=new FluxMusic(),notes=[],cancelled=[];m.ctx={currentTime:0};m.resonatorNote=(mode,t)=>{notes.push([mode,t]);return ()=>cancelled.push(t);};m.setResonatorMode("vortex");
- let t=.10;for(let s=0;s<32;s++){m.ctx.currentTime=t-.05;const e={t,step:s%16,id:s,period:4*(.12-s*.001)};m.resonatorGrid.push(e);m._queueResonator(e);assert.equal(m.takeResonatorShot(),null);m.ctx.currentTime=t+.001;const hit=m.takeResonatorShot();assert.equal(!!hit,[0,6,12].includes(s%16));if(hit)assert.deepEqual(notes.at(-1),["vortex",hit.t]);t+=.12-s*.001;}
+ let t=.10;for(let s=0;s<32;s++){m.ctx.currentTime=t-.05;const e={t,step:s%16,id:s,period:4*(.12-s*.001)};m.resonatorGrid.push(e);m._queueResonator(e);assert.equal(m.takeResonatorShot(),null);m.ctx.currentTime=t+.001;const hit=m.takeResonatorShot();assert.ok(hit);assert.equal(hit.shotMode,[0,6,12].includes(s%16)?"vortex":"universal");assert.deepEqual(notes.at(-1),[hit.shotMode,hit.t]);t+=.12-s*.001;}
  m.ctx.currentTime=t-.05;m._queueResonator({t,step:0,id:33,period:.4});m.setResonatorMode(null);assert.equal(cancelled.at(-1),t);m.ctx.currentTime=t;assert.equal(m.takeResonatorShot(),null);
 });
 test("100 Super DNA unlock is not in the ordinary pool until purchased",()=>{
@@ -57,12 +57,12 @@ test("base tissue remains translucent and mutation organs retain identical inten
  }
  assert.equal(resonatorTissue(.25),"rgba(3,3,5,0.25)");
 });
-test("eight mode percussion cues are synthesized through the weapon bus in every theme",()=>{
+test("eight mode and universal percussion cues are synthesized through the weapon bus in every theme",()=>{
  const param=()=>({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){assert.ok(v>0);this.value=v;}});
  for(const id of ["original","metal","jazz","alternative","industrial"]){
   const m=new FluxMusic();m.setTheme(id);const started=[],routes=[];const node=()=>({gain:param(),frequency:param(),Q:param(),detune:param(),connect(n){routes.push(n);},start(t){started.push(t);},stop(){},setPeriodicWave(){}});
   m.ctx={currentTime:1,createOscillator:node,createGain:node,createBiquadFilter:node,createWaveShaper:node,createPeriodicWave:()=>({})};m.weaponInstrumentBus=node();
-  for(const mode of RESONATOR_MODES){const n=started.length;routes.length=0;m.resonatorNote(mode.id);assert.ok(started.length>n,id+":"+mode.id);assert.ok(routes.includes(m.weaponInstrumentBus));}
+  for(const mode of [...RESONATOR_MODES,RESONATOR_FILLER]){const n=started.length;routes.length=0;m.resonatorNote(mode.id);assert.ok(started.length>n,id+":"+mode.id);assert.ok(routes.includes(m.weaponInstrumentBus));}
  }
 });
 
@@ -70,20 +70,19 @@ test("starting choice requires Labyrinth entry and an available weapon",async()=
 
 test("Rupture emits nonrecursive explosive children and fire rate accelerates emission",()=>{const g={critters:[],shots:[],hazards:[],rings:[],beams:[],_lineClear:()=>true,_damageCritter(){}};const shot={x:0,y:0,angle:0,hue:46,mode:"rupture",dmg:600,stats:{reach:650,effectRate:2,bypass:0}};resonatorInFlight(g,shot,.11);assert.equal(g.shots.length,2);const child=g.shots[0];assert.equal(child.mode,"rupture");assert.ok(child.resonatorChild);assert.ok(child.dmg>0&&child.dmg<shot.dmg);resonatorInFlight(g,child,2);assert.equal(g.shots.length,2);resonatorImpact(g,child);assert.equal(g.hazards.length,0);assert.ok(g.rings.length);});
 
-test("all eight modes fire promptly from either selection step without adjacent pickup double hits, then use their original bar pattern",()=>{
+test("all eight modes fill every sixteenth, starting with a special and retaining original bar patterns",()=>{
  for(const mode of RESONATOR_MODES)for(let offset=0;offset<2;offset++)for(const preScheduled of [true,false]){
   const m=new FluxMusic(),notes=[],cancelled=[];const step=RESONATOR_SELECTION.indexOf(mode.id)+offset;
   m.ctx={currentTime:1.025};m.resonatorNote=(id,t)=>{notes.push({id,t});return ()=>cancelled.push(t);};
   const grid=Array.from({length:18},(_,i)=>({id:i+1,step:(step+i+1)%16,t:1.10+i*.10,period:.4}));
   if(preScheduled)m.resonatorGrid=grid.slice(0,2);
   m.setResonatorMode(mode.id);
-  const firstIndex=!resonatorFiresAt(mode.id,grid[0].step)&&resonatorFiresAt(mode.id,grid[1].step)?1:0;
   for(const [i,e] of grid.entries()){
    m.ctx.currentTime=e.t-.05;m._queueResonator(e);
    assert.equal(m.takeResonatorShot(),null);
    m.ctx.currentTime=e.t+.001;const hit=m.takeResonatorShot();
-   assert.equal(!!hit,i===firstIndex||(i>firstIndex&&resonatorFiresAt(mode.id,e.step)),mode.id+":"+offset+":"+e.step);
-   if(hit){assert.equal(hit.first,i===firstIndex);assert.equal(hit.mode,mode.id);assert.equal(notes.filter(n=>n.t===e.t).length,1);}
+   assert.ok(hit,mode.id+":"+offset+":"+e.step);
+   assert.equal(hit.first,i===0);assert.equal(hit.mode,mode.id);assert.equal(hit.shotMode,i===0||resonatorFiresAt(mode.id,e.step)?mode.id:"universal");assert.equal(notes.filter(n=>n.t===e.t).length,1);assert.equal(notes.find(n=>n.t===e.t).id,hit.shotMode);
   }
   m.setResonatorMode(null);assert.equal(m.resonatorFirstPending,false);
   m.setResonatorMode(mode.id);const next={id:99,step:mode.steps[0],t:4,period:.4};m._queueResonator(next);assert.equal(m.resonatorQueue[0].first,true);
@@ -117,3 +116,6 @@ test("touch timestamp selects its own onset instead of a later dispatch or stale
 });
 
 test("fallback audio clock subtracts latency exactly for live reads and compensates explicit past touches only",()=>{const m=new FluxMusic();m.ctx={currentTime:5,baseLatency:.02,outputLatency:.08};for(let i=0;i<100;i++)assert.ok(Math.abs(m.resonatorAudibleTime()-4.9)<1e-9);const old=performance.now()-50;const t=m.resonatorAudibleTime(old);assert.ok(t<=4.850001&&t>4.82);assert.ok(Math.abs(m.resonatorAudibleTime(Date.now())-4.9)<1e-9);});
+
+test("universal projectile has no special effects on impact, expiration or in flight",()=>{const g={critters:[],shots:[],hazards:[],rings:[],beams:[],_lineClear:()=>true,_damageCritter(){assert.fail("secondary damage");}};const s={mode:"universal",x:0,y:0,dmg:36,stats:{reach:650,effectRate:99}};resonatorInFlight(g,s,1);resonatorImpact(g,s,{mass:1});resonatorImpact(g,s);assert.equal(g.shots.length+g.hazards.length+g.rings.length+g.beams.length,0);assert.equal(RESONATOR_FILLER.damage*155,36);assert.equal(RESONATOR_MODES.length,8);});
+test("multiple due grid events are consumed individually rather than dropping the first",()=>{const m=new FluxMusic();m.ctx={currentTime:1.1};m.resonatorMode="rupture";m.resonatorQueue=[{t:1,mode:"rupture",shotMode:"rupture"},{t:1.08,mode:"rupture",shotMode:"universal"}];assert.equal(m.takeResonatorShot().shotMode,"rupture");assert.equal(m.takeResonatorShot().shotMode,"universal");assert.equal(m.takeResonatorShot(),null);});

@@ -10,17 +10,20 @@ export const RESONATOR_MODES=Object.freeze([
  {id:"inferno",name:"Inferno",hue:27,color:"#ff963d",speed:580,r:10,damage:1.0,interval:.36,life:2.2,radius:105,steps:[2,6,10,14]}
 ].map(m=>Object.freeze({...m,steps:Object.freeze(m.steps)})));
 export const RESONATOR_SELECTION=Object.freeze(RESONATOR_MODES.flatMap(m=>[m.id,m.id]));
-export const resonatorMode=id=>RESONATOR_MODES.find(m=>m.id===id)||RESONATOR_MODES[0];
+// The filler is not a selectable ninth mode. Its base damage equals the ordinary Needle Cannon.
+export const RESONATOR_FILLER=Object.freeze({id:"universal",name:"Universal",hue:0,color:"#e6edf2",speed:860,r:4,damage:36/155});
+export const resonatorMode=id=>id==="universal"?RESONATOR_FILLER:RESONATOR_MODES.find(m=>m.id===id)||RESONATOR_MODES[0];
 const barStep=s=>((Math.floor(Number.isFinite(s)?s:0)%16)+16)%16;
 export const resonatorModeAt=step=>resonatorMode(RESONATOR_SELECTION[barStep(step)]);
-export const resonatorFiresAt=(id,step)=>resonatorMode(id).steps.includes(barStep(step));
+export const resonatorFiresAt=(id,step)=>resonatorMode(id).steps?.includes(barStep(step))===true;
+export const resonatorVolleyMode=(id,step,first=false)=>first||resonatorFiresAt(id,step)?id:"universal";
 export function resonatorRhythm(music,fallback={},at){
  const r=music?.pulseState?.()||fallback||{},bpm=Number.isFinite(music?.currentBpm)?music.currentBpm:120,grid=music?.resonatorSelectionState?.(at)||music?.resonatorGridState?.();
  return {step:Number.isFinite(grid?.step)?grid.step:Math.max(0,Math.min(15,(r.beat||0)*4+Math.floor((r.valid?r.phase||0:0)*4))),period:Math.max(.12,Number.isFinite(r.period)?r.period:60/bpm),now:music?.ctx?.currentTime,clocked:Number.isFinite(music?.ctx?.currentTime)&&typeof music?.takeResonatorShot==="function"};
 }
 export function resonatorInterval(mode,rate){return Math.max(.065,mode.interval/Math.max(1,rate||1));}
-export function lockResonator(p,r){p.resonatorMode=resonatorModeAt(r.step).id;p.weaponCd=0;return p.resonatorMode;}
-export function releaseResonator(p){if(p)p.resonatorMode=null;}
+export function lockResonator(p,r){p.resonatorMode=resonatorModeAt(r.step).id;p.resonatorFallbackStep=barStep(r.step);p.resonatorFallbackFirst=true;p.weaponCd=0;return p.resonatorMode;}
+export function releaseResonator(p){if(p){p.resonatorMode=null;p.resonatorFallbackFirst=false;}}
 export function resonatorReady(p,r){if(!p.resonatorMode)lockResonator(p,r);return !(p.weaponCd>0);}
 export function advanceResonator(p,r,step=0){const hits=resonatorMode(p.resonatorMode).steps,slot=barStep(step),next=hits.find(s=>s>slot)??hits[0]+16;return Math.max(.075,(next-slot)*r.period/4);}
 const alive=e=>e&&e.mass>0&&e.kind!=="grazer";
@@ -29,6 +32,7 @@ const near=(g,origin,radius)=>g.critters.filter(e=>alive(e)&&dist(e,origin)<radi
 const ring=(g,h,r)=>{if(g.rings.length<100)g.rings.push({x:h.x,y:h.y,r:5,grow:r*3.8,life:.24,max:.24,color:resonatorMode(h.mode).color});};
 function damage(g,e,h,amount){if(alive(e))g._damageCritter(e,h.dmg*amount,0,0,h.stats.bypass);}
 export function resonatorImpact(g,s,target=null){
+ if(s.mode==="universal")return;
  if(s.resonatorChild&&s.mode!=="rupture")return;
  const mode=resonatorMode(s.mode),r=mode.radius*(.7+s.stats.reach/1100),interval=resonatorInterval(mode,s.stats.effectRate);
  if(mode.id==="rupture"){const child=!!s.resonatorChild,rad=r*(child?.36:1),h={...s,mode:mode.id,r:rad};for(const e of near(g,h,rad))damage(g,e,h,child?.90:1.1);ring(g,h,rad);if(child)return;}
@@ -43,6 +47,7 @@ export function resonatorImpact(g,s,target=null){
  g.hazards.push(h);
 }
 export function resonatorPulse(g,h){
+ if(h.mode==="universal")return;
  const mode=resonatorMode(h.mode),target=alive(h.target)?h.target:null;
  if(h.mode==="venom"){if(target){damage(g,target,h,.32);ring(g,h,Math.max(16,target.r*.75));}return;}
  if(h.mode==="hemorrhage"){if(target){damage(g,target,h,.24*(h.stacks||1));ring(g,h,Math.max(12,target.r*.6));}return;}
@@ -72,7 +77,7 @@ export function updateResonatorField(g,h,dt){
  if(h.tick<=0){resonatorPulse(g,h);h.tick+=h.interval;if(h.tick<0)h.tick=h.interval;}
 }
 export function resonatorInFlight(g,s,dt){
- if(s.resonatorChild)return;
+ if(s.resonatorChild||s.mode==="universal")return;
  if(s.mode==="rupture"){s.splitTick=(s.splitTick??.10)-dt;if(s.splitTick>0)return;s.splitTick+=resonatorInterval(resonatorMode("rupture"),s.stats.effectRate);if(s.splitTick<0)s.splitTick=.065;if(g.shots.length>=188)return;const k=s.splitSide??0;s.splitSide=k+1;for(const side of [-1,1]){const a=s.angle+side*(.65+(k%3)*.24),speed=520,range=Math.min(220,s.stats.reach*.4);g.shots.push({x:s.x,y:s.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,r:7,hue:s.hue,mode:"rupture",dmg:s.dmg*.38,stats:s.stats,angle:a,organ:"resonator",resonatorChild:true,pierceLeft:0,hit:new Set(),life:range/speed,remaining:range});}return;}
  if(s.mode!=="arc")return;
  s.arcTick=(s.arcTick??0)-dt;if(s.arcTick>0)return;
@@ -90,7 +95,8 @@ export function drawResonatorProjectile(c,s){
  const m=resonatorMode(s.mode),r=s.r;
  c.save();c.translate(s.x,s.y);c.rotate(s.angle);c.fillStyle=m.color;c.strokeStyle=m.color;c.lineWidth=1.5;
  c.beginPath();
- if(s.mode==="arc"){c.moveTo(r*2.3,0);c.lineTo(-r*.1,-r);c.lineTo(r*.15,-r*.2);c.lineTo(-r*2.1,r*.6);c.lineTo(-r*.25,r*.9);c.lineTo(-r*.45,r*.15);c.closePath();}
+ if(s.mode==="universal"){c.moveTo(r*2.7,0);c.lineTo(-r*1.7,-r*.55);c.lineTo(-r*2.3,0);c.lineTo(-r*1.7,r*.55);c.closePath();}
+ else if(s.mode==="arc"){c.moveTo(r*2.3,0);c.lineTo(-r*.1,-r);c.lineTo(r*.15,-r*.2);c.lineTo(-r*2.1,r*.6);c.lineTo(-r*.25,r*.9);c.lineTo(-r*.45,r*.15);c.closePath();}
  else if(s.mode==="cryostasis"){c.moveTo(r*1.8,0);c.lineTo(0,-r);c.lineTo(-r*1.4,0);c.lineTo(0,r);c.closePath();}
  else if(s.mode==="venom"){c.moveTo(r*1.6,0);c.bezierCurveTo(-r*.7,-r*1.5,-r*1.6,-r*.5,-r,0);c.bezierCurveTo(-r*1.6,r*.5,-r*.7,r*1.5,r*1.6,0);}
  else if(s.mode==="hemorrhage"){c.moveTo(r*2,0);c.lineTo(-r*.7,-r);c.lineTo(-r*.15,0);c.lineTo(-r*.7,r);c.closePath();}

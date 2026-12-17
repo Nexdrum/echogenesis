@@ -1,4 +1,4 @@
-import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorImpact,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
+import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,resonatorVolleyMode,resonatorImpact,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
 import { METAL_ART,METAL_LAB_ART,themedHue } from "./metal.js";
@@ -37,7 +37,7 @@ export const WEAPONS=[
  {id:"chorusfan",name:"Chorus Fan",glyph:"≋",desc:"Three angled piercing sonic beams",damage:62,interval:.48,range:420,hue:156},
  {id:"cryospike",name:"Cryo Spike",glyph:"❄",desc:"Piercing ice shards with innate slowing",damage:48,interval:.29,range:590,speed:570,hue:207},
  {id:"echobud",name:"Echo Bud",glyph:"◌",desc:"Seed bursts on impact, then echoes twice",damage:47,interval:.56,range:460,speed:390,hue:326},
- {id:"resonator",name:"Resonator",glyph:"✺",desc:"Super weapon · lock one of eight percussion-driven projectiles by firing on the musical beat. Fire Rate accelerates secondary effects.",damage:155,interval:.25,range:650,speed:540,hue:46}
+ {id:"resonator",name:"Resonator",glyph:"✺",desc:"Super weapon · eight beat-locked special attacks with silver sixteenth-note needles between them. Fire Rate accelerates secondary effects.",damage:155,interval:.25,range:650,speed:540,hue:46}
 ];
 // One endemic species per depth, including its own silhouette and attack style.
 export const DEPTH_SPECIES=[
@@ -532,8 +532,8 @@ export class Game {
   _attackWeapon(dt){
     const p=this.player;p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
     if(!this.aim.active){releaseWeaponVisual(p);this.music.setResonatorMode?.(null);releaseResonator(p);p.prismTarget=null;p.prismCharge=0;p.prismNodes={};return;}
-    const resonating=p.weaponId==="resonator",rr=resonating?resonatorRhythm(this.music,this.rhythm):null;let volley=null;if(resonating){if(!p.resonatorMode)lockResonator(p,rr);if(rr.clocked){this.music.setResonatorMode?.(p.resonatorMode);volley=this.music.takeResonatorShot();if(!volley)return;}else if(!resonatorReady(p,rr))return;}else if(p.weaponCd>0)return;
-    const st=weaponStats(p),mus=musicAdaptations(p,this.rhythm,this.combo);if(resonating){st.interval=advanceResonator(p,rr,volley?.step??resonatorMode(p.resonatorMode).steps[0]);st.effectRate*=mus.speed;}else st.interval=Math.max(.075,st.interval/mus.speed);st.reach*=mus.reach;const w=st.w,a=Math.atan2(this.aim.y,this.aim.x);p.aimFace=a;p.attackT=Math.min(.24,st.interval);p.weaponCd=st.interval;
+    const resonating=p.weaponId==="resonator",rr=resonating?resonatorRhythm(this.music,this.rhythm):null;let volley=null;if(resonating){if(!p.resonatorMode)lockResonator(p,rr);if(rr.clocked){this.music.setResonatorMode?.(p.resonatorMode);volley=this.music.takeResonatorShot();if(!volley)return;}else{if(!resonatorReady(p,rr))return;const step=p.resonatorFallbackStep??rr.step;volley={step,period:rr.period,shotMode:resonatorVolleyMode(p.resonatorMode,step,p.resonatorFallbackFirst)};p.resonatorFallbackFirst=false;p.resonatorFallbackStep=(step+1)%16;}}else if(p.weaponCd>0)return;
+    const shotMode=resonating?(volley?.shotMode||p.resonatorMode):null,st=weaponStats(p),mus=musicAdaptations(p,this.rhythm,this.combo);if(resonating){st.interval=Math.max(.025,(volley?.period||rr.period)/4);st.effectRate*=mus.speed;}else st.interval=Math.max(.075,st.interval/mus.speed);st.reach*=mus.reach;const w=st.w,a=Math.atan2(this.aim.y,this.aim.x);p.aimFace=a;p.attackT=Math.min(.24,st.interval);p.weaponCd=st.interval;
     triggerWeaponVisual(p,st,a);
     const crown=weaponAnatomy(p,this.motionTime,this.beatPulse,a,p.visual.crownPlan);
     const active=crown.parts.filter(q=>q.active).sort((u,v)=>Number(v.primary)-Number(u.primary)||u.root.id-v.root.id);
@@ -553,7 +553,7 @@ export class Game {
       // A node behind the aim may fire forward from its own offset, but no extra reach is granted.
       const offset=Math.max(0,(tip.x-p.x)*Math.cos(angle)+(tip.y-p.y)*Math.sin(angle)),range=Math.max(1,st.reach-offset);
       const end=endpoint(tip,angle,range);
-      if(resonating){const mode=resonatorMode(p.resonatorMode);if(this.shots.length<200&&this._lineClear(p.x,p.y,tip.x,tip.y)){const back=Math.max(0,Math.min(p.r*.65,offset-p.r*.75));this.shots.push({x:tip.x,y:tip.y,launchX:tip.x-Math.cos(angle)*back,launchY:tip.y-Math.sin(angle)*back,vx:Math.cos(angle)*mode.speed,vy:Math.sin(angle)*mode.speed,r:mode.r,hue:mode.hue,mode:mode.id,dmg:st.damage*mode.damage,stats:{...st},angle,organ:w.id,node,pierceLeft:st.pierce,hit:new Set(),life:range/mode.speed,remaining:range});}}
+      if(resonating){const mode=resonatorMode(shotMode);if(this.shots.length<(shotMode==="universal"?182:200)&&this._lineClear(p.x,p.y,tip.x,tip.y)){const back=Math.max(0,Math.min(p.r*.65,offset-p.r*.75));this.shots.push({x:tip.x,y:tip.y,launchX:tip.x-Math.cos(angle)*back,launchY:tip.y-Math.sin(angle)*back,vx:Math.cos(angle)*mode.speed,vy:Math.sin(angle)*mode.speed,r:mode.r,hue:mode.hue,mode:mode.id,dmg:st.damage*mode.damage,stats:{...st},angle,organ:w.id,node,pierceLeft:st.pierce,hit:new Set(),life:range/mode.speed,remaining:range});}}
       else if(w.id==="scythe"||w.id==="whip"){
         for(const e of targets){if(e.mass<=0)continue;const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy),da=Math.atan2(Math.sin(Math.atan2(dy,dx)-angle),Math.cos(Math.atan2(dy,dx)-angle));if(d<=st.reach+e.r*.65&&Math.abs(da)<w.arc+(w.id==="scythe"?Math.min(.5,e.r/Math.max(1,d)):0))this._weaponHit(e,st.damage*(primary?1:.72),st,angle+(w.id==="whip"?Math.PI:0));}
         if(w.id==="scythe")this.swings.push({x:p.x,y:p.y,a:angle,r:st.reach,arc:w.arc,t:p.visual.duration,max:p.visual.duration,hue:w.hue,dir:p.visual.dir,node});
@@ -585,9 +585,9 @@ export class Game {
           this.shots.push({x:tip.x,y:tip.y,launchX:x0,launchY:y0,vx:Math.cos(aa)*speed,vy:Math.sin(aa)*speed,r:({acid:8,broodshot:8,crown:20,mortar:11,gravity:13,cryospike:6,echobud:10}[w.id]||4),hue:w.hue,dmg:st.damage,stats:st,angle:aa,acid:w.id==="acid",organ:w.id,node,pierceLeft:w.id==="crown"?99:st.pierce+(w.id==="cryospike"?1:0),hit:new Set(),life:remaining/speed,remaining});
         }
       }
-      if(w.id!=="scythe"&&w.id!=="lance")this._burst(tip.x,tip.y,resonating?resonatorMode(p.resonatorMode).color:"hsla("+w.hue+" 76% 68% / .42)",primary?3:1,w.id==="acid"?100:145);
+      if(w.id!=="scythe"&&w.id!=="lance")this._burst(tip.x,tip.y,resonating?resonatorMode(shotMode).color:"hsla("+w.hue+" 76% 68% / .42)",primary?3:1,w.id==="acid"?100:145);
     }
-    if(resonating){if(!rr.clocked)this.music.resonatorNote?.(p.resonatorMode);}else this.music.weaponNote(w.id);
+    if(resonating){if(!rr.clocked)this.music.resonatorNote?.(shotMode);}else this.music.weaponNote(w.id);
   }
 
   _sporeBurst(s){const rad=72+s.stats.reach*.10;for(const e of this.critters)if(e.mass>0&&e.kind!=="grazer"&&dist2(s.x,s.y,e.x,e.y)<(rad+e.r*.5)**2&&this._lineClear(s.x,s.y,e.x,e.y))this._weaponHit(e,s.dmg,s.stats,Math.atan2(e.y-s.y,e.x-s.x));this.rings.push({x:s.x,y:s.y,r:8,grow:rad*4,life:.25,max:.25,color:"#e7af79"});}
