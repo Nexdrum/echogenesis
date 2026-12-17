@@ -85,7 +85,7 @@ export class FluxMusic {
     this.ctx = null;
     this.muted = false;
     this.theme=resolveTheme("original");this.scorePack=SCORE_PACKS[this.theme.audio];this.musicVolume=1;this.sfxVolume=1;
-    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.resonatorGrid=[];this.resonatorQueue=[];this.resonatorMode=null;this.resonatorSerial=0;this.currentBpm=92;
+    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.resonatorGrid=[];this.resonatorQueue=[];this.resonatorMode=null;this.resonatorFirstPending=false;this.resonatorSerial=0;this.currentBpm=92;
     this.intensity = 0.4; // 0..1 driven by combo + depth
     this.combo = 0;
     this.step = 0;
@@ -611,13 +611,16 @@ export class FluxMusic {
     if(mode===this.resonatorMode)return;
     const now=this.ctx?.currentTime;
     for(const e of this.resonatorQueue)if(e.t>now)e.cancel?.();
-    this.resonatorQueue=[];this.resonatorMode=mode;
-    if(mode&&Number.isFinite(now))for(const e of this.resonatorGrid)if(e.t>=now+.008)this._queueResonator(e);
+    this.resonatorQueue=[];this.resonatorMode=mode;this.resonatorFirstPending=!!mode;
+    // Start every fresh hold at the next schedulable sixteenth, then follow the bar pattern.
+    if(mode&&Number.isFinite(now))for(const e of this.resonatorGrid)if(e.t>=now+.006)this._queueResonator(e);
   }
   _queueResonator(e){
-    if(!this.resonatorMode||!resonatorFiresAt(this.resonatorMode,e.step)||!this.ctx||e.t<this.ctx.currentTime+.006||this.resonatorQueue.some(q=>q.id===e.id))return;
+    if(!this.resonatorMode||!this.ctx||e.t<this.ctx.currentTime+.006||this.resonatorQueue.some(q=>q.id===e.id))return;
+    const first=this.resonatorFirstPending;if(!first&&!resonatorFiresAt(this.resonatorMode,e.step))return;
+    this.resonatorFirstPending=false;
     const mode=this.resonatorMode,cancel=this.resonatorNote(mode,e.t);
-    this.resonatorQueue.push({...e,mode,cancel});
+    this.resonatorQueue.push({...e,mode,cancel,first});
     if(this.resonatorQueue.length>24)this.resonatorQueue.shift();
   }
   takeResonatorShot(now=this.ctx?.currentTime){

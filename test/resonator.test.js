@@ -69,3 +69,23 @@ test("eight mode percussion cues are synthesized through the weapon bus in every
 test("starting choice requires Labyrinth entry and an available weapon",async()=>{const {startingWeapon,startingWeapons}=await import("../src/game.js");const p={labyrinthVisited:true,unlocked:["resonator"]};assert.ok(startingWeapons(p).some(w=>w.id==="resonator"));assert.equal(startingWeapon(p,"resonator",()=>0),"resonator");assert.equal(startingWeapon({...p,labyrinthVisited:false},"resonator",()=>0),"scythe");assert.equal(startingWeapon(p,"prism",()=>0),"scythe");assert.equal(startingWeapon(p,"resonator",()=>0,true),"scythe");});
 
 test("Rupture emits nonrecursive explosive children and fire rate accelerates emission",()=>{const g={critters:[],shots:[],hazards:[],rings:[],beams:[],_lineClear:()=>true,_damageCritter(){}};const shot={x:0,y:0,angle:0,hue:46,mode:"rupture",dmg:600,stats:{reach:650,effectRate:2,bypass:0}};resonatorInFlight(g,shot,.11);assert.equal(g.shots.length,2);const child=g.shots[0];assert.equal(child.mode,"rupture");assert.ok(child.resonatorChild);assert.ok(child.dmg>0&&child.dmg<shot.dmg);resonatorInFlight(g,child,2);assert.equal(g.shots.length,2);resonatorImpact(g,child);assert.equal(g.hazards.length,0);assert.ok(g.rings.length);});
+
+test("all eight modes fire on the next sixteenth from either selection step, then use their original bar pattern",()=>{
+ for(const mode of RESONATOR_MODES)for(let offset=0;offset<2;offset++)for(const preScheduled of [true,false]){
+  const m=new FluxMusic(),notes=[],cancelled=[];const step=RESONATOR_SELECTION.indexOf(mode.id)+offset;
+  m.ctx={currentTime:1.025};m.resonatorNote=(id,t)=>{notes.push({id,t});return ()=>cancelled.push(t);};
+  const grid=Array.from({length:18},(_,i)=>({id:i+1,step:(step+i+1)%16,t:1.10+i*.10,period:.4}));
+  if(preScheduled)m.resonatorGrid=grid.slice(0,2);
+  m.setResonatorMode(mode.id);
+  for(const [i,e] of grid.entries()){
+   m.ctx.currentTime=e.t-.05;m._queueResonator(e);
+   assert.equal(m.takeResonatorShot(),null);
+   m.ctx.currentTime=e.t+.001;const hit=m.takeResonatorShot();
+   assert.equal(!!hit,i===0||resonatorFiresAt(mode.id,e.step),mode.id+":"+offset+":"+e.step);
+   if(hit){assert.equal(hit.first,i===0);assert.equal(hit.mode,mode.id);assert.equal(notes.filter(n=>n.t===e.t).length,1);}
+  }
+  m.setResonatorMode(null);assert.equal(m.resonatorFirstPending,false);
+  m.setResonatorMode(mode.id);const next={id:99,step:1,t:4,period:.4};m._queueResonator(next);assert.equal(m.resonatorQueue[0].first,true);
+  m.setResonatorMode(null);assert.ok(cancelled.includes(4));m.ctx.currentTime=4.001;assert.equal(m.takeResonatorShot(),null);
+ }
+});
