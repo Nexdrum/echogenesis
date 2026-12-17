@@ -1219,8 +1219,8 @@ export class Game {
     for(let j=this.shots.length-1;j>=0;j--){
       const s=this.shots[j],px=s.launchX??s.x,py=s.launchY??s.y;delete s.launchX;delete s.launchY;
       if(s.organ==="resonator")resonatorInFlight(this,s,dt);
-      if(s.organ==="broodshot"||(s.resonatorChild&&s.mode==="parasite")){let target=null,best=230;for(const e of this.critters){if(e.mass<=0||e.kind==="grazer"||s.hit.has(e))continue;const dx=e.x-s.x,dy=e.y-s.y,d=Math.hypot(dx,dy),diff=Math.atan2(Math.sin(Math.atan2(dy,dx)-s.angle),Math.cos(Math.atan2(dy,dx)-s.angle));if(d<best&&Math.abs(diff)<1.35){best=d;target=e;}}
-       if(target){const a=Math.atan2(target.y-s.y,target.x-s.x),d=Math.atan2(Math.sin(a-s.angle),Math.cos(a-s.angle));s.angle+=clamp(d,-moveDt*4.5,moveDt*4.5);const v=Math.hypot(s.vx,s.vy);s.vx=Math.cos(s.angle)*v;s.vy=Math.sin(s.angle)*v;}}
+      if(s.organ==="broodshot"||(s.resonatorChild&&s.mode==="parasite")){const parasite=s.resonatorChild&&s.mode==="parasite";let target=null,best=parasite?300:230;for(const e of this.critters){if(e.mass<=0||e.kind==="grazer"||s.hit.has(e))continue;const dx=e.x-s.x,dy=e.y-s.y,d=Math.hypot(dx,dy),diff=Math.atan2(Math.sin(Math.atan2(dy,dx)-s.angle),Math.cos(Math.atan2(dy,dx)-s.angle));if(d<best&&(parasite?this._lineClear(s.x,s.y,e.x,e.y):Math.abs(diff)<1.35)){best=d;target=e;}}
+       if(target){const a=Math.atan2(target.y-s.y,target.x-s.x),d=Math.atan2(Math.sin(a-s.angle),Math.cos(a-s.angle));const turn=moveDt*(parasite?9:4.5);s.angle+=clamp(d,-turn,turn);const v=Math.hypot(s.vx,s.vy);s.vx=Math.cos(s.angle)*v;s.vy=Math.sin(s.angle)*v;}}
       if(s.organ==="crown")s.r=Math.min(55,s.r+moveDt*45);
       const distance=Math.min(s.remaining,Math.hypot(s.vx,s.vy)*moveDt);
       s.x+=Math.cos(s.angle)*distance;s.y+=Math.sin(s.angle)*distance;s.remaining-=distance;

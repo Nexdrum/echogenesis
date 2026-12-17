@@ -119,3 +119,17 @@ test("fallback audio clock subtracts latency exactly for live reads and compensa
 
 test("universal projectile has no special effects on impact, expiration or in flight",()=>{const g={critters:[],shots:[],hazards:[],rings:[],beams:[],_lineClear:()=>true,_damageCritter(){assert.fail("secondary damage");}};const s={mode:"universal",x:0,y:0,dmg:36,stats:{reach:650,effectRate:99}};resonatorInFlight(g,s,1);resonatorImpact(g,s,{mass:1});resonatorImpact(g,s);assert.equal(g.shots.length+g.hazards.length+g.rings.length+g.beams.length,0);assert.equal(RESONATOR_FILLER.damage*155,36);assert.equal(RESONATOR_MODES.length,8);});
 test("multiple due grid events are consumed individually rather than dropping the first",()=>{const m=new FluxMusic();m.ctx={currentTime:1.1};m.resonatorMode="rupture";m.resonatorQueue=[{t:1,mode:"rupture",shotMode:"rupture"},{t:1.08,mode:"rupture",shotMode:"universal"}];assert.equal(m.takeResonatorShot().shotMode,"rupture");assert.equal(m.takeResonatorShot().shotMode,"universal");assert.equal(m.takeResonatorShot(),null);});
+
+test("Parasite hatches visible homing children during flight and from a field even without enemies",()=>{
+ const g={critters:[],shots:[],hazards:[],rings:[],beams:[],_lineClear:()=>true,_damageCritter(){}};
+ const s={x:0,y:0,angle:0,r:12,mode:"parasite",dmg:310,stats:{reach:650,effectRate:2,bypass:0}};
+ resonatorInFlight(g,s,.11);assert.equal(g.shots.length,1);const first=g.shots[0];assert.equal(first.mode,"parasite");assert.ok(first.resonatorChild&&first.y!==s.y);
+ resonatorInFlight(g,s,.23);assert.equal(g.shots.length,2);assert.ok(first.y*g.shots[1].y<0);
+ resonatorInFlight(g,first,1);resonatorImpact(g,first);assert.equal(g.shots.length,2);assert.equal(g.hazards.length,0);
+ resonatorImpact(g,s);const h=g.hazards[0];updateResonatorField(g,h,.01);assert.equal(g.shots.length,3);
+});
+test("Parasite offspring retain reserved capacity and can replace a filler at the hard limit",()=>{
+ const g={critters:[],shots:Array.from({length:200},()=>({mode:"universal"})),hazards:[],rings:[],beams:[],_lineClear:()=>true,_damageCritter(){}};
+ const s={x:0,y:0,angle:0,r:12,mode:"parasite",dmg:310,stats:{reach:650,effectRate:1,bypass:0}};
+ resonatorInFlight(g,s,.11);assert.equal(g.shots.length,200);assert.equal(g.shots.filter(x=>x.resonatorChild&&x.mode==="parasite").length,1);
+});
