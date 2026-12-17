@@ -133,3 +133,26 @@ test("Parasite offspring retain reserved capacity and can replace a filler at th
  const s={x:0,y:0,angle:0,r:12,mode:"parasite",dmg:310,stats:{reach:650,effectRate:1,bypass:0}};
  resonatorInFlight(g,s,.11);assert.equal(g.shots.length,200);assert.equal(g.shots.filter(x=>x.resonatorChild&&x.mode==="parasite").length,1);
 });
+
+test("rapid eighth-note taps preserve all eight initial specials after release at changing tempo",()=>{
+ const m=new FluxMusic(),notes=[],cancelled=[];m.ctx={currentTime:1};m.resonatorNote=(id,t)=>{notes.push({id,t});return ()=>cancelled.push({id,t});};
+ let t=1.1;const fired=[];
+ for(const mode of RESONATOR_MODES){
+  m.ctx.currentTime=t-.07;m.resonatorGrid=[{t,step:RESONATOR_SELECTION.indexOf(mode.id),id:notes.length+1,period:.4},{t:t+.08,step:1,id:notes.length+2,period:.4}];
+  m.setResonatorMode(mode.id);m.endResonatorHold(.75);m.ctx.currentTime=t+.001;const hit=m.takeResonatorShot();assert.equal(hit?.shotMode,mode.id);assert.equal(hit.angle,.75);assert.ok(hit.committed);fired.push(hit.shotMode);
+  m.ctx.currentTime=t+.081;assert.equal(m.takeResonatorShot(),null);t+=.19;
+ }
+ assert.deepEqual(fired,RESONATOR_MODES.map(m=>m.id));assert.equal(cancelled.length,8);
+});
+test("a released tap without a scheduled slot survives re-selection; one initial special per grid event",()=>{
+ const m=new FluxMusic(),notes=[];m.ctx={currentTime:1};m.resonatorNote=(id,t)=>{notes.push([id,t]);};
+ m.setResonatorMode("rupture");m.endResonatorHold(.2);m.setResonatorMode("arc");m.endResonatorHold(.8);
+ const e={id:1,t:1.1,step:2,period:.4};m._queueResonator(e);m._queueResonator(e);m._queueResonator({...e,id:2,t:1.2,step:3});
+ m.ctx.currentTime=1.21;assert.equal(m.takeResonatorShot().shotMode,"rupture");assert.equal(m.takeResonatorShot().shotMode,"arc");assert.equal(m.takeResonatorShot(),null);assert.deepEqual(notes,[["rupture",1.1],["arc",1.2]]);
+ m.setResonatorMode("venom");m.endResonatorHold(0);m.setResonatorMode(null);assert.equal(m.resonatorTaps.length,0);
+});
+test("tap survives audio rendering lead time, but hard reset cancels outstanding initial shots",()=>{
+ const m=new FluxMusic(),cancelled=[];m.ctx={currentTime:1,outputLatency:.08};m.resonatorNote=(id,t)=>()=>cancelled.push(id);
+ m.resonatorGrid=[{t:1.05,step:0,id:1,period:.4}];m.setResonatorMode("rupture");m.ctx.currentTime=1.08;m.endResonatorHold(1);assert.equal(m.takeResonatorShot(),null);m.ctx.currentTime=1.14;assert.equal(m.takeResonatorShot().shotMode,"rupture");
+ m.resonatorGrid=[{t:1.2,step:2,id:2,period:.4}];m.setResonatorMode("arc");m.endResonatorHold(1);m.setResonatorMode(null);assert.deepEqual(cancelled,["arc"]);m.ctx.currentTime=1.4;assert.equal(m.takeResonatorShot(),null);
+});

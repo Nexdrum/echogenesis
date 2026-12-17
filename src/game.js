@@ -476,7 +476,7 @@ export class Game {
   // clock as the outline, never an earlier frame or previous locked color.
   beginAim(at){const p=this.player;if(!p||p.weaponId!=="resonator"||this.aim.active)return;lockResonator(p,resonatorRhythm(this.music,this.rhythm,at));this.aim.active=true;this.music.setResonatorMode?.(p.resonatorMode);}
   setAim(x,y){const d=Math.hypot(x,y);if(d>.01){const start=!this.aim.active;this.aim={x:x/d,y:y/d,active:true};if(this.player){this.player.aimFace=Math.atan2(y,x);if(start&&this.player.weaponId==="resonator"){lockResonator(this.player,resonatorRhythm(this.music,this.rhythm));this.music.setResonatorMode?.(this.player.resonatorMode);}}}/* Neutral stick retains the last valid direction and active trigger. Only releaseAim ends the hold. */}
-  releaseAim(){this.aim.active=false;this.music.setResonatorMode?.(null);releaseResonator(this.player);releaseWeaponVisual(this.player);}
+  releaseAim(commit=false){if(commit&&this.aim.active&&this.player?.weaponId==="resonator"&&this.music.endResonatorHold)this.music.endResonatorHold(Math.atan2(this.aim.y,this.aim.x));else this.music.setResonatorMode?.(null);this.aim.active=false;releaseResonator(this.player);releaseWeaponVisual(this.player);}
   slotCapacity(){return this.tutorial?1:weaponSlotCapacity(this.meta?.profile);}
   loadout(){const p=this.player;if(!p)return [];if(!Array.isArray(p.weaponSlots))p.weaponSlots=p.weaponId?[p.weaponId]:[];return p.weaponSlots;}
   needsReplacement(id){const slots=this.loadout();return !this.tutorial&&!slots.includes(id)&&slots.length>=this.slotCapacity();}
@@ -531,9 +531,10 @@ export class Game {
   }
   _attackWeapon(dt){
     const p=this.player;p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
-    if(!this.aim.active){releaseWeaponVisual(p);this.music.setResonatorMode?.(null);releaseResonator(p);p.prismTarget=null;p.prismCharge=0;p.prismNodes={};return;}
-    const resonating=p.weaponId==="resonator",rr=resonating?resonatorRhythm(this.music,this.rhythm):null;let volley=null;if(resonating){if(!p.resonatorMode)lockResonator(p,rr);if(rr.clocked){this.music.setResonatorMode?.(p.resonatorMode);volley=this.music.takeResonatorShot();if(!volley)return;}else{if(!resonatorReady(p,rr))return;const step=p.resonatorFallbackStep??rr.step;volley={step,period:rr.period,shotMode:resonatorVolleyMode(p.resonatorMode,step,p.resonatorFallbackFirst)};p.resonatorFallbackFirst=false;p.resonatorFallbackStep=(step+1)%16;}}else if(p.weaponCd>0)return;
-    const shotMode=resonating?(volley?.shotMode||p.resonatorMode):null,st=weaponStats(p),mus=musicAdaptations(p,this.rhythm,this.combo);if(resonating){st.interval=Math.max(.025,(volley?.period||rr.period)/4);st.effectRate*=mus.speed;}else st.interval=Math.max(.075,st.interval/mus.speed);st.reach*=mus.reach;const w=st.w,a=Math.atan2(this.aim.y,this.aim.x);p.aimFace=a;p.attackT=Math.min(.24,st.interval);p.weaponCd=st.interval;
+    const resonating=p.weaponId==="resonator",rr=resonating?resonatorRhythm(this.music,this.rhythm):null;let volley=null;
+    if(!this.aim.active){releaseWeaponVisual(p);releaseResonator(p);p.prismTarget=null;p.prismCharge=0;p.prismNodes={};if(resonating&&rr.clocked)volley=this.music.takeResonatorShot();if(!volley)return;}
+    else if(resonating){if(!p.resonatorMode)lockResonator(p,rr);if(rr.clocked){this.music.setResonatorMode?.(p.resonatorMode);volley=this.music.takeResonatorShot();if(!volley)return;}else{if(!resonatorReady(p,rr))return;const step=p.resonatorFallbackStep??rr.step;volley={step,period:rr.period,shotMode:resonatorVolleyMode(p.resonatorMode,step,p.resonatorFallbackFirst)};p.resonatorFallbackFirst=false;p.resonatorFallbackStep=(step+1)%16;}}else if(p.weaponCd>0)return;
+    const shotMode=resonating?(volley?.shotMode||p.resonatorMode):null,st=weaponStats(p),mus=musicAdaptations(p,this.rhythm,this.combo);if(resonating){st.interval=Math.max(.025,(volley?.period||rr.period)/4);st.effectRate*=mus.speed;}else st.interval=Math.max(.075,st.interval/mus.speed);st.reach*=mus.reach;const w=st.w,a=Number.isFinite(volley?.angle)?volley.angle:Math.atan2(this.aim.y,this.aim.x);p.aimFace=a;p.attackT=Math.min(.24,st.interval);p.weaponCd=st.interval;
     triggerWeaponVisual(p,st,a);
     const crown=weaponAnatomy(p,this.motionTime,this.beatPulse,a,p.visual.crownPlan);
     const active=crown.parts.filter(q=>q.active).sort((u,v)=>Number(v.primary)-Number(u.primary)||u.root.id-v.root.id);

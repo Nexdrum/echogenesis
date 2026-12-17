@@ -146,7 +146,7 @@ const canPlay=()=>game.running&&!game.paused&&!game.pendingEvolve&&!game.over&&(
 const controls=new TwinStickControls({
  move(x,y){game.setMoveVector(x,y);music.setMoveMod(x,y,Math.hypot(x,y)>.01);},
  stopMove(){game.releaseSteering();music.setMoveMod(0,0,false);},
- beginAim(at){game.beginAim(at);},aim(x,y){game.setAim(x,y);music.setAimMod(x,y,Math.hypot(x,y)>.01);},stopAim(){game.releaseAim();music.setAimMod(0,0,false);}
+ beginAim(at){game.beginAim(at);},aim(x,y){game.setAim(x,y);music.setAimMod(x,y,Math.hypot(x,y)>.01);},stopAim(commit){game.releaseAim(commit);music.setAimMod(0,0,false);}
 });
 function resetSteering(hard=true){const ids=[controls.moveStick?.id,controls.aimStick?.id];controls.reset();for(const id of ids){if(id!==undefined){try{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}catch{}}}game.releaseSteering(hard);game.releaseAim();}
 function renderSticks(){
@@ -156,7 +156,7 @@ function renderSticks(){
 renderSticks();
 canvas.addEventListener("pointerdown",e=>{if(!canPlay())return;e.preventDefault();controls.down(e.pointerId,e.clientX,e.clientY,e.timeStamp);try{canvas.setPointerCapture(e.pointerId);}catch{}});
 canvas.addEventListener("pointermove",e=>{if(canPlay())controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
-for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId));
+for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId,event==="pointerup"&&canPlay()));
 addEventListener("blur",()=>resetSteering());
 // Block multi-finger browser zoom while allowing normal one-finger menu scrolling.
 document.addEventListener("touchmove",e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault();},{passive:false});

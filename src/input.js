@@ -3,8 +3,8 @@ export class TwinStickControls{
  constructor(actions,width=()=>innerWidth){this.actions=actions;this.width=width;this.moveStick=null;this.aimStick=null;}
  down(id,x,y,at){if(this.moveStick?.id===id||this.aimStick?.id===id)return;const role=x<this.width()/2?"moveStick":"aimStick";if(this[role])return;this[role]={id,x,y,dx:0,dy:0};if(role==="aimStick")this.actions.beginAim?.(at);}
  move(id,x,y){const role=this.moveStick?.id===id?"moveStick":this.aimStick?.id===id?"aimStick":null;if(!role)return;const s=this[role],dx=x-s.x,dy=y-s.y,d=Math.hypot(dx,dy),r=48;s.dx=dx/Math.max(r,d);s.dy=dy/Math.max(r,d);const active=d>7;this.actions[role==="moveStick"?"move":"aim"](active?s.dx:0,active?s.dy:0,x,y);}
- up(id){if(this.moveStick?.id===id){this.moveStick=null;this.actions.stopMove();}if(this.aimStick?.id===id){this.aimStick=null;this.actions.stopAim();}}
- reset(){this.moveStick=null;this.aimStick=null;this.actions.stopMove();this.actions.stopAim();}
+ up(id,commit=true){if(this.moveStick?.id===id){this.moveStick=null;this.actions.stopMove();}if(this.aimStick?.id===id){this.aimStick=null;this.actions.stopAim(commit);}}
+ reset(){this.moveStick=null;this.aimStick=null;this.actions.stopMove();this.actions.stopAim(false);}
 }
 // Native click can be suppressed for non-primary touch pointers on Android.
 // Resolve each touch independently on its own release, without disturbing steering.

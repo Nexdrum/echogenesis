@@ -85,7 +85,7 @@ export class FluxMusic {
     this.ctx = null;
     this.muted = false;
     this.theme=resolveTheme("original");this.scorePack=SCORE_PACKS[this.theme.audio];this.musicVolume=1;this.sfxVolume=1;
-    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.resonatorGrid=[];this.resonatorQueue=[];this.resonatorMode=null;this.resonatorFirstPending=false;this.resonatorSerial=0;this.currentBpm=92;
+    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.resonatorGrid=[];this.resonatorQueue=[];this.resonatorTaps=[];this.resonatorMode=null;this.resonatorFirstPending=false;this.resonatorSerial=0;this.currentBpm=92;
     this.intensity = 0.4; // 0..1 driven by combo + depth
     this.combo = 0;
     this.step = 0;
@@ -629,25 +629,42 @@ export class FluxMusic {
   }
   _resetResonatorGrid(){this.setResonatorMode(null);this.resonatorGrid=[];}
   setResonatorMode(mode){
-    if(mode===this.resonatorMode)return;
+    if(mode&&mode===this.resonatorMode)return;
     const now=this.ctx?.currentTime;
-    for(const e of this.resonatorQueue)if(e.t>now)e.cancel?.();
-    this.resonatorQueue=[];this.resonatorMode=mode;this.resonatorFirstPending=!!mode;
-    // Start every fresh hold at the next schedulable sixteenth, then follow the bar pattern.
+    // Hard stop (pause, weapon swap, reset) discards even committed taps.
+    for(const e of this.resonatorQueue)if((!mode||!e.committed)&&e.t>now)e.cancel?.();
+    this.resonatorQueue=mode?this.resonatorQueue.filter(e=>e.committed):[];
+    if(!mode)this.resonatorTaps=[];
+    this.resonatorMode=mode;this.resonatorFirstPending=!!mode;
     if(mode&&Number.isFinite(now))for(const e of this.resonatorGrid)if(e.t>=now+.006)this._queueResonator(e);
   }
+  endResonatorHold(angle){
+    if(!this.resonatorMode)return;
+    const now=this.ctx?.currentTime,mode=this.resonatorMode;
+    // A normal pointer-up is a completed tap. Preserve exactly its initial
+    // special, including one already rendered but not yet heard/displayed.
+    for(const e of this.resonatorQueue){
+      if(e.committed)continue;
+      if(e.first){e.committed=true;e.angle=angle;}
+      else if(e.t>now)e.cancel?.();
+    }
+    this.resonatorQueue=this.resonatorQueue.filter(e=>e.committed);
+    if(this.resonatorFirstPending)this.resonatorTaps.push({mode,angle});
+    this.resonatorMode=null;this.resonatorFirstPending=false;
+    if(Number.isFinite(now))for(const e of this.resonatorGrid)if(e.t>=now+.006)this._queueResonator(e);
+  }
   _queueResonator(e){
-    if(!this.resonatorMode||!this.ctx||e.t<this.ctx.currentTime+.006||this.resonatorQueue.some(q=>q.id===e.id))return;
-    const first=this.resonatorFirstPending,mode=this.resonatorMode,shotMode=resonatorVolleyMode(mode,e.step,first);
-    this.resonatorFirstPending=false;
-    // Exactly one attack and percussion cue per grid event, including the pickup.
+    if((!this.resonatorMode&&!this.resonatorTaps.length)||!this.ctx||e.t<this.ctx.currentTime+.006||this.resonatorQueue.some(q=>q.id===e.id))return;
+    const tap=this.resonatorTaps.shift(),first=!!tap||this.resonatorFirstPending,mode=tap?.mode||this.resonatorMode,shotMode=resonatorVolleyMode(mode,e.step,first);
+    if(!tap)this.resonatorFirstPending=false;
     const cancel=this.resonatorNote(shotMode,e.t);
-    this.resonatorQueue.push({...e,mode,shotMode,cancel,first});
-    if(this.resonatorQueue.length>24)this.resonatorQueue.shift();
+    this.resonatorQueue.push({...e,mode,shotMode,cancel,first,committed:!!tap,angle:tap?.angle});
+    this.resonatorQueue.sort((a,b)=>a.t-b.t);
+    if(this.resonatorQueue.length>24){const i=this.resonatorQueue.findIndex(q=>!q.first&&!q.committed);if(i>=0){const [d]=this.resonatorQueue.splice(i,1);if(d.t>this.ctx.currentTime)d.cancel?.();}}
   }
   takeResonatorShot(now=this.resonatorAudibleTime()){
     if(!Number.isFinite(now))return null;
-    while(this.resonatorQueue.length&&this.resonatorQueue[0].t<=now){const e=this.resonatorQueue.shift();if(e.mode===this.resonatorMode&&now-e.t<.13)return e;}return null;
+    while(this.resonatorQueue.length&&this.resonatorQueue[0].t<=now){const e=this.resonatorQueue.shift();if((e.committed||e.mode===this.resonatorMode)&&now-e.t<((e.committed||e.first)? .5:.13))return e;}return null;
   }
   resonatorNote(mode,t=this.ctx?.currentTime+.012){
     if(!this.ctx||this.muted)return;

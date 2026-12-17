@@ -12,3 +12,5 @@ test("cancelled touch never activates its choice",()=>{let n=0;const h={},btn={a
 test("aim pointerdown signals exactly once, before any drag or dead zone",()=>{const {c,log}=fixture();c.actions.beginAim=()=>log.push(["beginAim"]);c.down(1,300,200);c.down(1,300,200);c.move(1,302,200);c.move(1,348,200);assert.deepEqual(log,[["beginAim"],["aim",0,0],["aim",1,0]]);});
 
 test("aim touch timestamp survives independent pointer routing",()=>{const {c}=fixture();let at;c.actions.beginAim=t=>at=t;c.down(1,300,200,123.5);assert.equal(at,123.5);});
+
+test("pointer release commits taps but cancel and reset do not",()=>{const {c}=fixture();const events=[];c.actions.stopAim=commit=>events.push(commit);c.down(1,300,200);c.up(1);c.down(2,300,200);c.up(2,false);c.down(3,300,200);c.reset();assert.deepEqual(events,[true,false,false]);});
