@@ -1,4 +1,4 @@
-import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorImpact,updateResonatorField,resonatorArcInFlight,drawResonatorProjectile} from "./resonator.js";
+import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorImpact,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
 import { METAL_ART,METAL_LAB_ART,themedHue } from "./metal.js";
@@ -37,7 +37,7 @@ export const WEAPONS=[
  {id:"chorusfan",name:"Chorus Fan",glyph:"≋",desc:"Three angled piercing sonic beams",damage:62,interval:.48,range:420,hue:156},
  {id:"cryospike",name:"Cryo Spike",glyph:"❄",desc:"Piercing ice shards with innate slowing",damage:48,interval:.29,range:590,speed:570,hue:207},
  {id:"echobud",name:"Echo Bud",glyph:"◌",desc:"Seed bursts on impact, then echoes twice",damage:47,interval:.56,range:460,speed:390,hue:326},
- {id:"resonator",name:"Resonator",glyph:"✺",desc:"Super weapon · lock one of six projectiles by firing on the musical beat. Fire Rate accelerates secondary effects.",damage:155,interval:.25,range:650,speed:540,hue:46}
+ {id:"resonator",name:"Resonator",glyph:"✺",desc:"Super weapon · lock one of eight percussion-driven projectiles by firing on the musical beat. Fire Rate accelerates secondary effects.",damage:155,interval:.25,range:650,speed:540,hue:46}
 ];
 // One endemic species per depth, including its own silhouette and attack style.
 export const DEPTH_SPECIES=[
@@ -472,8 +472,8 @@ export class Game {
   setSteering(x,y){this.pointer.x=x;this.pointer.y=y;this.pointer.down=true;this.moveVector=null;}
   setMoveVector(x,y){this.moveVector={x,y};this.pointer.down=true;}
   releaseSteering(hard=false){this.pointer.down=false;this.moveVector=null;if(hard&&this.player){this.player.vx=0;this.player.vy=0;}}
-  setAim(x,y){const d=Math.hypot(x,y);if(d>.01){const start=!this.aim.active;this.aim={x:x/d,y:y/d,active:true};if(this.player){this.player.aimFace=Math.atan2(y,x);if(start&&this.player.weaponId==="resonator")lockResonator(this.player,resonatorRhythm(this.music,this.rhythm));}}/* Neutral stick retains the last valid direction and active trigger. Only releaseAim ends the hold. */}
-  releaseAim(){this.aim.active=false;releaseResonator(this.player);releaseWeaponVisual(this.player);}
+  setAim(x,y){const d=Math.hypot(x,y);if(d>.01){const start=!this.aim.active;this.aim={x:x/d,y:y/d,active:true};if(this.player){this.player.aimFace=Math.atan2(y,x);if(start&&this.player.weaponId==="resonator"){lockResonator(this.player,resonatorRhythm(this.music,this.rhythm));this.music.setResonatorMode?.(this.player.resonatorMode);}}}/* Neutral stick retains the last valid direction and active trigger. Only releaseAim ends the hold. */}
+  releaseAim(){this.aim.active=false;this.music.setResonatorMode?.(null);releaseResonator(this.player);releaseWeaponVisual(this.player);}
   slotCapacity(){return this.tutorial?1:weaponSlotCapacity(this.meta?.profile);}
   loadout(){const p=this.player;if(!p)return [];if(!Array.isArray(p.weaponSlots))p.weaponSlots=p.weaponId?[p.weaponId]:[];return p.weaponSlots;}
   needsReplacement(id){const slots=this.loadout();return !this.tutorial&&!slots.includes(id)&&slots.length>=this.slotCapacity();}
@@ -488,7 +488,7 @@ export class Game {
   }
   _activateWeapon(id){
     const p=this.player;if(!availableWeapons(this.tutorial?null:this.meta?.profile).some(w=>w.id===id))return false;
-    const cooldown=p.weaponCd||0;p.weaponId=id;p.weaponCd=cooldown;p.attackT=0;p.prismTarget=null;p.prismCharge=0;p.prismNodes={};releaseResonator(p);if(id==="resonator"&&this.aim.active)lockResonator(p,resonatorRhythm(this.music,this.rhythm));initWeaponVisual(p);
+    const cooldown=p.weaponCd||0;p.weaponId=id;p.weaponCd=cooldown;p.attackT=0;p.prismTarget=null;p.prismCharge=0;p.prismNodes={};releaseResonator(p);this.music.setResonatorMode?.(null);if(id==="resonator"&&this.aim.active){lockResonator(p,resonatorRhythm(this.music,this.rhythm));this.music.setResonatorMode?.(p.resonatorMode);}initWeaponVisual(p);
     p.weaponHistory=[...new Set([...(p.weaponHistory||[]),id])];this._checkCollection();return true;
   }
   equipWeapon(id){ // Existing direct equip API replaces the active slot.
@@ -528,9 +528,9 @@ export class Game {
   }
   _attackWeapon(dt){
     const p=this.player;p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
-    if(!this.aim.active){releaseWeaponVisual(p);releaseResonator(p);p.prismTarget=null;p.prismCharge=0;p.prismNodes={};return;}
-    const resonating=p.weaponId==="resonator",rr=resonating?resonatorRhythm(this.music,this.rhythm):null;if(resonating?!resonatorReady(p,rr):p.weaponCd>0)return;
-    const st=weaponStats(p),mus=musicAdaptations(p,this.rhythm,this.combo);if(resonating){st.interval=advanceResonator(p,rr);st.effectRate*=mus.speed;}else st.interval=Math.max(.075,st.interval/mus.speed);st.reach*=mus.reach;const w=st.w,a=Math.atan2(this.aim.y,this.aim.x);p.aimFace=a;p.attackT=Math.min(.24,st.interval);p.weaponCd=st.interval;
+    if(!this.aim.active){releaseWeaponVisual(p);this.music.setResonatorMode?.(null);releaseResonator(p);p.prismTarget=null;p.prismCharge=0;p.prismNodes={};return;}
+    const resonating=p.weaponId==="resonator",rr=resonating?resonatorRhythm(this.music,this.rhythm):null;let volley=null;if(resonating){if(!p.resonatorMode)lockResonator(p,rr);if(rr.clocked){this.music.setResonatorMode?.(p.resonatorMode);volley=this.music.takeResonatorShot();if(!volley)return;}else if(!resonatorReady(p,rr))return;}else if(p.weaponCd>0)return;
+    const st=weaponStats(p),mus=musicAdaptations(p,this.rhythm,this.combo);if(resonating){st.interval=advanceResonator(p,rr,volley?.step??resonatorMode(p.resonatorMode).steps[0]);st.effectRate*=mus.speed;}else st.interval=Math.max(.075,st.interval/mus.speed);st.reach*=mus.reach;const w=st.w,a=Math.atan2(this.aim.y,this.aim.x);p.aimFace=a;p.attackT=Math.min(.24,st.interval);p.weaponCd=st.interval;
     triggerWeaponVisual(p,st,a);
     const crown=weaponAnatomy(p,this.motionTime,this.beatPulse,a,p.visual.crownPlan);
     const active=crown.parts.filter(q=>q.active).sort((u,v)=>Number(v.primary)-Number(u.primary)||u.root.id-v.root.id);
@@ -584,7 +584,7 @@ export class Game {
       }
       if(w.id!=="scythe"&&w.id!=="lance")this._burst(tip.x,tip.y,resonating?resonatorMode(p.resonatorMode).color:"hsla("+w.hue+" 76% 68% / .42)",primary?3:1,w.id==="acid"?100:145);
     }
-    if(resonating)this.music.resonatorNote?.(p.resonatorMode);else this.music.weaponNote(w.id);
+    if(resonating){if(!rr.clocked)this.music.resonatorNote?.(p.resonatorMode);}else this.music.weaponNote(w.id);
   }
 
   _sporeBurst(s){const rad=72+s.stats.reach*.10;for(const e of this.critters)if(e.mass>0&&e.kind!=="grazer"&&dist2(s.x,s.y,e.x,e.y)<(rad+e.r*.5)**2&&this._lineClear(s.x,s.y,e.x,e.y))this._weaponHit(e,s.dmg,s.stats,Math.atan2(e.y-s.y,e.x-s.x));this.rings.push({x:s.x,y:s.y,r:8,grow:rad*4,life:.25,max:.25,color:"#e7af79"});}
@@ -1215,8 +1215,8 @@ export class Game {
     // Directional weapon projectiles, swept collision to avoid tunneling on fast beats.
     for(let j=this.shots.length-1;j>=0;j--){
       const s=this.shots[j],px=s.launchX??s.x,py=s.launchY??s.y;delete s.launchX;delete s.launchY;
-      if(s.organ==="resonator")resonatorArcInFlight(this,s,dt);
-      if(s.organ==="broodshot"||s.resonatorChild){let target=null,best=230;for(const e of this.critters){if(e.mass<=0||e.kind==="grazer"||s.hit.has(e))continue;const dx=e.x-s.x,dy=e.y-s.y,d=Math.hypot(dx,dy),diff=Math.atan2(Math.sin(Math.atan2(dy,dx)-s.angle),Math.cos(Math.atan2(dy,dx)-s.angle));if(d<best&&Math.abs(diff)<1.35){best=d;target=e;}}
+      if(s.organ==="resonator")resonatorInFlight(this,s,dt);
+      if(s.organ==="broodshot"||(s.resonatorChild&&s.mode==="parasite")){let target=null,best=230;for(const e of this.critters){if(e.mass<=0||e.kind==="grazer"||s.hit.has(e))continue;const dx=e.x-s.x,dy=e.y-s.y,d=Math.hypot(dx,dy),diff=Math.atan2(Math.sin(Math.atan2(dy,dx)-s.angle),Math.cos(Math.atan2(dy,dx)-s.angle));if(d<best&&Math.abs(diff)<1.35){best=d;target=e;}}
        if(target){const a=Math.atan2(target.y-s.y,target.x-s.x),d=Math.atan2(Math.sin(a-s.angle),Math.cos(a-s.angle));s.angle+=clamp(d,-moveDt*4.5,moveDt*4.5);const v=Math.hypot(s.vx,s.vy);s.vx=Math.cos(s.angle)*v;s.vy=Math.sin(s.angle)*v;}}
       if(s.organ==="crown")s.r=Math.min(55,s.r+moveDt*45);
       const distance=Math.min(s.remaining,Math.hypot(s.vx,s.vy)*moveDt);
@@ -1224,7 +1224,7 @@ export class Game {
       const ray=this.labyrinth?roomRayEnd(this._room(),px,py,s.x,s.y,Math.min(8,s.r)):null;if(ray){s.x=ray.x;s.y=ray.y;}
       let dead=false;const dx=s.x-px,dy=s.y-py,dd=dx*dx+dy*dy||1;
       const hits=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!s.hit.has(e)&&this._lineClear(px,py,e.x,e.y,0)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
-      for(const {e,u} of hits){s.hit.add(e);if(s.organ==="mortar"||s.organ==="gravity"||s.organ==="echobud"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}this._weaponHit(e,s.dmg,s.stats,s.angle);if(s.organ==="resonator")resonatorImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
+      for(const {e,u} of hits){s.hit.add(e);if(s.organ==="mortar"||s.organ==="gravity"||s.organ==="echobud"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}this._weaponHit(e,s.dmg,s.stats,s.angle);if(s.organ==="resonator"){resonatorImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(s.mode==="rupture"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
       const wall=!!ray?.wall||!this._inside(s.x,s.y,s.r);if(wall)Object.assign(s,this._point(s.x,s.y,s.r));dead=dead||s.remaining<=.01||wall;
       if(dead){if(s.organ==="resonator"&&!s.hit.size)resonatorImpact(this,s);if(s.organ==="echobud"){this._sporeBurst(s);this.hazards.push({kind:"echo",x:s.x,y:s.y,r:72+s.stats.reach*.10,dmg:s.dmg*.60,stats:s.stats,angle:s.angle,life:1.25,tick:.39,repeats:2});}if(s.organ==="mortar")this._sporeBurst(s);if(s.organ==="gravity")this.hazards.push({kind:"gravity",x:s.x,y:s.y,r:100+s.stats.reach*.08,dmg:s.dmg,stats:s.stats,angle:s.angle,life:1.15,tick:0});if(s.acid)this.hazards.push({kind:"acid",x:s.x,y:s.y,r:32+s.stats.reach*.12,dmg:s.dmg*.42,stats:s.stats,angle:s.angle,life:2.2,tick:0});this.shots.splice(j,1);}
     }
@@ -1765,7 +1765,7 @@ export class Game {
 
   _drawPlayer(ctx,p){
     const q=this.rhythm||{},fade=(at,d)=>Math.max(0,1-(this.time-(at??-100))/d);p.bioSignals={off:q.valid?Math.max(0,1-Math.abs((q.phase||0)-.5)*4):0,down:q.valid&&q.beat===0?this.beatPulse:0,back:q.valid&&(q.beat===1||q.beat===3)?this.beatPulse:0,hit:Math.max(fade(p.bioHitAt,.45),fade(p.lastHurt,.40)),heal:fade(p.bioHealAt,.55),phase:fade(p.bioPhaseAt,.8),dna:Math.max(fade(p.bioDnaAt,.45),this.combo>=5?Math.min(1,this.combo/10):0),choir:p.choirUntil>this.time?1:0};
-    const outline=p.weaponId==="resonator"?(p.resonatorMode?resonatorMode(p.resonatorMode):resonatorModeAt(resonatorRhythm(this.music,this.rhythm).phase)).color:null;
+    const outline=p.weaponId==="resonator"?(p.resonatorMode?resonatorMode(p.resonatorMode):resonatorModeAt(resonatorRhythm(this.music,this.rhythm).step)).color:null;
     drawOrganism(ctx,p,this.motionTime,this.beatPulse,this.theme?.visual,outline);
     drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active,this.theme?.visual,outline);
     for(const s of this.swings)drawWeaponSweep(ctx,s,this.theme?.visual);

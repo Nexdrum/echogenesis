@@ -1,22 +1,26 @@
 import {drawOrganism,drawWeaponOrgan,initWeaponVisual,resetBodyRig} from "../src/biology.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {RESONATOR_MODES,resonatorModeAt,resonatorMode,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorInterval,resonatorImpact,updateResonatorField,resonatorTissue,resonatorOutline} from "../src/resonator.js";
+import {RESONATOR_MODES,RESONATOR_SELECTION,resonatorFiresAt,resonatorInFlight,resonatorModeAt,resonatorMode,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorInterval,resonatorImpact,updateResonatorField,resonatorTissue,resonatorOutline} from "../src/resonator.js";
 import {availableWeapons,WEAPONS,weaponStats} from "../src/game.js";
 import {META_CATALOG,MetaProgress} from "../src/meta.js";
 import {FluxMusic} from "../src/audio.js";
-test("six unique phases, including both triplets and wraparound, select the matching visible mode",()=>{
- for(const m of RESONATOR_MODES)assert.equal(resonatorModeAt(m.phase).id,m.id);
- assert.equal(resonatorModeAt(.99).id,"rupture");assert.equal(new Set(RESONATOR_MODES.map(m=>m.color)).size,6);
+test("exact eight color windows and firing patterns repeat every measure",()=>{
+ const expected=["rupture","arc","venom","vortex","parasite","cryostasis","hemorrhage","inferno"];assert.deepEqual(RESONATOR_SELECTION,expected.flatMap(id=>[id,id]));
+ for(let step=0;step<32;step++)assert.equal(resonatorModeAt(step).id,expected[Math.floor(step%16/2)]);
+ const patterns=[[0],[2,6,10,14],[0,4,8,12],[0,6,12],[0,8],[2,6,10,14],[0,6,12],[2,6,10,14]];
+ for(let i=0;i<8;i++)assert.deepEqual(Array.from({length:16},(_,j)=>j).filter(j=>resonatorFiresAt(expected[i],j)),patterns[i]);
 });
-test("firing locks a mode until released, and volleys are half-beat independent of upgrades",()=>{
- const p={weaponId:"resonator",muts:[],coolMul:1},r={phase:.25,period:.6,now:1};
- lockResonator(p,r);assert.equal(p.resonatorMode,"venom");assert.ok(resonatorReady(p,r));assert.equal(advanceResonator(p,r),.3);
- assert.equal(resonatorReady(p,{...r,phase:.5,now:1.2}),false);assert.equal(p.resonatorMode,"venom");
- assert.equal(resonatorReady(p,{...r,phase:.5,now:1.31}),true);
+test("locked selection and pattern cadence are independent of attack speed",()=>{
+ const p={weaponId:"resonator",muts:[],coolMul:1},r={step:4,period:.6,now:1};lockResonator(p,r);assert.equal(p.resonatorMode,"venom");assert.ok(resonatorReady(p,r));assert.equal(advanceResonator(p,r,4),.6);
  const before=weaponStats(p);p.muts=Array.from({length:10},()=>({id:"over"}));p.muts.push({id:"over",super:true});const after=weaponStats(p);
- assert.equal(before.interval,after.interval);assert.ok(resonatorInterval(resonatorMode("venom"),after.effectRate)<resonatorInterval(resonatorMode("venom"),before.effectRate));
- releaseResonator(p);lockResonator(p,{...r,phase:.5});assert.equal(p.resonatorMode,"arc");
+ assert.equal(before.interval,after.interval);assert.ok(resonatorInterval(resonatorMode("venom"),after.effectRate)<resonatorInterval(resonatorMode("venom"),before.effectRate));assert.equal(p.resonatorMode,"venom");
+ releaseResonator(p);lockResonator(p,{...r,step:2});assert.equal(p.resonatorMode,"arc");p.resonatorMode="vortex";assert.ok(Math.abs(advanceResonator(p,r,0)-.9)<1e-9);assert.equal(advanceResonator(p,r,12),.6);
+});
+test("scheduled percussion and launch share the same exact subdivision, including changing tempo and cancellation",()=>{
+ const m=new FluxMusic(),notes=[],cancelled=[];m.ctx={currentTime:0};m.resonatorNote=(mode,t)=>{notes.push([mode,t]);return ()=>cancelled.push(t);};m.setResonatorMode("vortex");
+ let t=.10;for(let s=0;s<32;s++){m.ctx.currentTime=t-.05;const e={t,step:s%16,id:s,period:4*(.12-s*.001)};m.resonatorGrid.push(e);m._queueResonator(e);assert.equal(m.takeResonatorShot(),null);m.ctx.currentTime=t+.001;const hit=m.takeResonatorShot();assert.equal(!!hit,[0,6,12].includes(s%16));if(hit)assert.deepEqual(notes.at(-1),["vortex",hit.t]);t+=.12-s*.001;}
+ m.ctx.currentTime=t-.05;m._queueResonator({t,step:0,id:33,period:.4});m.setResonatorMode(null);assert.equal(cancelled.at(-1),t);m.ctx.currentTime=t;assert.equal(m.takeResonatorShot(),null);
 });
 test("100 Super DNA unlock is not in the ordinary pool until purchased",()=>{
  assert.equal(META_CATALOG.find(x=>x.id==="resonator").cost,100);
@@ -27,7 +31,7 @@ test("secondary effects retain projectile mode after release and refresh bounded
  const shot={x:0,y:0,mode:"venom",dmg:100,angle:0,stats:{reach:650,effectRate:2,pierce:0,bypass:0}};
  resonatorImpact(g,shot,e);resonatorImpact(g,shot,e);assert.equal(g.hazards.length,1);const h=g.hazards[0];assert.equal(h.interval,.18);
  updateResonatorField(g,h,.01);assert.equal(e.hp,968);assert.equal(g.rings[0].color,resonatorMode("venom").color);
- for(const mode of ["rupture","arc","vortex","cryostasis","parasite"]){resonatorImpact(g,{...shot,mode},e);const h=g.hazards.at(-1);updateResonatorField(g,h,.01);assert.ok(Number.isFinite(h.tick));}
+ for(const mode of ["rupture","arc","vortex","cryostasis","parasite","hemorrhage","inferno"]){resonatorImpact(g,{...shot,mode},e);const h=g.hazards.at(-1);updateResonatorField(g,h,.01);assert.ok(Number.isFinite(h.tick));}
  assert.ok(e.frostT>0);assert.ok(g.beams.length);assert.ok(g.shots.some(s=>s.resonatorChild&&s.mode==="parasite"));
 });
 test("base tissue remains translucent and mutation organs retain identical intended palettes in every theme",()=>{
@@ -53,7 +57,7 @@ test("base tissue remains translucent and mutation organs retain identical inten
  }
  assert.equal(resonatorTissue(.25),"rgba(3,3,5,0.25)");
 });
-test("six mode cues are synthesized through the weapon bus in every theme",()=>{
+test("eight mode percussion cues are synthesized through the weapon bus in every theme",()=>{
  const param=()=>({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){assert.ok(v>0);this.value=v;}});
  for(const id of ["original","metal","jazz","alternative","industrial"]){
   const m=new FluxMusic();m.setTheme(id);const started=[],routes=[];const node=()=>({gain:param(),frequency:param(),Q:param(),detune:param(),connect(n){routes.push(n);},start(t){started.push(t);},stop(){},setPeriodicWave(){}});
@@ -63,3 +67,5 @@ test("six mode cues are synthesized through the weapon bus in every theme",()=>{
 });
 
 test("starting choice requires Labyrinth entry and an available weapon",async()=>{const {startingWeapon,startingWeapons}=await import("../src/game.js");const p={labyrinthVisited:true,unlocked:["resonator"]};assert.ok(startingWeapons(p).some(w=>w.id==="resonator"));assert.equal(startingWeapon(p,"resonator",()=>0),"resonator");assert.equal(startingWeapon({...p,labyrinthVisited:false},"resonator",()=>0),"scythe");assert.equal(startingWeapon(p,"prism",()=>0),"scythe");assert.equal(startingWeapon(p,"resonator",()=>0,true),"scythe");});
+
+test("Rupture emits nonrecursive explosive children and fire rate accelerates emission",()=>{const g={critters:[],shots:[],hazards:[],rings:[],beams:[],_lineClear:()=>true,_damageCritter(){}};const shot={x:0,y:0,angle:0,hue:46,mode:"rupture",dmg:600,stats:{reach:650,effectRate:2,bypass:0}};resonatorInFlight(g,shot,.11);assert.equal(g.shots.length,2);const child=g.shots[0];assert.equal(child.mode,"rupture");assert.ok(child.resonatorChild);assert.ok(child.dmg>0&&child.dmg<shot.dmg);resonatorInFlight(g,child,2);assert.equal(g.shots.length,2);resonatorImpact(g,child);assert.equal(g.hazards.length,0);assert.ok(g.rings.length);});

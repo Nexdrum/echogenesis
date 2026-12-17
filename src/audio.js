@@ -1,3 +1,5 @@
+import {resonatorFiresAt} from "./resonator.js";
+import {playResonatorPercussion} from "./resonator-audio.js";
 /* FLUX music engine — Everyday-Shooter-style: gameplay PLAYS the lead guitar.
    Bed (bass/drums/pads) runs generatively per depth zone.
    Every eat() is a guitar pluck quantized to the 16th-note grid, pitch from food hue + combo scale climb.
@@ -83,7 +85,7 @@ export class FluxMusic {
     this.ctx = null;
     this.muted = false;
     this.theme=resolveTheme("original");this.scorePack=SCORE_PACKS[this.theme.audio];this.musicVolume=1;this.sfxVolume=1;
-    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.currentBpm=92;
+    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.resonatorGrid=[];this.resonatorQueue=[];this.resonatorMode=null;this.resonatorSerial=0;this.currentBpm=92;
     this.intensity = 0.4; // 0..1 driven by combo + depth
     this.combo = 0;
     this.step = 0;
@@ -186,13 +188,13 @@ export class FluxMusic {
     return buf;
   }
 
-  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);}return this.theme;}
+  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this._resetResonatorGrid();this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);}return this.theme;}
   setVolumes(music,sfx){
     this.musicVolume=volumeLevel(music);this.sfxVolume=volumeLevel(sfx);
     if(this.ctx){this.musicOutput?.gain.setTargetAtTime(this.musicVolume,this.ctx.currentTime,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume,this.ctx.currentTime,.025);}
   }
   score(){return this.menuMode?this.scorePack.menu:this.labTheme===null?this.scorePack.zones[this.zone]:this.scorePack.labyrinth[this.labTheme];}
-  setMenu(){this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this.kickClock=[];}
+  setMenu(){this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
   setLabyrinth(theme,level=0){this.menuMode=false;const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
   setZone(i) {
     this.menuMode=false;this.labTheme=null;this.labIntensity=0;this.zone = Math.max(0, Math.min(this.scorePack.zones.length - 1, i));
@@ -202,7 +204,7 @@ export class FluxMusic {
     this._lastChord = 0;this._stopBossDrone();this.setBossTell(0);this.lastWeaponSlot=null;this.feedbackSlots.clear();this.growthChimeUntil=0;
     if(this.ctx&&this.stabDelay)this.stabDelay.delayTime.setTargetAtTime(60/z.bpm*.75,this.ctx.currentTime,.08);
     // Start the new depth on the first chord, so the shared harmonic clock is unambiguous.
-    this.step=0;this.kickClock=[];
+    this.step=0;this._resetResonatorGrid();this.kickClock=[];
   }
   _refreshThemeModulation(){
     this.themeModulation?.dispose();this.themeModulation=null;this.themeModBus=null;
@@ -318,6 +320,7 @@ export class FluxMusic {
 
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
+    const entry={t,step:bar16,id:++this.resonatorSerial,period:60/z.bpm};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);
     const bar = Math.floor(s / 16) % 4;
     if (this.onBeat) {
       const delayMs = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -596,23 +599,34 @@ export class FluxMusic {
     const deg = z.scale[Math.floor(Math.random() * z.scale.length)];
     this._pluck(midiToFreq(z.root + 48 + deg), t, 0.14, 0.85,1,"weapon");
   }
-  // One cue per volley, not per tendril or damage tick. Each mode uses a
-  // distinct instrument/scale contour in all five theme palettes.
-  resonatorNote(mode){
+  // The same scheduled event drives percussion and the next simulation frame's
+  // projectile launch. Never extrapolate timing from an average BPM.
+  resonatorGridState(now=this.ctx?.currentTime){
+    if(!Number.isFinite(now))return null;
+    for(let i=this.resonatorGrid.length-1;i>=0;i--)if(this.resonatorGrid[i].t<=now)return this.resonatorGrid[i];
+    return null;
+  }
+  _resetResonatorGrid(){this.setResonatorMode(null);this.resonatorGrid=[];}
+  setResonatorMode(mode){
+    if(mode===this.resonatorMode)return;
+    const now=this.ctx?.currentTime;
+    for(const e of this.resonatorQueue)if(e.t>now)e.cancel?.();
+    this.resonatorQueue=[];this.resonatorMode=mode;
+    if(mode&&Number.isFinite(now))for(const e of this.resonatorGrid)if(e.t>=now+.008)this._queueResonator(e);
+  }
+  _queueResonator(e){
+    if(!this.resonatorMode||!resonatorFiresAt(this.resonatorMode,e.step)||!this.ctx||e.t<this.ctx.currentTime+.006||this.resonatorQueue.some(q=>q.id===e.id))return;
+    const mode=this.resonatorMode,cancel=this.resonatorNote(mode,e.t);
+    this.resonatorQueue.push({...e,mode,cancel});
+    if(this.resonatorQueue.length>24)this.resonatorQueue.shift();
+  }
+  takeResonatorShot(now=this.ctx?.currentTime){
+    if(!Number.isFinite(now))return null;
+    let hit=null;while(this.resonatorQueue.length&&this.resonatorQueue[0].t<=now){const e=this.resonatorQueue.shift();if(e.mode===this.resonatorMode&&now-e.t<.13)hit=e;}return hit;
+  }
+  resonatorNote(mode,t=this.ctx?.currentTime+.012){
     if(!this.ctx||this.muted)return;
-    const profiles={rupture:[0,12,.22,"bass","bass","bass"],venom:[1,24,.18,"vibe","nylon","spark"],arc:[4,36,.11,"horn","harmonic","fm"],parasite:[2,24,.16,"piano","steel","pulse"],vortex:[3,12,.30,"organ","strings","bass"],cryostasis:[5,36,.24,"vibe","piano","alarm"]};
-    const v=profiles[mode];if(!v)return;
-    const c=this.ctx,t=c.currentTime+.012,z=this.score(),midi=z.root+v[1]+z.scale[v[0]%z.scale.length],out=this.weaponInstrumentBus||this.weaponOut,d=v[2],p=.34;
-    if(this.theme.audio==="metal"){metalGuitar(this,t,midi,d,p,mode!=="vortex"&&mode!=="cryostasis",out,mode==="rupture"||mode==="vortex");return;}
-    if(this.theme.audio==="jazz"){jazzVoice(this,t,midi,d,p,v[3],out);return;}
-    if(this.theme.audio==="alternative"){altVoice(this,t,midi,d,p,v[4],out);return;}
-    if(this.theme.audio==="industrial"){indVoice(this,t,midi,d,p,v[5],out,mode==="vortex"?.8:.55);return;}
-    const o=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter(),hz=midiToFreq(midi);
-    o.type=({rupture:"sine",venom:"triangle",arc:"square",parasite:"triangle",vortex:"sawtooth",cryostasis:"sine"})[mode];
-    const start=mode==="rupture"?hz*2:mode==="venom"?hz*1.5:mode==="vortex"?hz*.75:hz;
-    o.frequency.setValueAtTime(start,t);o.frequency.exponentialRampToValueAtTime(mode==="parasite"?hz*1.5:mode==="cryostasis"?hz*1.02:hz,t+d*.7);
-    f.type="lowpass";f.Q.value=.85;f.frequency.setValueAtTime(mode==="arc"?5300:mode==="cryostasis"?4000:1900,t);f.frequency.exponentialRampToValueAtTime(mode==="vortex"?180:mode==="rupture"?300:900,t+d);
-    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(p,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(f);f.connect(g);g.connect(out);o.start(t);o.stop(t+d+.025);
+    return playResonatorPercussion(this,mode,t);
   }
   weaponNote(id){
     if(!this.ctx||this.muted)return;
