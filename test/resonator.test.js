@@ -115,3 +115,5 @@ test("touch timestamp selects its own onset instead of a later dispatch or stale
  assert.equal(m.resonatorSelectionState(990).step,8);assert.equal(m.resonatorSelectionState(1150).step,10);
  assert.equal(resonatorRhythm(m,{},990).step,8);
 });
+
+test("fallback audio clock subtracts latency exactly for live reads and compensates explicit past touches only",()=>{const m=new FluxMusic();m.ctx={currentTime:5,baseLatency:.02,outputLatency:.08};for(let i=0;i<100;i++)assert.ok(Math.abs(m.resonatorAudibleTime()-4.9)<1e-9);const old=performance.now()-50;const t=m.resonatorAudibleTime(old);assert.ok(t<=4.850001&&t>4.82);assert.ok(Math.abs(m.resonatorAudibleTime(Date.now())-4.9)<1e-9);});

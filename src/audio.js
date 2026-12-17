@@ -603,10 +603,11 @@ export class FluxMusic {
   // projectile launch. Never extrapolate timing from an average BPM.
   // AudioContext.currentTime is the rendering head, not the sound currently heard.
   // Use the hardware presentation timestamp when available; fall back to reported latency.
-  resonatorAudibleTime(at=globalThis.performance?.now?.()){
+  resonatorAudibleTime(at){
+    const wall=globalThis.performance?.now?.(),eventTime=Number.isFinite(at)?at:wall;
     const c=this.ctx,now=c?.currentTime;if(!Number.isFinite(now))return undefined;
-    let t;try{const stamp=c.getOutputTimestamp?.();if(stamp&&stamp.performanceTime>0&&Number.isFinite(stamp.contextTime)&&Number.isFinite(at)&&Math.abs(at-stamp.performanceTime)<2000)t=stamp.contextTime+(at-stamp.performanceTime)/1000;}catch{}
-    if(!Number.isFinite(t)){const wall=globalThis.performance?.now?.(),elapsed=Number.isFinite(wall)&&Number.isFinite(at)?Math.max(0,Math.min(.25,(wall-at)/1000)):0;t=now-Math.max(0,c.baseLatency||0)-Math.max(0,c.outputLatency||0)-elapsed;}
+    let t;try{const stamp=c.getOutputTimestamp?.();if(stamp&&stamp.performanceTime>0&&Number.isFinite(stamp.contextTime)&&Number.isFinite(eventTime)&&Math.abs(eventTime-stamp.performanceTime)<2000)t=stamp.contextTime+(eventTime-stamp.performanceTime)/1000;}catch{}
+    if(!Number.isFinite(t)){const elapsed=Number.isFinite(wall)&&Number.isFinite(at)&&Math.abs(wall-at)<2000?Math.max(0,Math.min(.25,(wall-at)/1000)):0;t=now-Math.max(0,c.baseLatency||0)-Math.max(0,c.outputLatency||0)-elapsed;}
     // The common master compressor adds a fixed 6 ms lookahead.
     return Math.max(0,Math.min(now,t)-(this.comp?.006:0));
   }
