@@ -601,7 +601,16 @@ export class FluxMusic {
   }
   // The same scheduled event drives percussion and the next simulation frame's
   // projectile launch. Never extrapolate timing from an average BPM.
-  resonatorGridState(now=this.ctx?.currentTime){
+  // AudioContext.currentTime is the rendering head, not the sound currently heard.
+  // Use the hardware presentation timestamp when available; fall back to reported latency.
+  resonatorAudibleTime(at=globalThis.performance?.now?.()){
+    const c=this.ctx,now=c?.currentTime;if(!Number.isFinite(now))return undefined;
+    let t;try{const stamp=c.getOutputTimestamp?.();if(stamp&&stamp.performanceTime>0&&Number.isFinite(stamp.contextTime)&&Number.isFinite(at)&&Math.abs(at-stamp.performanceTime)<2000)t=stamp.contextTime+(at-stamp.performanceTime)/1000;}catch{}
+    if(!Number.isFinite(t))t=now-Math.max(0,c.baseLatency||0)-Math.max(0,c.outputLatency||0);
+    // The common master compressor adds a fixed 6 ms lookahead.
+    return Math.max(0,Math.min(now,t)-(this.comp?.006:0));
+  }
+  resonatorGridState(now=this.resonatorAudibleTime()){
     if(!Number.isFinite(now))return null;
     for(let i=this.resonatorGrid.length-1;i>=0;i--)if(this.resonatorGrid[i].t<=now)return this.resonatorGrid[i];
     return null;
@@ -617,13 +626,17 @@ export class FluxMusic {
   }
   _queueResonator(e){
     if(!this.resonatorMode||!this.ctx||e.t<this.ctx.currentTime+.006||this.resonatorQueue.some(q=>q.id===e.id))return;
-    const first=this.resonatorFirstPending;if(!first&&!resonatorFiresAt(this.resonatorMode,e.step))return;
+    const first=this.resonatorFirstPending,regular=resonatorFiresAt(this.resonatorMode,e.step);
+    if(!first&&!regular)return;
+    // Avoid a pickup followed immediately by a regular hit one sixteenth later.
+    // In that case the regular onset is the first attack (at most two grid steps away).
+    if(first&&!regular&&resonatorFiresAt(this.resonatorMode,e.step+1))return;
     this.resonatorFirstPending=false;
     const mode=this.resonatorMode,cancel=this.resonatorNote(mode,e.t);
     this.resonatorQueue.push({...e,mode,cancel,first});
     if(this.resonatorQueue.length>24)this.resonatorQueue.shift();
   }
-  takeResonatorShot(now=this.ctx?.currentTime){
+  takeResonatorShot(now=this.resonatorAudibleTime()){
     if(!Number.isFinite(now))return null;
     let hit=null;while(this.resonatorQueue.length&&this.resonatorQueue[0].t<=now){const e=this.resonatorQueue.shift();if(e.mode===this.resonatorMode&&now-e.t<.13)hit=e;}return hit;
   }

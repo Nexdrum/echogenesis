@@ -70,22 +70,31 @@ test("starting choice requires Labyrinth entry and an available weapon",async()=
 
 test("Rupture emits nonrecursive explosive children and fire rate accelerates emission",()=>{const g={critters:[],shots:[],hazards:[],rings:[],beams:[],_lineClear:()=>true,_damageCritter(){}};const shot={x:0,y:0,angle:0,hue:46,mode:"rupture",dmg:600,stats:{reach:650,effectRate:2,bypass:0}};resonatorInFlight(g,shot,.11);assert.equal(g.shots.length,2);const child=g.shots[0];assert.equal(child.mode,"rupture");assert.ok(child.resonatorChild);assert.ok(child.dmg>0&&child.dmg<shot.dmg);resonatorInFlight(g,child,2);assert.equal(g.shots.length,2);resonatorImpact(g,child);assert.equal(g.hazards.length,0);assert.ok(g.rings.length);});
 
-test("all eight modes fire on the next sixteenth from either selection step, then use their original bar pattern",()=>{
+test("all eight modes fire promptly from either selection step without adjacent pickup double hits, then use their original bar pattern",()=>{
  for(const mode of RESONATOR_MODES)for(let offset=0;offset<2;offset++)for(const preScheduled of [true,false]){
   const m=new FluxMusic(),notes=[],cancelled=[];const step=RESONATOR_SELECTION.indexOf(mode.id)+offset;
   m.ctx={currentTime:1.025};m.resonatorNote=(id,t)=>{notes.push({id,t});return ()=>cancelled.push(t);};
   const grid=Array.from({length:18},(_,i)=>({id:i+1,step:(step+i+1)%16,t:1.10+i*.10,period:.4}));
   if(preScheduled)m.resonatorGrid=grid.slice(0,2);
   m.setResonatorMode(mode.id);
+  const firstIndex=!resonatorFiresAt(mode.id,grid[0].step)&&resonatorFiresAt(mode.id,grid[1].step)?1:0;
   for(const [i,e] of grid.entries()){
    m.ctx.currentTime=e.t-.05;m._queueResonator(e);
    assert.equal(m.takeResonatorShot(),null);
    m.ctx.currentTime=e.t+.001;const hit=m.takeResonatorShot();
-   assert.equal(!!hit,i===0||resonatorFiresAt(mode.id,e.step),mode.id+":"+offset+":"+e.step);
-   if(hit){assert.equal(hit.first,i===0);assert.equal(hit.mode,mode.id);assert.equal(notes.filter(n=>n.t===e.t).length,1);}
+   assert.equal(!!hit,i===firstIndex||(i>firstIndex&&resonatorFiresAt(mode.id,e.step)),mode.id+":"+offset+":"+e.step);
+   if(hit){assert.equal(hit.first,i===firstIndex);assert.equal(hit.mode,mode.id);assert.equal(notes.filter(n=>n.t===e.t).length,1);}
   }
   m.setResonatorMode(null);assert.equal(m.resonatorFirstPending,false);
-  m.setResonatorMode(mode.id);const next={id:99,step:1,t:4,period:.4};m._queueResonator(next);assert.equal(m.resonatorQueue[0].first,true);
+  m.setResonatorMode(mode.id);const next={id:99,step:mode.steps[0],t:4,period:.4};m._queueResonator(next);assert.equal(m.resonatorQueue[0].first,true);
   m.setResonatorMode(null);assert.ok(cancelled.includes(4));m.ctx.currentTime=4.001;assert.equal(m.takeResonatorShot(),null);
  }
+});
+
+test("Resonator color and projectile consume speaker time, not the ahead-of-output render head",()=>{
+ const m=new FluxMusic();m.ctx={currentTime:1.15,baseLatency:.025,outputLatency:.075};m.resonatorGrid=[{t:1,step:0,id:1},{t:1.10,step:2,id:2}];
+ assert.ok(Math.abs(m.resonatorAudibleTime()-1.05)<1e-9);assert.equal(m.resonatorGridState().step,0);
+ m.ctx.getOutputTimestamp=()=>({contextTime:1.025,performanceTime:100});assert.equal(m.resonatorAudibleTime(150),1.075);
+ assert.equal(m.resonatorGridState(m.resonatorAudibleTime(150)).step,0);assert.equal(m.resonatorGridState(m.resonatorAudibleTime(185)).step,2);
+ m.ctx.getOutputTimestamp=undefined;m.resonatorMode="arc";m.resonatorQueue=[{t:1.10,mode:"arc",step:2,id:2}];assert.equal(m.takeResonatorShot(),null);m.ctx.currentTime=1.22;assert.equal(m.takeResonatorShot().step,2);
 });

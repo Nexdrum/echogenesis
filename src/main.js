@@ -146,7 +146,7 @@ const canPlay=()=>game.running&&!game.paused&&!game.pendingEvolve&&!game.over&&(
 const controls=new TwinStickControls({
  move(x,y){game.setMoveVector(x,y);music.setMoveMod(x,y,Math.hypot(x,y)>.01);},
  stopMove(){game.releaseSteering();music.setMoveMod(0,0,false);},
- aim(x,y){game.setAim(x,y);music.setAimMod(x,y,Math.hypot(x,y)>.01);},stopAim(){game.releaseAim();music.setAimMod(0,0,false);}
+ beginAim(){game.beginAim();},aim(x,y){game.setAim(x,y);music.setAimMod(x,y,Math.hypot(x,y)>.01);},stopAim(){game.releaseAim();music.setAimMod(0,0,false);}
 });
 function resetSteering(hard=true){const ids=[controls.moveStick?.id,controls.aimStick?.id];controls.reset();for(const id of ids){if(id!==undefined){try{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}catch{}}}game.releaseSteering(hard);game.releaseAim();}
 function renderSticks(){
