@@ -1,4 +1,4 @@
-import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,resonatorVolleyMode,resonatorImpact,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
+import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,resonatorVolleyMode,resonatorImpact,resonatorDrain,drawResonatorPool,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
 import { ZONE_SCORES } from "./audio.js";
 import { METAL_ART,METAL_LAB_ART,themedHue } from "./metal.js";
@@ -520,7 +520,7 @@ export class Game {
     hit*=1+.05*mutationLevel(p,"beatfiber")*(mastery(p,"beatfiber")?2:1)*(this.beatPulse||0);
     hit*=1+.03*mutationLevel(p,"motionfiber")*(mastery(p,"motionfiber")?2:1)*Math.min(1,Math.hypot(p.vx,p.vy)/Math.max(1,310*p.speedMul));
     if(e.boss&&e.shellT>0){e.shellDamage=(e.shellDamage||0)+hit;if(e.shellDamage>=e.maxHp*.025){e.shellT=0;e.recovery=1.5;this.ui.toast("Crystal shell shattered!");}}
-    this._damageCritter(e,hit,Math.cos(angle)*stats.force,Math.sin(angle)*stats.force,stats.bypass);
+    const dealt=this._damageCritter(e,hit,Math.cos(angle)*stats.force,Math.sin(angle)*stats.force,stats.bypass);
     if(stats.drain){p.hp=Math.min(p.maxHp,p.hp+Math.min(4,hit*stats.drain));p.bioHitAt=this.time;}
     if(e.mass>0){
       if(stats.poison){e.poisonDps=Math.min(hit*stats.poison*6,(e.poisonDps||0)+hit*stats.poison);e.poisonT=3;}
@@ -528,6 +528,7 @@ export class Game {
       if(stats.force>210&&!e.boss)e.stunT=Math.max(e.stunT||0,.14);
     }
     if(stats.resonance){const rad=55+stats.reach*.12;for(const other of this.critters)if(other!==e&&other.mass>0&&other.kind!=="grazer"&&dist2(e.x,e.y,other.x,other.y)<(rad+other.r*.5)**2&&this._lineClear(e.x,e.y,other.x,other.y))this._damageCritter(other,hit*stats.resonance,0,0,stats.bypass);if(this.rings.length<70)this.rings.push({x:e.x,y:e.y,r:12,grow:rad*3,life:.3,max:.3,color:"#c2a0ff"});}
+    return dealt||0;
   }
   _attackWeapon(dt){
     const p=this.player;p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
@@ -715,13 +716,14 @@ export class Game {
     if(e.mass<=0)return;
     if(this.player.choirUntil>this.time)dmg*=mastery(this.player,'choir')?2:1+.12*(this.player.choir||0);
     if(e.kind==='bulwark')dmg*=.68+.32*bypass;if(e.kind==='prismback'&&e.tell<=0)dmg*=.64+.36*bypass;if(e.labKind==='carapace')dmg*=.48+.52*bypass;
-    if(e.boss){if(e.architect&&this.critters.some(c=>c.labKind==="organ"&&c.mass>0))dmg*=.24+.12*bypass;if(e.shellT>0)dmg*=.22+.78*bypass;if(e.recovery>0)dmg*=1.35;e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0){if(e.architect&&e.labPhase<2)this._nextArchitectPhase(e);else this._killCritter(e,true);}return;}
-    if(e.mass-dmg<=4){this._killCritter(e,true);return;}
+    if(e.boss){if(e.architect&&this.critters.some(c=>c.labKind==="organ"&&c.mass>0))dmg*=.24+.12*bypass;if(e.shellT>0)dmg*=.22+.78*bypass;if(e.recovery>0)dmg*=1.35;const dealt=Math.min(e.hp,dmg);e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0){if(e.architect&&e.labPhase<2)this._nextArchitectPhase(e);else this._killCritter(e,true);}return dealt;}
+    if(e.mass-dmg<=4){const dealt=Math.min(e.mass,dmg);this._killCritter(e,true);return dealt;}
     e.mass -= dmg;
     e.flash = 1;
     const kbScale = 1 / (1 + e.mass / 120);
     e.vx += kvx * kbScale; e.vy += kvy * kbScale;
     this._syncR(e);
+    return dmg;
   }
 
   _killCritter(e, byWeapon) {
@@ -1228,7 +1230,7 @@ export class Game {
       const ray=this.labyrinth?roomRayEnd(this._room(),px,py,s.x,s.y,Math.min(8,s.r)):null;if(ray){s.x=ray.x;s.y=ray.y;}
       let dead=false;const dx=s.x-px,dy=s.y-py,dd=dx*dx+dy*dy||1;
       const hits=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!s.hit.has(e)&&this._lineClear(px,py,e.x,e.y,0)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
-      for(const {e,u} of hits){s.hit.add(e);if(s.organ==="mortar"||s.organ==="gravity"||s.organ==="echobud"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}this._weaponHit(e,s.dmg,s.stats,s.angle);if(s.organ==="resonator"){resonatorImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(s.mode==="rupture"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
+      for(const {e,u} of hits){s.hit.add(e);if(s.organ==="mortar"||s.organ==="gravity"||s.organ==="echobud"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}const dealt=this._weaponHit(e,s.dmg,s.stats,s.angle);if(s.organ==="resonator"){if(s.mode==="hemorrhage")resonatorDrain(this,dealt);resonatorImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(["rupture","venom","hemorrhage"].includes(s.mode)){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
       const wall=!!ray?.wall||!this._inside(s.x,s.y,s.r);if(wall)Object.assign(s,this._point(s.x,s.y,s.r));dead=dead||s.remaining<=.01||wall;
       if(dead){if(s.organ==="resonator"&&!s.hit.size)resonatorImpact(this,s);if(s.organ==="echobud"){this._sporeBurst(s);this.hazards.push({kind:"echo",x:s.x,y:s.y,r:72+s.stats.reach*.10,dmg:s.dmg*.60,stats:s.stats,angle:s.angle,life:1.25,tick:.39,repeats:2});}if(s.organ==="mortar")this._sporeBurst(s);if(s.organ==="gravity")this.hazards.push({kind:"gravity",x:s.x,y:s.y,r:100+s.stats.reach*.08,dmg:s.dmg,stats:s.stats,angle:s.angle,life:1.15,tick:0});if(s.acid)this.hazards.push({kind:"acid",x:s.x,y:s.y,r:32+s.stats.reach*.12,dmg:s.dmg*.42,stats:s.stats,angle:s.angle,life:2.2,tick:0});this.shots.splice(j,1);}
     }
@@ -1646,7 +1648,7 @@ export class Game {
     // foods
     ctx.globalCompositeOperation = "lighter";
     for (const f of this.foods) this._drawFood(ctx, f);
-    for(const h of this.hazards||[]){if(h.kind==="resonator"){ctx.save();ctx.globalCompositeOperation="source-over";ctx.globalAlpha=.16*Math.min(1,h.life);ctx.strokeStyle=resonatorMode(h.mode).color;ctx.lineWidth=2;ctx.beginPath();ctx.arc(h.x,h.y,h.r||Math.max(8,(h.target?.r||15)*.8),0,TAU);ctx.stroke();ctx.restore();continue;}ctx.save();ctx.globalCompositeOperation="source-over";const acid=h.kind==="acid",r=acid?h.r:12,fade=Math.min(1,h.life*.8);const gr=ctx.createRadialGradient(h.x,h.y,0,h.x,h.y,r);gr.addColorStop(0,acid?"rgba(81,126,50,.15)":"rgba(147,93,210,.26)");gr.addColorStop(.7,acid?"rgba(73,112,45,.09)":"rgba(147,93,210,.14)");gr.addColorStop(1,"transparent");ctx.globalAlpha=fade;ctx.fillStyle=gr;ctx.beginPath();ctx.arc(h.x,h.y,r,0,TAU);ctx.fill();ctx.strokeStyle=acid?"rgba(135,175,86,.17)":"rgba(174,143,235,.35)";ctx.lineWidth=1;ctx.stroke();ctx.restore();}
+    for(const h of this.hazards||[]){if(h.kind==="resonator"){if(h.mode==="venom"||h.mode==="hemorrhage"){drawResonatorPool(ctx,h);continue;}ctx.save();ctx.globalCompositeOperation="source-over";ctx.globalAlpha=.16*Math.min(1,h.life);ctx.strokeStyle=resonatorMode(h.mode).color;ctx.lineWidth=2;ctx.beginPath();ctx.arc(h.x,h.y,h.r||Math.max(8,(h.target?.r||15)*.8),0,TAU);ctx.stroke();ctx.restore();continue;}ctx.save();ctx.globalCompositeOperation="source-over";const acid=h.kind==="acid",r=acid?h.r:12,fade=Math.min(1,h.life*.8);const gr=ctx.createRadialGradient(h.x,h.y,0,h.x,h.y,r);gr.addColorStop(0,acid?"rgba(81,126,50,.15)":"rgba(147,93,210,.26)");gr.addColorStop(.7,acid?"rgba(73,112,45,.09)":"rgba(147,93,210,.14)");gr.addColorStop(1,"transparent");ctx.globalAlpha=fade;ctx.fillStyle=gr;ctx.beginPath();ctx.arc(h.x,h.y,r,0,TAU);ctx.fill();ctx.strokeStyle=acid?"rgba(135,175,86,.17)":"rgba(174,143,235,.35)";ctx.lineWidth=1;ctx.stroke();ctx.restore();}
     // Distinct organic projectile silhouettes, not generic luminous dots.
     for(const s of this.shots){
       if(s.organ==="resonator"){drawResonatorProjectile(ctx,s);continue;}

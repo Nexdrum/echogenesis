@@ -1,7 +1,7 @@
 import {drawOrganism,drawWeaponOrgan,initWeaponVisual,resetBodyRig} from "../src/biology.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {RESONATOR_MODES,RESONATOR_FILLER,RESONATOR_SELECTION,resonatorVolleyMode,resonatorFiresAt,resonatorInFlight,resonatorModeAt,resonatorMode,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorInterval,resonatorImpact,updateResonatorField,resonatorTissue,resonatorOutline} from "../src/resonator.js";
+import {RESONATOR_MODES,RESONATOR_FILLER,RESONATOR_SELECTION,resonatorVolleyMode,resonatorFiresAt,resonatorInFlight,resonatorModeAt,resonatorMode,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,advanceResonator,resonatorInterval,resonatorImpact,resonatorDrain,updateResonatorField,resonatorTissue,resonatorOutline} from "../src/resonator.js";
 import {availableWeapons,WEAPONS,weaponStats} from "../src/game.js";
 import {META_CATALOG,MetaProgress} from "../src/meta.js";
 import {FluxMusic} from "../src/audio.js";
@@ -28,9 +28,9 @@ test("100 Super DNA unlock is not in the ordinary pool until purchased",()=>{
 });
 test("secondary effects retain projectile mode after release and refresh bounded attached fields",()=>{
  const e={kind:"hunter",mass:10,x:0,y:0,r:20,vx:0,vy:0,hp:1000},g={critters:[e],hazards:[],rings:[],beams:[],shots:[],_lineClear:()=>true,_damageCritter(e,d){e.hp-=d;}};
- const shot={x:0,y:0,mode:"venom",dmg:100,angle:0,stats:{reach:650,effectRate:2,pierce:0,bypass:0}};
- resonatorImpact(g,shot,e);resonatorImpact(g,shot,e);assert.equal(g.hazards.length,1);const h=g.hazards[0];assert.equal(h.interval,.18);
- updateResonatorField(g,h,.01);assert.equal(e.hp,968);assert.equal(g.rings[0].color,resonatorMode("venom").color);
+ const shot={x:0,y:0,mode:"arc",dmg:100,angle:0,stats:{reach:650,effectRate:2,pierce:0,bypass:0}};
+ resonatorImpact(g,shot,e);resonatorImpact(g,shot,e);assert.equal(g.hazards.length,1);const h=g.hazards[0];assert.equal(h.interval,.15);
+ updateResonatorField(g,h,.01);assert.equal(e.hp,963);assert.equal(g.beams[0].color,resonatorMode("arc").color);
  for(const mode of ["rupture","arc","vortex","cryostasis","parasite","hemorrhage","inferno"]){resonatorImpact(g,{...shot,mode},e);const h=g.hazards.at(-1);updateResonatorField(g,h,.01);assert.ok(Number.isFinite(h.tick));}
  assert.ok(e.frostT>0);assert.ok(g.beams.length);assert.ok(g.shots.some(s=>s.resonatorChild&&s.mode==="parasite"));
 });
@@ -155,4 +155,25 @@ test("tap survives audio rendering lead time, but hard reset cancels outstanding
  const m=new FluxMusic(),cancelled=[];m.ctx={currentTime:1,outputLatency:.08};m.resonatorNote=(id,t)=>()=>cancelled.push(id);
  m.resonatorGrid=[{t:1.05,step:0,id:1,period:.4}];m.setResonatorMode("rupture");m.ctx.currentTime=1.08;m.endResonatorHold(1);assert.equal(m.takeResonatorShot(),null);m.ctx.currentTime=1.14;assert.equal(m.takeResonatorShot().shotMode,"rupture");
  m.resonatorGrid=[{t:1.2,step:2,id:2,period:.4}];m.setResonatorMode("arc");m.endResonatorHold(1);m.setResonatorMode(null);assert.deepEqual(cancelled,["arc"]);m.ctx.currentTime=1.4;assert.equal(m.takeResonatorShot(),null);
+});
+
+test("Venom explodes and leaves stationary poison that persists without a target",()=>{
+ const enemy=(x)=>({kind:"hunter",mass:1000,x,y:0,r:10,hp:1000});
+ const a=enemy(0),b=enemy(45),far=enemy(500),g={critters:[a,b,far],hazards:[],rings:[],beams:[],shots:[],_lineClear:()=>true,_damageCritter(e,d){e.hp-=d;return d;}};
+ const shot={x:0,y:0,mode:"venom",dmg:100,angle:0,stats:{reach:650,effectRate:2,pierce:0,bypass:0}};
+ resonatorImpact(g,shot,a);assert.equal(a.hp,955);assert.equal(b.hp,955);assert.equal(far.hp,1000);
+ const h=g.hazards[0];assert.equal(h.life,3);assert.equal(h.interval,.18);assert.equal(h.target,undefined);assert.ok(h.r>95);
+ a.x=500;b.x=40;h.tick=0;updateResonatorField(g,h,.01);assert.equal(h.x,0);assert.equal(a.hp,955);assert.equal(b.hp,923);
+ b.mass=0;h.tick=0;updateResonatorField(g,h,.01);assert.equal(h.life,3);
+ resonatorImpact(g,{...shot,x:500});assert.equal(g.hazards.length,2);assert.equal(g.hazards[1].x,500);
+});
+test("Hemorrhage pools drain actual damage, heal without overfilling, never stack bleed or heal empty water",()=>{
+ const a={kind:"hunter",mass:1000,x:0,y:0,r:10,hp:1000},b={...a,x:40},p={hp:50,maxHp:100};
+ const g={player:p,time:1,critters:[a,b],hazards:[],rings:[],beams:[],shots:[],_lineClear:()=>true,_damageCritter(e,d){const actual=d*.5;e.hp-=actual;return actual;}};
+ const shot={x:0,y:0,mode:"hemorrhage",dmg:100,angle:0,stats:{reach:650,effectRate:1,pierce:0,bypass:0}};
+ resonatorImpact(g,shot,a);assert.equal(p.hp,51.125);assert.equal(a.hp,977.5);assert.equal(b.hp,977.5);
+ const h=g.hazards[0];h.tick=0;updateResonatorField(g,h,.01);assert.equal(p.hp,51.725);assert.equal(h.stacks,undefined);
+ a.x=b.x=500;h.tick=0;updateResonatorField(g,h,.01);assert.equal(p.hp,51.725);assert.equal(h.x,0);
+ p.hp=99;assert.equal(resonatorDrain(g,1000),1);assert.equal(p.hp,100);assert.equal(resonatorDrain(g,1000),0);
+ resonatorImpact(g,shot);assert.equal(g.hazards.length,1);assert.equal(h.life,3);
 });
