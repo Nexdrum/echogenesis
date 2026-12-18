@@ -185,10 +185,9 @@ test("resume a held Resonator without a new pickup and without stale mutation-wi
  m.ctx.currentTime=2.1;const filler=m.takeResonatorShot();assert.equal(filler.shotMode,"universal");assert.equal(filler.first,false);
  m.ctx.currentTime=2.2;assert.equal(m.takeResonatorShot().shotMode,"venom");
 });
-test("fractional vampire healing accumulates and visible feedback reports sub-HP recovery",()=>{
- const p={hp:50,maxHp:100,x:1,y:2,r:20},g={player:p,time:0,floaters:[],_floater(x,y,text,color){this.floaters.push({x,y,text,color,life:1.1});}};
+test("fractional vampire healing accumulates without floating HP text",()=>{
+ const p={hp:50,maxHp:100,x:1,y:2,r:20},g={player:p,time:1,floaters:[],_floater(){throw Error("Unexpected floating HP text");}};
  for(let i=0;i<4;i++)assert.equal(resonatorDrain(g,10),.25);
- assert.equal(p.hp,51);assert.equal(g.floaters.length,1);assert.equal(g.floaters[0].text,"+1 HP");
- g.floaters[0].life=.5;resonatorDrain(g,10);assert.equal(g.floaters.at(-1).text,"+0.25 HP");
- assert.equal(resonatorDrain(g,0),0);assert.equal(p.hp,51.25);
+ assert.equal(p.hp,51);assert.equal(p.bioHealAt,1);assert.equal(g.floaters.length,0);
+ assert.equal(resonatorDrain(g,10),.25);assert.equal(resonatorDrain(g,0),0);assert.equal(p.hp,51.25);
 });

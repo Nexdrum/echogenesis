@@ -34,12 +34,7 @@ function damage(g,e,h,amount){if(alive(e))return g._damageCritter(e,h.dmg*amount
 export function resonatorDrain(g,damage,cap=4){
  const p=g.player;if(!p||p.hp<=0||g.over||!Number.isFinite(damage)||damage<=0)return 0;
  const heal=Math.max(0,Math.min(p.maxHp-p.hp,damage*.025,cap));
- if(heal>0){p.hp+=heal;p.bioHealAt=g.time;
-  // Display actual recovered HP, including fractions; combine rapid pool ticks.
-  const recent=g.floaters?.find(f=>f.vampiric&&f.life>.75);
-  if(recent){recent.amount+=heal;recent.text="+"+Number(recent.amount.toFixed(2))+" HP";}
-  else if(g._floater){g._floater(p.x,p.y-(p.r||20)-12,"+"+Number(heal.toFixed(2))+" HP","#ff7796");const f=g.floaters?.at(-1);if(f){f.vampiric=true;f.amount=heal;}}
- }
+ if(heal>0){p.hp+=heal;p.bioHealAt=g.time;}
  return heal;
 }
 const isPool=id=>id==="venom"||id==="hemorrhage";
