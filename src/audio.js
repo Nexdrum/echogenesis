@@ -628,14 +628,14 @@ export class FluxMusic {
     return best;
   }
   _resetResonatorGrid(){this.setResonatorMode(null);this.resonatorGrid=[];}
-  setResonatorMode(mode){
+  setResonatorMode(mode,initial=true){
     if(mode&&mode===this.resonatorMode)return;
     const now=this.ctx?.currentTime;
     // Hard stop (pause, weapon swap, reset) discards even committed taps.
     for(const e of this.resonatorQueue)if((!mode||!e.committed)&&e.t>now)e.cancel?.();
     this.resonatorQueue=mode?this.resonatorQueue.filter(e=>e.committed):[];
     if(!mode)this.resonatorTaps=[];
-    this.resonatorMode=mode;this.resonatorFirstPending=!!mode;
+    this.resonatorMode=mode;this.resonatorFirstPending=!!mode&&initial;
     if(mode&&Number.isFinite(now))for(const e of this.resonatorGrid)if(e.t>=now+.006)this._queueResonator(e);
   }
   endResonatorHold(angle){

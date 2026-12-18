@@ -177,3 +177,18 @@ test("Hemorrhage pools drain actual damage, heal without overfilling, never stac
  p.hp=99;assert.equal(resonatorDrain(g,1000),1);assert.equal(p.hp,100);assert.equal(resonatorDrain(g,1000),0);
  resonatorImpact(g,shot);assert.equal(g.hazards.length,1);assert.equal(h.life,3);
 });
+
+test("resume a held Resonator without a new pickup and without stale mutation-window notes",()=>{
+ const m=new FluxMusic(),notes=[],cancelled=[];m.ctx={currentTime:1};m.resonatorNote=(id,t)=>{notes.push([id,t]);return ()=>cancelled.push(t);};
+ m.resonatorGrid=[{t:1.1,step:1,id:1,period:.4}];m.setResonatorMode("venom");m.setResonatorMode(null);assert.deepEqual(cancelled,[1.1]);assert.equal(m.resonatorQueue.length,0);
+ m.ctx.currentTime=2;m.resonatorGrid=[{t:2.1,step:2,id:2,period:.4},{t:2.2,step:4,id:3,period:.4}];m.setResonatorMode("venom",false);
+ m.ctx.currentTime=2.1;const filler=m.takeResonatorShot();assert.equal(filler.shotMode,"universal");assert.equal(filler.first,false);
+ m.ctx.currentTime=2.2;assert.equal(m.takeResonatorShot().shotMode,"venom");
+});
+test("fractional vampire healing accumulates and visible feedback reports sub-HP recovery",()=>{
+ const p={hp:50,maxHp:100,x:1,y:2,r:20},g={player:p,time:0,floaters:[],_floater(x,y,text,color){this.floaters.push({x,y,text,color,life:1.1});}};
+ for(let i=0;i<4;i++)assert.equal(resonatorDrain(g,10),.25);
+ assert.equal(p.hp,51);assert.equal(g.floaters.length,1);assert.equal(g.floaters[0].text,"+1 HP");
+ g.floaters[0].life=.5;resonatorDrain(g,10);assert.equal(g.floaters.at(-1).text,"+0.25 HP");
+ assert.equal(resonatorDrain(g,0),0);assert.equal(p.hp,51.25);
+});

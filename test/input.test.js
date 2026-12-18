@@ -14,3 +14,5 @@ test("aim pointerdown signals exactly once, before any drag or dead zone",()=>{c
 test("aim touch timestamp survives independent pointer routing",()=>{const {c}=fixture();let at;c.actions.beginAim=t=>at=t;c.down(1,300,200,123.5);assert.equal(at,123.5);});
 
 test("pointer release commits taps but cancel and reset do not",()=>{const {c}=fixture();const events=[];c.actions.stopAim=commit=>events.push(commit);c.down(1,300,200);c.up(1);c.down(2,300,200);c.up(2,false);c.down(3,300,200);c.reset();assert.deepEqual(events,[true,false,false]);});
+
+test("mutation control reset preserves only the actual aim pointer and still handles its release",()=>{const {c}=fixture();const events=[];c.actions.stopAim=commit=>events.push(commit);c.down(1,100,100);c.down(2,300,100);c.reset(true);assert.equal(c.moveStick,null);assert.equal(c.aimStick.id,2);assert.deepEqual(events,[]);c.up(2,false);assert.equal(c.aimStick,null);assert.deepEqual(events,[false]);});

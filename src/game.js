@@ -476,7 +476,9 @@ export class Game {
   // clock as the outline, never an earlier frame or previous locked color.
   beginAim(at){const p=this.player;if(!p||p.weaponId!=="resonator"||this.aim.active)return;lockResonator(p,resonatorRhythm(this.music,this.rhythm,at));this.aim.active=true;this.music.setResonatorMode?.(p.resonatorMode);}
   setAim(x,y){const d=Math.hypot(x,y);if(d>.01){const start=!this.aim.active;this.aim={x:x/d,y:y/d,active:true};if(this.player){this.player.aimFace=Math.atan2(y,x);if(start&&this.player.weaponId==="resonator"){lockResonator(this.player,resonatorRhythm(this.music,this.rhythm));this.music.setResonatorMode?.(this.player.resonatorMode);}}}/* Neutral stick retains the last valid direction and active trigger. Only releaseAim ends the hold. */}
-  releaseAim(commit=false){if(commit&&this.aim.active&&this.player?.weaponId==="resonator"&&this.music.endResonatorHold)this.music.endResonatorHold(Math.atan2(this.aim.y,this.aim.x));else this.music.setResonatorMode?.(null);this.aim.active=false;releaseResonator(this.player);releaseWeaponVisual(this.player);}
+  suspendMutationAim(){const p=this.player;if(!this.aim.active||p?.weaponId!=="resonator"||!p.resonatorMode)return false;if(!this.mutationAimSuspended){this.mutationAimSuspended=true;this.music.setResonatorMode?.(null);releaseWeaponVisual(p);}return true;}
+  resumeMutationAim(){if(!this.mutationAimSuspended)return false;this.mutationAimSuspended=false;const p=this.player;if(!this.aim.active||p?.weaponId!=="resonator"||!p.resonatorMode)return false;this.music.setResonatorMode?.(p.resonatorMode,false);p.resonatorFallbackStep=resonatorRhythm(this.music,this.rhythm).step;p.resonatorFallbackFirst=false;p.weaponCd=0;return true;}
+  releaseAim(commit=false){this.mutationAimSuspended=false;if(commit&&this.aim.active&&this.player?.weaponId==="resonator"&&this.music.endResonatorHold)this.music.endResonatorHold(Math.atan2(this.aim.y,this.aim.x));else this.music.setResonatorMode?.(null);this.aim.active=false;releaseResonator(this.player);releaseWeaponVisual(this.player);}
   slotCapacity(){return this.tutorial?1:weaponSlotCapacity(this.meta?.profile);}
   loadout(){const p=this.player;if(!p)return [];if(!Array.isArray(p.weaponSlots))p.weaponSlots=p.weaponId?[p.weaponId]:[];return p.weaponSlots;}
   needsReplacement(id){const slots=this.loadout();return !this.tutorial&&!slots.includes(id)&&slots.length>=this.slotCapacity();}
@@ -491,6 +493,7 @@ export class Game {
   }
   _activateWeapon(id){
     const p=this.player;if(!availableWeapons(this.tutorial?null:this.meta?.profile).some(w=>w.id===id))return false;
+    if(this.mutationAimSuspended){if(id===p.weaponId){initWeaponVisual(p);return true;}this.releaseAim();}
     const cooldown=p.weaponCd||0;p.weaponId=id;p.weaponCd=cooldown;p.attackT=0;p.prismTarget=null;p.prismCharge=0;p.prismNodes={};releaseResonator(p);this.music.setResonatorMode?.(null);if(id==="resonator"&&this.aim.active){lockResonator(p,resonatorRhythm(this.music,this.rhythm));this.music.setResonatorMode?.(p.resonatorMode);}initWeaponVisual(p);
     p.weaponHistory=[...new Set([...(p.weaponHistory||[]),id])];this._checkCollection();return true;
   }
@@ -531,6 +534,7 @@ export class Game {
     return dealt||0;
   }
   _attackWeapon(dt){
+    if(this.pendingEvolve||this.mutationAimSuspended)return;
     const p=this.player;p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
     const resonating=p.weaponId==="resonator",rr=resonating?resonatorRhythm(this.music,this.rhythm):null;let volley=null;
     if(!this.aim.active){releaseWeaponVisual(p);releaseResonator(p);p.prismTarget=null;p.prismCharge=0;p.prismNodes={};if(resonating&&rr.clocked)volley=this.music.takeResonatorShot();if(!volley)return;}

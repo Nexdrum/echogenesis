@@ -64,7 +64,7 @@ const ui = {
   tutorial(s){$("tutorialGuide").hidden=false;$("tutorialStep").textContent=`TUTORIAL ${s.step} / ${s.total}`;$("tutorialTitle").textContent=s.title;$("tutorialBody").textContent=s.body;},
   tutorialComplete(){resetSteering();$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=false;},
   evolve(picks, type="mutation") {
-    resetSteering(false);music.setBossTell(0);if(game.tutorial)$("tutorialGuide").hidden=true;
+    suspendMutationControls();music.setBossTell(0);if(game.tutorial)$("tutorialGuide").hidden=true;
     replacement=null;$("replacementActions").hidden=true;$("evolveCards").classList.remove("replacement-grid");$("evoHeading").textContent=type==="form"?"Metamorphosis":type==="secret"?"Discovered organ":"New adaptation";
     $("evoPrompt").textContent=type==="form"?"Guardian defeated! Grow another major body adaptation. All earlier anatomy and bonuses remain.":game.tutorial?"DNA upgrades fill growth nodes. Passive upgrades stay with you even when changing weapons. At level 10, another duplicate unlocks a super form.":type==="secret"?"This organ is permanently unlocked. Equip it or leave it for a later run.":"Choose a passive adaptation or acquire a weapon.";
     const ov = $("evolveOverlay"), box = $("evolveCards");
@@ -108,7 +108,7 @@ function renderWeaponSlots(slots){
  if(key===lastLoadout)return;lastLoadout=key;strip.style.setProperty("--slot-columns",Math.max(1,Math.min(7,slots.length)));strip.replaceChildren();
  slots.forEach((w,i)=>{const btn=document.createElement("button");btn.className="weapon-slot"+(w?.active?" equipped":"")+(w?"":" empty");btn.textContent=w?.glyph||"+";btn.title=w?.name||"Empty weapon slot";btn.setAttribute("aria-label",w?(w.active?"Equipped ":"Equip ")+w.name:"Empty weapon slot "+(i+1));btn.setAttribute("aria-pressed",String(!!w?.active));if(w){btn.style.setProperty("--weapon-hue",w.hue);if(w.id==="resonator")btn.classList.add("resonator-icon");}btn.disabled=!w;bindChoiceButton(btn,()=>{if(game.switchWeapon(i)){lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}});strip.append(btn);});
 }
-function finishChoice(){if(!game.pendingEvolve){replacement=null;$("evolveOverlay").hidden=true;$("replacementActions").hidden=true;$("evolveCards").classList.remove("replacement-grid");resetSteering(false);if(game.tutorial)$("tutorialGuide").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}}
+function finishChoice(){if(!game.pendingEvolve){replacement=null;$("evolveOverlay").hidden=true;$("replacementActions").hidden=true;$("evolveCards").classList.remove("replacement-grid");resumeMutationControls();if(game.tutorial)$("tutorialGuide").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}}
 function showReplacement(m,type){
  replacement={m,type,index:null};
  $("evoHeading").textContent="Replace a weapon";
@@ -146,16 +146,25 @@ const canPlay=()=>game.running&&!game.paused&&!game.pendingEvolve&&!game.over&&(
 const controls=new TwinStickControls({
  move(x,y){game.setMoveVector(x,y);music.setMoveMod(x,y,Math.hypot(x,y)>.01);},
  stopMove(){game.releaseSteering();music.setMoveMod(0,0,false);},
- beginAim(at){game.beginAim(at);},aim(x,y){game.setAim(x,y);music.setAimMod(x,y,Math.hypot(x,y)>.01);},stopAim(commit){game.releaseAim(commit);music.setAimMod(0,0,false);}
+ beginAim(at){game.beginAim(at);},aim(x,y){game.setAim(x,y);if(!game.pendingEvolve)music.setAimMod(x,y,Math.hypot(x,y)>.01);},stopAim(commit){game.releaseAim(commit);music.setAimMod(0,0,false);}
 });
 function resetSteering(hard=true){const ids=[controls.moveStick?.id,controls.aimStick?.id];controls.reset();for(const id of ids){if(id!==undefined){try{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}catch{}}}game.releaseSteering(hard);game.releaseAim();}
+// Keep the captured right pointer through the overlay, but stop combat audio.
+function suspendMutationControls(){
+ if(!controls.aimStick||!game.suspendMutationAim()){resetSteering(false);return;}
+ const moveId=controls.moveStick?.id;controls.reset(true);if(moveId!==undefined){try{if(canvas.hasPointerCapture(moveId))canvas.releasePointerCapture(moveId);}catch{}}game.releaseSteering(false);music.setAimMod(0,0,false);
+}
+function resumeMutationControls(){
+ if(controls.aimStick&&game.resumeMutationAim()){const s=controls.aimStick;music.setAimMod(s.dx,s.dy,Math.hypot(s.dx,s.dy)>.01);return;}
+ resetSteering(false);
+}
 function renderSticks(){
  for(const [id,s] of [["moveStick",controls.moveStick],["aimStick",controls.aimStick]]){const el=$(id);el.hidden=!s||!game.running||game.paused||game.pendingEvolve||game.over||(game.won&&!game.postAscension);if(s){el.style.left=s.x+"px";el.style.top=s.y+"px";el.firstElementChild.style.transform="translate("+s.dx*38+"px,"+s.dy*38+"px)";}}
  requestAnimationFrame(renderSticks);
 }
 renderSticks();
 canvas.addEventListener("pointerdown",e=>{if(!canPlay())return;e.preventDefault();controls.down(e.pointerId,e.clientX,e.clientY,e.timeStamp);try{canvas.setPointerCapture(e.pointerId);}catch{}});
-canvas.addEventListener("pointermove",e=>{if(canPlay())controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
+canvas.addEventListener("pointermove",e=>{if(canPlay()||(game.pendingEvolve&&game.mutationAimSuspended&&controls.aimStick?.id===e.pointerId))controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
 for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId,event==="pointerup"&&canPlay()));
 addEventListener("blur",()=>resetSteering());
 // Block multi-finger browser zoom while allowing normal one-finger menu scrolling.
