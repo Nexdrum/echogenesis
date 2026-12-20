@@ -85,7 +85,7 @@ export class FluxMusic {
     this.ctx = null;
     this.muted = false;
     this.theme=resolveTheme("original");this.scorePack=SCORE_PACKS[this.theme.audio];this.musicVolume=1;this.sfxVolume=1;
-    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.resonatorGrid=[];this.resonatorQueue=[];this.resonatorTaps=[];this.resonatorMode=null;this.resonatorFirstPending=false;this.resonatorSerial=0;this.currentBpm=92;this.polyrhythmMode=false;this.polyDrumQueue=[];this.polyPendingPads=new Set();
+    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.resonatorGrid=[];this.resonatorQueue=[];this.resonatorTaps=[];this.resonatorMode=null;this.resonatorFirstPending=false;this.resonatorSerial=0;this.currentBpm=92;this.polyrhythmMode=false;this.polyDrumQueue=[];this.polyPendingPads=new Set();this.polyPlayedPads=new Map();
     this.intensity = 0.4; // 0..1 driven by combo + depth
     this.combo = 0;
     this.step = 0;
@@ -629,15 +629,34 @@ export class FluxMusic {
     return best;
   }
   polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/(best.period/8))}:null;}
-  polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,out=this.weaponInstrumentBus||this.weaponOut;if(pad==="kick"){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.35,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.24,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
+  polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,out=this.weaponInstrumentBus||this.weaponOut;if(pad==="kick"){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.55,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.24,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
   polyVoice(style,entry){if(!this.ctx||this.muted)return;const t=this.ctx.currentTime+.008,z=this.score(),chord=entry.chord||z.pad[0],root=entry.root??z.root;const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);const index=style==="heavy"?0:entry.step%chord.length,oct=style==="heavy"?-12:style==="rapid"?36:24,midi=root+oct+chord[index],out=this.weaponInstrumentBus||this.weaponOut,notes=style==="harmonic"?chord.slice(0,3).map(n=>root+oct+n):[midi];for(const n of notes){if(this.theme.audio==="jazz"){jazzVoice(this,t,n,.18,.10,({heavy:"bass",rapid:"vibe",hybrid:"piano",syncopated:"horn",harmonic:"organ"})[style],out);}else if(this.theme.audio==="alternative"){altVoice(this,t,n,.22,.10,({heavy:"bass",rapid:"harmonic",hybrid:"steel",syncopated:"nylon",harmonic:"piano"})[style],out);}else if(this.theme.audio==="industrial"){indVoice(this,t,n,.15,.10,({heavy:"bass",rapid:"spark",hybrid:"pulse",syncopated:"fm",harmonic:"alarm"})[style],out,.6);}else{const c=this.ctx,o=c.createOscillator(),gain=c.createGain();o.type=style==="heavy"?"sine":style==="rapid"?"triangle":style==="syncopated"?"square":style==="harmonic"?"sine":"sawtooth";if(this.theme.audio==="metal"&&style!=="heavy")o.type=style==="rapid"?"square":"sawtooth";o.frequency.value=midiToFreq(n);gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(style==="harmonic"?.028:.075,t+.006);gain.gain.exponentialRampToValueAtTime(.0001,t+(style==="heavy"?.24:.14));o.connect(gain);gain.connect(out);o.start(t);o.stop(t+.25);}}}
-  // Live input cannot be scheduled into audio already rendered. Use the nearest
-  // still-schedulable actual sixteenth, or await the next scheduler entry.
-  queuePolyDrum(pad,at){if(!this.polyrhythmMode||!["kick","snare"].includes(pad)||!this.ctx)return false;const now=this.ctx.currentTime,heard=this.resonatorAudibleTime(at)??now;let best=null,d=Infinity;for(const e of this.resonatorGrid){if(e.t<now+.006)continue;const delta=Math.abs(e.t-heard);if(delta<d){best=e;d=delta;}}if(best)this._schedulePolyDrum(pad,best);else this.polyPendingPads.add(pad);return true;}
-  _schedulePolyDrum(pad,e){if(this.polyDrumQueue.some(q=>q.id===e.id&&q.pad===pad))return;const cancel=this.polyDrum(pad,e.t);this.polyDrumQueue.push({...e,pad,cancel});this.polyDrumQueue.sort((a,b)=>a.t-b.t);}
-  _queuePendingPolyDrums(e){if(!this.polyrhythmMode||!this.polyPendingPads.size||e.t<this.ctx.currentTime+.006)return;for(const pad of this.polyPendingPads)this._schedulePolyDrum(pad,e);this.polyPendingPads.clear();}
+  // Judge against the audible clock, including onsets already rendered.
+  // Keep the musical cell even when a live sound must start ASAP rather than
+  // in the past. This avoids an entire sixteenth of extra input latency.
+  queuePolyDrum(pad,at){
+    if(!this.polyrhythmMode||!["kick","snare"].includes(pad)||!this.ctx)return false;
+    const heard=this.resonatorAudibleTime(at)??this.ctx.currentTime;
+    let best=null,d=Infinity;
+    for(const e of this.resonatorGrid){const delta=Math.abs(e.t-heard);if(delta<d-1e-9||Math.abs(delta-d)<=1e-9&&(!best||e.t>best.t)){best=e;d=delta;}}
+    // During a clock reset/stall, wait for a real new grid event, not a stale note.
+    if(best&&d<=(best.period||.5)/8+.012)this._schedulePolyDrum(pad,best);
+    else this.polyPendingPads.add(pad);
+    return true;
+  }
+  _schedulePolyDrum(pad,e){
+    const key=e.id+":"+pad,now=this.ctx.currentTime;
+    for(const [k,t] of this.polyPlayedPads)if(t<now-3)this.polyPlayedPads.delete(k);
+    if(this.polyPlayedPads.has(key))return;
+    this.polyPlayedPads.set(key,e.t);
+    const playTime=Math.max(e.t,now+.003),cancel=this.polyDrum(pad,playTime);
+    // The intended onset is the game/recording time; playTime is only the
+    // earliest possible physical sound. Never reassign a late tap to another cell.
+    this.polyDrumQueue.push({...e,pad,playTime,cancel});this.polyDrumQueue.sort((a,b)=>a.t-b.t);
+  }
+  _queuePendingPolyDrums(e){if(!this.polyrhythmMode||!this.polyPendingPads.size||e.t<this.ctx.currentTime+.003)return;for(const pad of this.polyPendingPads)this._schedulePolyDrum(pad,e);this.polyPendingPads.clear();}
   takePolyDrums(now=this.resonatorAudibleTime()){if(!Number.isFinite(now))return [];const due=[];while(this.polyDrumQueue.length&&this.polyDrumQueue[0].t<=now){const e=this.polyDrumQueue.shift();if(now-e.t<.25)due.push(e);}return due;}
-  clearPolyDrums(){const now=this.ctx?.currentTime;for(const e of this.polyDrumQueue||[])if(e.t>now)e.cancel?.();this.polyDrumQueue=[];this.polyPendingPads?.clear();}
+  clearPolyDrums(){const now=this.ctx?.currentTime;for(const e of this.polyDrumQueue||[])if(e.playTime>now)e.cancel?.();this.polyDrumQueue=[];this.polyPendingPads?.clear();this.polyPlayedPads?.clear();}
   _resetResonatorGrid(){this.clearPolyDrums();this.setResonatorMode(null);this.resonatorGrid=[];}
   setResonatorMode(mode,initial=true){
     if(mode&&mode===this.resonatorMode)return;
