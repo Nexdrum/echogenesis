@@ -36,6 +36,7 @@ export function polyStep(g,entry,stats){
   const st=q.stats,targets=g.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
   g.music.polyVoice?.(q.style,entry);
   if(!targets.length)continue;
+  q.firedAt=Number.isFinite(g.time)?g.time:0;
   const rate=Math.max(1,st.effectRate||1),repeats=Math.floor(rate);q.extra=(q.extra||0)+rate-repeats;const volleyCount=repeats+(q.extra>=1?1:0);if(q.extra>=1)q.extra--;
   for(let v=0;v<volleyCount;v++)for(let n=0;n<st.count;n++){
    const e=targets[n%targets.length],angle=Math.atan2(e.y-q.y,e.x-q.x)+(v-(volleyCount-1)/2)*.045,speed=style.speed,range=st.reach;
@@ -60,10 +61,58 @@ export function polyImpact(g,s,target){
  for(const e of g.critters)if(e!==target&&e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-s.x,e.y-s.y)<r+e.r*.5&&g._lineClear(s.x,s.y,e.x,e.y))g._weaponHit(e,s.dmg*.35,s.stats,s.angle);
  g.rings.push({x:s.x,y:s.y,r:5,grow:r*4,life:.25,max:.25,color:"hsl("+s.hue+" 85% 65%)"});
 }
-export function drawPoly(c,state){
+// All visual structures remain inside a circular, non-rotating firing organ.
+// These dimensions are cosmetic; the actual targeting range and damage are unchanged.
+export function polyOrganGeometry(q,time=0){
+ const st=q.stats||{},finite=(v,d)=>Number.isFinite(v)?v:d,cap=(v,a,b)=>Math.min(b,Math.max(a,v));
+ const damage=cap(Math.log2(Math.max(1,finite(st.damage,85)/85)),0,4),
+ rate=cap(finite(st.effectRate,1),1,6),reach=cap(Math.log2(Math.max(1,finite(st.reach,650)/650)),0,3),
+ pierce=cap(finite(st.pierce,0),0,6),count=Math.round(cap(finite(st.count,1),1,9)),
+ elapsed=Number.isFinite(q.firedAt)?Math.max(0,time-q.firedAt):Infinity,
+ flash=Math.max(0,1-elapsed/.19),breath=1+.022*Math.sin(time*(3+rate*2)),
+ core=(17+damage*1.15)*breath*(1-.12*flash),pool=43+reach*8,
+ poreRadius=count===1?core*.14:Math.min(core*.11,core*.55*Math.sin(Math.PI/count)*.45);
+ const pores=Array.from({length:count},(_,i)=>{const a=-Math.PI/2+i*Math.PI*2/count,orbit=count===1?0:core*.55;return {x:Math.cos(a)*orbit,y:Math.sin(a)*orbit,r:poreRadius};});
+ return {core,pool,pores,flash,damage,rate,reach,pierce,fade:cap((64-finite(q.age,0))/8,0,1)};
+}
+export function drawPoly(c,state,time=0){
  if(!state)return;
- for(const w of state.waves){c.save();c.strokeStyle=w.pad==="kick"?"#ffd052":"#f563cd";c.globalAlpha=.85*(1-w.r/w.max*.75);c.lineWidth=w.pad==="kick"?5:2;c.beginPath();c.arc(w.x,w.y,w.r,0,Math.PI*2);c.stroke();c.restore();}
- for(const q of state.turrets){const col="hsl("+POLY_STYLES[q.style].hue+" 85% 65%)";c.save();c.translate(q.x,q.y);c.fillStyle=col;c.strokeStyle=col;c.beginPath();c.arc(0,0,43,0,Math.PI*2);c.globalAlpha=.15*Math.min(1,(64-q.age)/8);c.fill();c.globalAlpha=Math.min(1,(64-q.age)/8);c.stroke();for(let i=0;i<q.stats.count;i++){const a=i*Math.PI*2/q.stats.count+q.phase*.12;c.beginPath();c.ellipse(Math.cos(a)*21,Math.sin(a)*21,12,5,a,0,Math.PI*2);c.fill();}c.beginPath();c.arc(0,0,13,0,Math.PI*2);c.fill();c.restore();}
+ const tau=Math.PI*2;
+ for(const w of state.waves){c.save();c.strokeStyle=w.pad==="kick"?"#ffd052":"#f563cd";c.globalAlpha=.85*(1-w.r/w.max*.75);c.lineWidth=w.pad==="kick"?5:2;c.beginPath();c.arc(w.x,w.y,w.r,0,tau);c.stroke();c.restore();}
+ for(const q of state.turrets){
+  const st=q.stats||{},h=POLY_STYLES[q.style].hue,{core,pool,pores,flash,damage,rate,reach,pierce,fade}=polyOrganGeometry(q,time);
+  const col=(l,a=1,hue=h)=>"hsla("+hue+" 78% "+l+"% / "+a+")";
+  const disk=(r,fill)=>{c.beginPath();c.arc(0,0,r,0,tau);c.fillStyle=fill;c.fill();};
+  const ring=(r,stroke,width)=>{c.beginPath();c.arc(0,0,r,0,tau);c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};
+  c.save();c.translate(q.x,q.y);c.globalAlpha=fade;
+  // A translucent round pool with perfectly concentric membranes.
+  const fluid=c.createRadialGradient(0,0,0,0,0,pool);
+  fluid.addColorStop(0,col(48,.25));fluid.addColorStop(.65,col(42,.17));fluid.addColorStop(.9,col(55,.10));fluid.addColorStop(1,col(65,.035));
+  disk(pool,fluid);ring(pool,col(70,.48),1.2);ring(pool*.84,col(64,.18),1);
+  if(reach>.05)ring(pool*.93,col(77,.24+Math.min(.28,reach*.09)),1.1);
+  if(flash>0)ring(core+(pool-core)*(1-flash),col(84,.75*flash),1.8);
+  // Single central circular tissue organ. No barrel, tendril, rotation or aiming part.
+  const tissue=c.createRadialGradient(0,0,0,0,0,core);
+  tissue.addColorStop(0,col(53+damage*5+flash*10,.92));tissue.addColorStop(.55,col(35+damage*4,.92));tissue.addColorStop(1,col(19,.96));
+  disk(core,tissue);ring(core,col(79,.85),1.5+damage*.45);
+  ring(core*.84,col(65,.35+damage*.10),.9+damage*.18);
+  // Fire-rate detail is a concentric membrane; breathing remains smooth.
+  if(rate>1.01)ring(core*.72,col(82,.23+.28*(.5+.5*Math.sin(time*(4+rate*4)))),.8);
+  // Multishot grows flush pores entirely within the core, evenly spaced and fixed.
+  for(const pore of pores){
+   c.beginPath();c.arc(pore.x,pore.y,pore.r,0,tau);c.fillStyle=col(16,.88);c.fill();
+   c.strokeStyle=col(88,.72+.22*flash);c.lineWidth=.75;c.stroke();
+   c.beginPath();c.arc(pore.x,pore.y,pore.r*.43,0,tau);c.fillStyle=col(87,.42+.5*flash);c.fill();
+  }
+  // Other offensive mutations color concentric tissue layers, not appendages.
+  if(st.poison>0)ring(core*.96,col(72,.65,115),1);
+  if(st.slow>0)ring(core*.90,col(80,.58,200),1);
+  if(st.drain>0)ring(core*.32,col(73,.64,344),1);
+  if(st.resonance>0)ring(core*.41,col(82,.62,275),.9);
+  if(st.crit>0)ring(core*.23,col(86,.48,46),.9);
+  if(pierce>0||st.bypass>0){ring(core*.18,col(92,.8),1+Math.min(1,pierce*.12));ring(core*.12,col(95,.55),.65);}
+  c.restore();
+ }
 }
 export const DEFAULT_PAD_LAYOUT={portrait:{kick:{x:.65,y:.73},snare:{x:.85,y:.73},size:64,opacity:.82},landscape:{kick:{x:.78,y:.68},snare:{x:.90,y:.68},size:64,opacity:.82}};
 const clamp=(n,lo,hi,f)=>Number.isFinite(n)?Math.max(lo,Math.min(hi,n)):f;

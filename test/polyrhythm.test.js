@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {analyzePattern,newPolyState,recordPolyHit,polyStep,normalizePadLayout,polyWave,updatePolyWaves} from "../src/polyrhythm.js";
+import {analyzePattern,newPolyState,recordPolyHit,polyStep,normalizePadLayout,polyWave,updatePolyWaves,polyOrganGeometry,drawPoly} from "../src/polyrhythm.js";
 import {MetaProgress,META_CATALOG,hardModeUnlocked} from "../src/meta.js";
 test("hard mode requires original archive; hard victory unlocks hidden weapon",()=>{const m=new MetaProgress();assert.equal(hardModeUnlocked(m.profile),false);m.profile.unlocked=META_CATALOG.filter(x=>!x.hardReward).map(x=>x.id);assert.equal(hardModeUnlocked(m.profile),true);assert.equal(m.discover("polyrhythm"),false);m.labyrinthVictory();assert.ok(!m.profile.unlocked.includes("polyrhythm"));m.labyrinthVictory(true);assert.ok(m.profile.unlocked.includes("polyrhythm"));});
 test("patterns classify and simultaneous hits are preserved",()=>{const k=Array(16).fill(0),s=[...k];k[0]=k[8]=1;s[4]=s[12]=1;assert.equal(analyzePattern(k,s).style,"hybrid");s[0]=s[8]=1;assert.equal(analyzePattern(k,s).style,"harmonic");assert.equal(analyzePattern([],[]),null);});
@@ -23,4 +23,26 @@ test("on-time and slightly late taps keep the nearest audible subdivision despit
  m.ctx.currentTime=1.5;heard=1.47;m.queuePolyDrum("kick");assert.equal(m.polyPendingPads.size,1);
  m._queuePendingPolyDrums({id:6,step:5,t:1.52,period:.4});assert.deepEqual(played.at(-1),["kick",1.52]);
  m.clearPolyDrums();assert.deepEqual(cancelled,["kick"]);assert.equal(m.takePolyDrums(1.6).length,0);
+});
+
+test("turret mutation geometry stays circular and centered without rotating appendages",()=>{
+ for(let count=1;count<=9;count++){
+  const q={style:"heavy",x:120,y:90,age:12,phase:0,stats:{count,damage:900,effectRate:5,reach:2400,pierce:99},firedAt:2};
+  const a=polyOrganGeometry(q,2.03),b=polyOrganGeometry({...q,phase:15},2.03);
+  assert.deepEqual(a,b);assert.equal(a.pores.length,count);assert.ok(a.pool>a.core);
+  assert.ok(a.pores.every(p=>Math.hypot(p.x,p.y)+p.r<a.core*.8));
+  assert.ok(Math.abs(a.pores.reduce((s,p)=>s+p.x,0))<1e-8);
+  assert.ok(Math.abs(a.pores.reduce((s,p)=>s+p.y,0))<1e-8);
+  assert.ok(a.flash>0);assert.equal(polyOrganGeometry(q,2.5).flash,0);
+ }
+ const base={stats:{count:1,damage:85,reach:650,effectRate:1},age:1};
+ const up={stats:{count:9,damage:850,reach:1950,effectRate:4},age:1};
+ assert.ok(polyOrganGeometry(up).core>polyOrganGeometry(base).core);
+ assert.ok(polyOrganGeometry(up).pool>polyOrganGeometry(base).pool);
+});
+test("all five colony styles render using circular geometry only",()=>{
+ const calls=[];const c={save(){},restore(){},translate(x,y){assert.ok(Number.isFinite(x+y));},beginPath(){},arc(x,y,r,a,b){assert.ok([x,y,r,a,b].every(Number.isFinite));assert.ok(r>=0);calls.push([x,y,r]);},fill(){},stroke(){},createRadialGradient(...args){assert.ok(args.every(Number.isFinite));return {addColorStop(){}};}};
+ const state=newPolyState();
+ for(const style of ["heavy","rapid","hybrid","syncopated","harmonic"])state.turrets.push({style,x:100,y:100,age:5,stats:{count:9,damage:1000,effectRate:4,reach:2400,pierce:99,poison:.3,slow:.5,drain:.1,resonance:.2,crit:.5},firedAt:1});
+ drawPoly(c,state,1.05);assert.ok(calls.length>100);
 });
