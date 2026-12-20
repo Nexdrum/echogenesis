@@ -93,7 +93,7 @@ const ui = {
     ui.toast("<b>ASCENSION COMPLETE</b> · "+(stats.labyrinthEligible?"Swim into Challenge the Labyrinth or Exit the Depths.":"Exit the Depths · future victories open the Labyrinth."));
   },
   exitDepths(){returnToMenu();},
-  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard&&meta.profile.unlocked.includes("polyrhythm")?" · Hard Mode conquered · Polyrhythm unlocked!":"");$("labWinOverlay").hidden=false;},
+  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?" · Polyrhythm conquered!":"");$("labWinOverlay").hidden=false;},
 };
 
 const game = new Game(canvas, music, ui, meta);
@@ -105,7 +105,7 @@ function applyOptions(){
 }
 applyOptions();
 function renderWeaponSlots(slots){
- if(!Array.isArray(slots))return;const strip=$("weaponSlots"),key=slots.map(w=>w?w.id+":"+w.active:"empty").join("|");strip.hidden=!game.running||!!game.tutorial||game.over||(game.won&&!game.postAscension);
+ if(!Array.isArray(slots))return;const strip=$("weaponSlots"),key=slots.map(w=>w?w.id+":"+w.active:"empty").join("|");strip.hidden=!game.running||!!game.tutorial||game.hard||game.over||(game.won&&!game.postAscension);
  if(key===lastLoadout)return;lastLoadout=key;strip.style.setProperty("--slot-columns",Math.max(1,Math.min(7,slots.length)));strip.replaceChildren();
  slots.forEach((w,i)=>{const btn=document.createElement("button");btn.className="weapon-slot"+(w?.active?" equipped":"")+(w?"":" empty");btn.textContent=w?.glyph||"+";btn.title=w?.name||"Empty weapon slot";btn.setAttribute("aria-label",w?(w.active?"Equipped ":"Equip ")+w.name:"Empty weapon slot "+(i+1));btn.setAttribute("aria-pressed",String(!!w?.active));if(w){btn.style.setProperty("--weapon-hue",w.hue);if(w.id==="resonator")btn.classList.add("resonator-icon");}btn.disabled=!w;bindChoiceButton(btn,()=>{if(game.switchWeapon(i)){lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}});strip.append(btn);});
 }
@@ -149,7 +149,7 @@ const controls=new TwinStickControls({
  stopMove(){game.releaseSteering();music.setMoveMod(0,0,false);},
  beginAim(at){game.beginAim(at);},aim(x,y){game.setAim(x,y);if(!game.pendingEvolve)music.setAimMod(x,y,Math.hypot(x,y)>.01);},stopAim(commit){game.releaseAim(commit);music.setAimMod(0,0,false);}
 });
-function resetSteering(hard=true){const ids=[controls.moveStick?.id,controls.aimStick?.id];controls.reset();for(const id of ids){if(id!==undefined){try{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}catch{}}}game.releaseSteering(hard);game.releaseAim();}
+function resetSteering(hard=true){music.clearPolyDrums?.();const ids=[controls.moveStick?.id,controls.aimStick?.id];controls.reset();for(const id of ids){if(id!==undefined){try{if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}catch{}}}game.releaseSteering(hard);game.releaseAim();}
 // Keep the captured right pointer through the overlay, but stop combat audio.
 function suspendMutationControls(){
  if(!controls.aimStick||!game.suspendMutationAim()){resetSteering(false);return;}
@@ -202,10 +202,10 @@ function renderLabMap(map){
  if(r.type==="secret"||r.type==="boss"){const [x,y]=center(r);ctx.fillStyle=r.type==="secret"?"#ffd479":"#ff7189";ctx.beginPath();ctx.arc(x,y,Math.max(1.2,cell*.2),0,Math.PI*2);ctx.fill();}}
 }
 function refreshMeta(){
- const p=meta.profile;$("hardPlayBtn").hidden=!hardModeUnlocked(p);$("padLayoutSection").hidden=!p.unlocked.includes("polyrhythm");$("slotHeading").textContent="Weapon slots · "+weaponSlotCapacity(p)+"/"+MAX_WEAPON_SLOTS;const achievements=$("slotAchievements");achievements.replaceChildren();for(const a of SLOT_ACHIEVEMENTS){const row=document.createElement("div");row.className="slot-achievement"+(p.achievements.includes(a.id)?" earned":"");const label=document.createElement("strong");label.textContent=(p.achievements.includes(a.id)?"✓ ":"◇ ")+a.name;const desc=document.createElement("small");desc.textContent=a.desc;row.append(label,desc);achievements.append(row);}$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories · "+p.labyrinthWins+" Labyrinth victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
+ const p=meta.profile;$("hardPlayBtn").hidden=!hardModeUnlocked(p);$("padLayoutSection").hidden=!hardModeUnlocked(p);$("slotHeading").textContent="Weapon slots · "+weaponSlotCapacity(p)+"/"+MAX_WEAPON_SLOTS;const achievements=$("slotAchievements");achievements.replaceChildren();for(const a of SLOT_ACHIEVEMENTS){const row=document.createElement("div");row.className="slot-achievement"+(p.achievements.includes(a.id)?" earned":"");const label=document.createElement("strong");label.textContent=(p.achievements.includes(a.id)?"✓ ":"◇ ")+a.name;const desc=document.createElement("small");desc.textContent=a.desc;row.append(label,desc);achievements.append(row);}$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories · "+p.labyrinthWins+" Labyrinth victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
  $("metaStatus").textContent=meta.saved?"Unlocks are saved on this device.": "Storage unavailable — progress may not persist.";
  const box=$("metaCards");box.replaceChildren();
- for(const item of META_CATALOG){if(item.hardReward&&!p.unlocked.includes(item.id))continue;const unlocked=p.unlocked.includes(item.id),card=document.createElement("div");card.className="meta-card";const title=document.createElement("strong");title.textContent=item.name;if(item.id==="resonator"){const icon=document.createElement("span");icon.className="resonator-icon resonator-shop-icon";icon.textContent="✺";title.prepend(icon);}const desc=document.createElement("p");desc.textContent=item.desc;const btn=document.createElement("button");btn.className="ghost-btn";btn.textContent=unlocked?"Unlocked":item.secret?"Hidden in Labyrinth":item.cost+" Super DNA";btn.disabled=unlocked||item.secret||p.superDNA<item.cost;btn.onclick=()=>{if(meta.purchase(item.id))refreshMeta();else{$("metaStatus").textContent="Unable to save this unlock. Your Super DNA was not spent.";}};card.append(title,desc,btn);box.append(card);}
+ for(const item of META_CATALOG){if(item.hardReward)continue;const unlocked=p.unlocked.includes(item.id),card=document.createElement("div");card.className="meta-card";const title=document.createElement("strong");title.textContent=item.name;if(item.id==="resonator"){const icon=document.createElement("span");icon.className="resonator-icon resonator-shop-icon";icon.textContent="✺";title.prepend(icon);}const desc=document.createElement("p");desc.textContent=item.desc;const btn=document.createElement("button");btn.className="ghost-btn";btn.textContent=unlocked?"Unlocked":item.secret?"Hidden in Labyrinth":item.cost+" Super DNA";btn.disabled=unlocked||item.secret||p.superDNA<item.cost;btn.onclick=()=>{if(meta.purchase(item.id))refreshMeta();else{$("metaStatus").textContent="Unable to save this unlock. Your Super DNA was not spent.";}};card.append(title,desc,btn);box.append(card);}
 }
 function openMeta(){refreshMeta();$("menuOverlay").hidden=true;$("metaOverlay").hidden=false;}
 function refreshOptions(){
@@ -243,7 +243,7 @@ $("startingWeaponRandom").onclick=()=>beginGame(false,null,true);
 $("startingWeaponBack").onclick=()=>{$("startingWeaponOverlay").hidden=true;returnToMenu();};
 function beginGame(tutorial=false,initialWeapon=null,confirmed=false) {
   tutorial=tutorial===true;
-  if(!tutorial&&!confirmed&&startingWeapons(meta.profile).length){showStartingWeapons();return;}
+  if(!tutorial&&!hardSelected&&!confirmed&&startingWeapons(meta.profile).length){showStartingWeapons();return;}
   $("startingWeaponOverlay").hidden=true;
   resetSteering();
   lastInventory="";lastLoadout="";$("slotNotice").hidden=true;$("mutationStrip").replaceChildren();$("mutationStrip").hidden=true;
@@ -256,7 +256,7 @@ function beginGame(tutorial=false,initialWeapon=null,confirmed=false) {
   game.paused = false;
   replacement=null;$("replacementActions").hidden=true;$("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
   game.start(0,tutorial,initialWeapon,hardSelected);renderWeaponSlots(game._hudState().weaponSlots);
-  if(!tutorial)ui.toast(game.player.weaponId==="polyrhythm"?"Swim anywhere · tap Kick and Snare to grow colonies":(game.hard?"HARD MODE · ":"")+"Left stick: swim · Right stick: aim and attack");
+  if(!tutorial)ui.toast(game.player.weaponId==="polyrhythm"?"Swim anywhere · tap Kick and Snare to grow colonies":"Left stick: swim · Right stick: aim and attack");
 }
 
 bindChoiceButton($("skipMutationBtn"),()=>{if(game.pendingSecret?game.declineSecret():game.skipMutation())finishChoice();});
@@ -289,7 +289,7 @@ if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catc
 
 function positionPad(el,pad,layout,w,h,preview=false){const size=preview?Math.min(layout.size*.62,w*.3,h*.4):Math.min(layout.size,w,h),half=size/2;el.style.width=size+"px";el.style.height=size+"px";el.style.left=Math.max(half,Math.min(w-half,layout[pad].x*w))+"px";el.style.top=Math.max(half,Math.min(h-half,layout[pad].y*h))+"px";el.style.opacity=layout.opacity;}
 function savePadLayout(){try{storage?.setItem("echogenesis.pads.v1",JSON.stringify(padLayouts));}catch{$("optionsStatus").textContent="Pad layout could not be saved.";}}
-function refreshPadEditor(){const section=$("padLayoutSection");section.hidden=!meta.profile.unlocked.includes("polyrhythm");if(section.hidden)return;const orientation=$("padOrientation").value,layout=padLayouts[orientation],preview=$("padPreview");preview.style.aspectRatio=orientation==="portrait"?"9 / 16":"16 / 9";preview.style.maxWidth=orientation==="portrait"?"180px":"100%";$("padSize").value=layout.size;$("padOpacity").value=Math.round(layout.opacity*100);requestAnimationFrame(()=>{const w=preview.clientWidth,h=preview.clientHeight;for(const pad of ["kick","snare"])positionPad($(pad+"Preview"),pad,layout,w,h,true);});}
+function refreshPadEditor(){const section=$("padLayoutSection");section.hidden=!hardModeUnlocked(meta.profile);if(section.hidden)return;const orientation=$("padOrientation").value,layout=padLayouts[orientation],preview=$("padPreview");preview.style.aspectRatio=orientation==="portrait"?"9 / 16":"16 / 9";preview.style.maxWidth=orientation==="portrait"?"180px":"100%";$("padSize").value=layout.size;$("padOpacity").value=Math.round(layout.opacity*100);requestAnimationFrame(()=>{const w=preview.clientWidth,h=preview.clientHeight;for(const pad of ["kick","snare"])positionPad($(pad+"Preview"),pad,layout,w,h,true);});}
 for(const pad of ["kick","snare"]){
  const live=$(pad+"Pad"),preview=$(pad+"Preview");
  live.addEventListener("pointerdown",e=>{if(!canPlay()||game.player.weaponId!=="polyrhythm")return;e.preventDefault();e.stopPropagation();if(music.ctx?.state==="suspended")music.ctx.resume().catch(()=>{});game.drumTap(pad,e.timeStamp);live.classList.add("struck");setTimeout(()=>live.classList.remove("struck"),100);});

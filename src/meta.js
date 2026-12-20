@@ -22,7 +22,7 @@ export const META_CATALOG=[
  {id:"melodyyield",kind:"passive",cost:3,name:"Melodic Metabolism",desc:"More DNA from ongoing note combos."},
  {id:"backbeatheal",kind:"passive",cost:3,name:"Backbeat Heart",desc:"Heal on beats two and four."},
  {id:"harmonicreach",kind:"passive",cost:2,name:"Harmonic Aperture",desc:"Extra weapon reach around the offbeat."},
- {id:"polyrhythm",kind:"weapon",secret:true,hardReward:true,name:"Polyrhythm",desc:"Drum the deep into life. Each measure grows a rhythmic autonomous colony."},
+ {id:"polyrhythm",kind:"mode",secret:true,hardReward:true,name:"Polyrhythm",desc:"Legacy completion marker for the Polyrhythm game mode."},
  {id:"resonator",kind:"weapon",cost:100,name:"Resonator",desc:"Ultimate rhythm organ · black body with beat-colored outline. Lock one of eight percussion-driven attacks when firing begins; silver needles fill every other sixteenth. Fire Rate accelerates secondary effects."}
 ];
 // Each permanent achievement grants exactly one additional run-local slot.

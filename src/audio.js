@@ -85,7 +85,7 @@ export class FluxMusic {
     this.ctx = null;
     this.muted = false;
     this.theme=resolveTheme("original");this.scorePack=SCORE_PACKS[this.theme.audio];this.musicVolume=1;this.sfxVolume=1;
-    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.resonatorGrid=[];this.resonatorQueue=[];this.resonatorTaps=[];this.resonatorMode=null;this.resonatorFirstPending=false;this.resonatorSerial=0;this.currentBpm=92;
+    this.zone = 0;this.menuMode=false;this.labTheme=null;this.labIntensity=0; this.bossActive=false; this.pressure=0; this.grid=[]; this.resonatorGrid=[];this.resonatorQueue=[];this.resonatorTaps=[];this.resonatorMode=null;this.resonatorFirstPending=false;this.resonatorSerial=0;this.currentBpm=92;this.polyrhythmMode=false;this.polyDrumQueue=[];this.polyPendingPads=new Set();
     this.intensity = 0.4; // 0..1 driven by combo + depth
     this.combo = 0;
     this.step = 0;
@@ -116,7 +116,7 @@ export class FluxMusic {
     this.sfxOutput=c.createGain();this.sfxOutput.gain.value=this.sfxVolume;this.sfxOutput.connect(this.master);
     this.sfxDrumBus=c.createGain();this.sfxDrumBus.gain.value=.82;this.sfxDrumBus.connect(this.sfxOutput);
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0.8; this.musicBus.connect(this.musicOutput);
-    this.drumBus=c.createGain();this.drumBus.gain.value=.82;this.drumBus.connect(this.musicOutput);
+    this.drumBus=c.createGain();this.drumBus.gain.value=this.polyrhythmMode?0:.82;this.drumBus.connect(this.musicOutput);
     this.pumpBus=c.createGain();this.pumpBus.gain.value=1;this.pumpBus.connect(this.musicBus);
     this.leadBus = c.createGain(); this.leadBus.gain.value = 0.9; this.leadBus.connect(this.musicOutput);
     this.feedbackBus=c.createGain();this.feedbackBus.gain.value=.9;
@@ -194,7 +194,8 @@ export class FluxMusic {
     if(this.ctx){this.musicOutput?.gain.setTargetAtTime(this.musicVolume,this.ctx.currentTime,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume,this.ctx.currentTime,.025);}
   }
   score(){return this.menuMode?this.scorePack.menu:this.labTheme===null?this.scorePack.zones[this.zone]:this.scorePack.labyrinth[this.labTheme];}
-  setMenu(){this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
+  setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(active?0:.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
+  setMenu(){this.setPolyrhythmMode(false);this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
   setLabyrinth(theme,level=0){this.menuMode=false;const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
   setZone(i) {
     this.menuMode=false;this.labTheme=null;this.labIntensity=0;this.zone = Math.max(0, Math.min(this.scorePack.zones.length - 1, i));
@@ -320,7 +321,7 @@ export class FluxMusic {
 
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
-    const entry={t,step:bar16,id:++this.resonatorSerial,period:60/z.bpm,chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);
+    const entry={t,step:bar16,id:++this.resonatorSerial,period:60/z.bpm,chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);
     const bar = Math.floor(s / 16) % 4;
     if (this.onBeat) {
       const delayMs = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -333,7 +334,7 @@ export class FluxMusic {
     // running when muted and let the simulation read the audio clock directly.
     if(bar16%4===0){
       this.kickClock.push({t,period,ratio:z.bpm/this.score().bpm,beat:Math.floor(bar16/4)});
-      if(this.theme.audio==="original")this._sidechain(t,period);
+      if(this.theme.audio==="original"&&!this.polyrhythmMode)this._sidechain(t,period);
     }
     if(this.bossActive)this._bossLayer(s,t,z);
     if(this.muted)return;
@@ -342,10 +343,10 @@ export class FluxMusic {
     if(this.theme.audio==="alternative"){scheduleAlt(this,s,t,z);return;}
     if(this.theme.audio==="industrial"){scheduleInd(this,s,t,z);return;}
     // Strong dry four-on-the-floor foundation; no unsynchronized fill kicks.
-    if(bar16%4===0)this._kick(t,bar16===0?.88:.78);
+    if(!this.polyrhythmMode){if(bar16%4===0)this._kick(t,bar16===0?.88:.78);
     if(bar16%4===2)this._hat(t,.26,true);
     else if(bar16%2===1)this._hat(t,this.intensity>.65?.13:.075);
-    if(bar16===4||bar16===12)this._clap(t,.34);
+    if(bar16===4||bar16===12)this._clap(t,.34);}
     const bn=groove.bass.find(n=>n[0]===bar16);
     if(bn){let midi=z.root-12+chord[bn[1]%chord.length];while(midi<28)midi+=12;while(midi>43)midi-=12;
       this._bass(t,midiToFreq(midi),(.30+.10*this.intensity)*(this.bossActive?.38:1),period*.40,groove.color);}
@@ -628,9 +629,16 @@ export class FluxMusic {
     return best;
   }
   polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/(best.period/8))}:null;}
-  polyDrum(pad){if(!this.ctx||this.muted)return;const c=this.ctx,t=c.currentTime+.006,out=this.weaponInstrumentBus||this.weaponOut;if(pad==="kick"){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.35,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.24,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);}}
+  polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,out=this.weaponInstrumentBus||this.weaponOut;if(pad==="kick"){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.35,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.24,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
   polyVoice(style,entry){if(!this.ctx||this.muted)return;const t=this.ctx.currentTime+.008,z=this.score(),chord=entry.chord||z.pad[0],root=entry.root??z.root;const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);const index=style==="heavy"?0:entry.step%chord.length,oct=style==="heavy"?-12:style==="rapid"?36:24,midi=root+oct+chord[index],out=this.weaponInstrumentBus||this.weaponOut,notes=style==="harmonic"?chord.slice(0,3).map(n=>root+oct+n):[midi];for(const n of notes){if(this.theme.audio==="jazz"){jazzVoice(this,t,n,.18,.10,({heavy:"bass",rapid:"vibe",hybrid:"piano",syncopated:"horn",harmonic:"organ"})[style],out);}else if(this.theme.audio==="alternative"){altVoice(this,t,n,.22,.10,({heavy:"bass",rapid:"harmonic",hybrid:"steel",syncopated:"nylon",harmonic:"piano"})[style],out);}else if(this.theme.audio==="industrial"){indVoice(this,t,n,.15,.10,({heavy:"bass",rapid:"spark",hybrid:"pulse",syncopated:"fm",harmonic:"alarm"})[style],out,.6);}else{const c=this.ctx,o=c.createOscillator(),gain=c.createGain();o.type=style==="heavy"?"sine":style==="rapid"?"triangle":style==="syncopated"?"square":style==="harmonic"?"sine":"sawtooth";if(this.theme.audio==="metal"&&style!=="heavy")o.type=style==="rapid"?"square":"sawtooth";o.frequency.value=midiToFreq(n);gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(style==="harmonic"?.028:.075,t+.006);gain.gain.exponentialRampToValueAtTime(.0001,t+(style==="heavy"?.24:.14));o.connect(gain);gain.connect(out);o.start(t);o.stop(t+.25);}}}
-  _resetResonatorGrid(){this.setResonatorMode(null);this.resonatorGrid=[];}
+  // Live input cannot be scheduled into audio already rendered. Use the nearest
+  // still-schedulable actual sixteenth, or await the next scheduler entry.
+  queuePolyDrum(pad,at){if(!this.polyrhythmMode||!["kick","snare"].includes(pad)||!this.ctx)return false;const now=this.ctx.currentTime,heard=this.resonatorAudibleTime(at)??now;let best=null,d=Infinity;for(const e of this.resonatorGrid){if(e.t<now+.006)continue;const delta=Math.abs(e.t-heard);if(delta<d){best=e;d=delta;}}if(best)this._schedulePolyDrum(pad,best);else this.polyPendingPads.add(pad);return true;}
+  _schedulePolyDrum(pad,e){if(this.polyDrumQueue.some(q=>q.id===e.id&&q.pad===pad))return;const cancel=this.polyDrum(pad,e.t);this.polyDrumQueue.push({...e,pad,cancel});this.polyDrumQueue.sort((a,b)=>a.t-b.t);}
+  _queuePendingPolyDrums(e){if(!this.polyrhythmMode||!this.polyPendingPads.size||e.t<this.ctx.currentTime+.006)return;for(const pad of this.polyPendingPads)this._schedulePolyDrum(pad,e);this.polyPendingPads.clear();}
+  takePolyDrums(now=this.resonatorAudibleTime()){if(!Number.isFinite(now))return [];const due=[];while(this.polyDrumQueue.length&&this.polyDrumQueue[0].t<=now){const e=this.polyDrumQueue.shift();if(now-e.t<.25)due.push(e);}return due;}
+  clearPolyDrums(){const now=this.ctx?.currentTime;for(const e of this.polyDrumQueue||[])if(e.t>now)e.cancel?.();this.polyDrumQueue=[];this.polyPendingPads?.clear();}
+  _resetResonatorGrid(){this.clearPolyDrums();this.setResonatorMode(null);this.resonatorGrid=[];}
   setResonatorMode(mode,initial=true){
     if(mode&&mode===this.resonatorMode)return;
     const now=this.ctx?.currentTime;

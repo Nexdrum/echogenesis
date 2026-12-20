@@ -163,3 +163,5 @@ test("hard depth one starts with more hostiles, including nearby aggressive thre
  assert.ok(foes(hard).length>foes(normal).length);
  assert.ok(foes(hard).filter(e=>e.aggressive&&Math.abs(e.x-hard.player.x)<195/1.05&&Math.abs(e.y-hard.player.y)<422/1.05).length>=6);
 });
+
+test("Polyrhythm mode rejects all weapon changes and retains one slot",()=>{const g=fixture();g.hard=true;g.player.weaponId="polyrhythm";g.player.weaponSlots=["polyrhythm"];assert.equal(g.slotCapacity(),1);assert.equal(g.equipWeapon("needle"),false);assert.equal(g.acquireWeapon("scythe"),false);assert.equal(g.switchWeapon(0),false);assert.deepEqual(g.loadout(),["polyrhythm"]);});

@@ -56,3 +56,5 @@ test("new themes swap actual stick effects, preserve axis independence and incre
 });
 
 test("Polyrhythm drum pads and all five turret voices route to original weapon instrument bus across themes",()=>{for(const theme of ["original","metal","jazz","alternative","industrial"]){const {m,links}=fixture(theme);for(const pad of ["kick","snare"]){links.length=0;m.polyDrum(pad);assert.ok(links.some(([a,b])=>b===m.weaponInstrumentBus),theme+" "+pad);}for(const [i,style] of ["heavy","rapid","hybrid","syncopated","harmonic"].entries()){links.length=0;m.polyVoice(style,{id:i+1,step:i,chord:[0,4,7],root:48});assert.ok(links.some(([a,b])=>b===m.weaponInstrumentBus),theme+" "+style);}}});
+
+test("Polyrhythm mutes backing percussion without changing other buses or Normal Mode",()=>{for(const theme of ["original","metal","jazz","alternative","industrial"]){const {m}=fixture(theme);m.drumBus.gain.value=.82;m.weaponInstrumentBus.gain.value=.12;m.setPolyrhythmMode(true);assert.equal(m.drumBus.gain.value,0);assert.equal(m.weaponInstrumentBus.gain.value,.12);m.setMenu();assert.equal(m.drumBus.gain.value,.82);}});
