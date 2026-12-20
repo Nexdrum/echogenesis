@@ -50,10 +50,10 @@ export function scheduleJazz(m,s,t,z){
  const i=s%16,bar=Math.floor(s/16),period=60/z.bpm,step=period/4,chord=z.pad[Math.floor(s/32)%z.pad.length],nextChord=z.pad[(Math.floor(s/32)+1)%z.pad.length],accent=m.bossActive||m.zone===7;
  const swingTime=t+(i%4===2?step*z.swing*2:0),latin=z.style==="Latin jazz",fusion=z.style==="Jazz fusion";
  // Beat clock stays straight. Swing only delays audible offbeats.
- if(i%4===0){jazzDrum(m,t,"kick",accent?.10:.066);if(i===4||i===12)jazzDrum(m,t,latin?"cross":"brush",accent?.18:.115);}
+ if(!m.polyrhythmMode&&i%4===0){jazzDrum(m,t,"kick",accent?.10:.066);if(i===4||i===12)jazzDrum(m,t,latin?"cross":"brush",accent?.18:.115);}
  if(i%4===0||i===6||i===14)jazzDrum(m,swingTime,"ride",i%4===0?.065:.043);
- if(latin&&[3,8,10,15].includes(i))jazzDrum(m,t,"cross",.077);
- if(fusion&&[2,9,15].includes(i))jazzDrum(m,t,"brush",.07);
+ if(!m.polyrhythmMode&&latin&&[3,8,10,15].includes(i))jazzDrum(m,t,"cross",.077);
+ if(!m.polyrhythmMode&&fusion&&[2,9,15].includes(i))jazzDrum(m,t,"brush",.07);
  if(i%4===0||(latin&&i===10)){
   const beat=Math.floor(i/4),walk=[chord[0],chord[2],chord[1],bar%2?nextChord[0]-1:chord[3]],note=walk[beat];let midi=z.root-12+note;while(midi<31)midi+=12;while(midi>48)midi-=12;
   jazzVoice(m,t,midi,period*(latin?.62:.90),.23,"bass",m.musicBus);

@@ -48,8 +48,8 @@ export function metalDrum(m,t,type,level,out=m.drumBus){
 export function scheduleMetal(m,s,t,z){
  const i=s%16,period=60/z.bpm,step=period/4,chord=z.pad[Math.floor(s/32)%z.pad.length][0],note=z.riff[i],heavy=m.bossActive||m.zone>=5||m.labTheme!==null;
  // Stable quarter pulse plus audible subdivisions; not extra gameplay beats.
- if(i%4===0||((heavy||m.zone>=2)&&[1,3,7,9,11,15].includes(i)))metalDrum(m,t,"kick",i%4===0?.24:.16);
- if(i===4||i===12)metalDrum(m,t,"snare",.23);
+ if(!m.polyrhythmMode&&(i%4===0||((heavy||m.zone>=2)&&[1,3,7,9,11,15].includes(i))))metalDrum(m,t,"kick",i%4===0?.24:.16);
+ if(!m.polyrhythmMode&&(i===4||i===12))metalDrum(m,t,"snare",.23);
  if(i===0&&s%32===0)metalDrum(m,t,"crash",.10);else if(i%2===0)metalDrum(m,t,"hat",.045);
  if(note!==null){
   const root=z.root+chord+note;metalGuitar(m,t,root,step*(note===0?.77:.91),.11+Math.min(.035,m.intensity*.035),note===0,m.themeModBus||m.musicBus);

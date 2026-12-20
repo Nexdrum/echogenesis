@@ -116,7 +116,7 @@ export class FluxMusic {
     this.sfxOutput=c.createGain();this.sfxOutput.gain.value=this.sfxVolume;this.sfxOutput.connect(this.master);
     this.sfxDrumBus=c.createGain();this.sfxDrumBus.gain.value=.82;this.sfxDrumBus.connect(this.sfxOutput);
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0.8; this.musicBus.connect(this.musicOutput);
-    this.drumBus=c.createGain();this.drumBus.gain.value=this.polyrhythmMode?0:.82;this.drumBus.connect(this.musicOutput);
+    this.drumBus=c.createGain();this.drumBus.gain.value=.82;this.drumBus.connect(this.musicOutput);
     this.pumpBus=c.createGain();this.pumpBus.gain.value=1;this.pumpBus.connect(this.musicBus);
     this.leadBus = c.createGain(); this.leadBus.gain.value = 0.9; this.leadBus.connect(this.musicOutput);
     this.feedbackBus=c.createGain();this.feedbackBus.gain.value=.9;
@@ -194,7 +194,7 @@ export class FluxMusic {
     if(this.ctx){this.musicOutput?.gain.setTargetAtTime(this.musicVolume,this.ctx.currentTime,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume,this.ctx.currentTime,.025);}
   }
   score(){return this.menuMode?this.scorePack.menu:this.labTheme===null?this.scorePack.zones[this.zone]:this.scorePack.labyrinth[this.labTheme];}
-  setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(active?0:.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
+  setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
   setMenu(){this.setPolyrhythmMode(false);this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
   setLabyrinth(theme,level=0){this.menuMode=false;const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
   setZone(i) {
@@ -343,10 +343,10 @@ export class FluxMusic {
     if(this.theme.audio==="alternative"){scheduleAlt(this,s,t,z);return;}
     if(this.theme.audio==="industrial"){scheduleInd(this,s,t,z);return;}
     // Strong dry four-on-the-floor foundation; no unsynchronized fill kicks.
-    if(!this.polyrhythmMode){if(bar16%4===0)this._kick(t,bar16===0?.88:.78);
+    if(!this.polyrhythmMode&&bar16%4===0)this._kick(t,bar16===0?.88:.78);
     if(bar16%4===2)this._hat(t,.26,true);
     else if(bar16%2===1)this._hat(t,this.intensity>.65?.13:.075);
-    if(bar16===4||bar16===12)this._clap(t,.34);}
+    if(!this.polyrhythmMode&&(bar16===4||bar16===12))this._clap(t,.34);
     const bn=groove.bass.find(n=>n[0]===bar16);
     if(bn){let midi=z.root-12+chord[bn[1]%chord.length];while(midi<28)midi+=12;while(midi>43)midi-=12;
       this._bass(t,midiToFreq(midi),(.30+.10*this.intensity)*(this.bossActive?.38:1),period*.40,groove.color);}

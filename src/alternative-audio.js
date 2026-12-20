@@ -58,8 +58,8 @@ export function altDrum(m,t,kind,level,out=m.drumBus){
 }
 export function scheduleAlt(m,s,t,z){
  const i=s%16,bar=Math.floor(s/16),period=60/z.bpm,step=period/4,chord=z.pad[Math.floor(s/32)%z.pad.length],heavy=m.bossActive||m.zone>=4||m.labTheme!==null;
- if(i%4===0)altDrum(m,t,"kick",i===0?.105:.06);
- if(i===4||i===12)altDrum(m,t,"snare",heavy?.18:.09);
+ if(!m.polyrhythmMode&&i%4===0)altDrum(m,t,"kick",i===0?.105:.06);
+ if(!m.polyrhythmMode&&(i===4||i===12))altDrum(m,t,"snare",heavy?.18:.09);
  if(i%4===2)altDrum(m,t,"shaker",.043);
  if(i===0&&s%32===0)altDrum(m,t,"cymbal",.07);
  if(i===0||i===8||heavy&&i===14){let midi=z.root-12+chord[i===8?2:0];while(midi<31)midi+=12;while(midi>48)midi-=12;altVoice(m,t,midi,period*1.55,.20,"bass");}

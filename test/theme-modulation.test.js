@@ -57,4 +57,24 @@ test("new themes swap actual stick effects, preserve axis independence and incre
 
 test("Polyrhythm drum pads and all five turret voices route to original weapon instrument bus across themes",()=>{for(const theme of ["original","metal","jazz","alternative","industrial"]){const {m,links}=fixture(theme);for(const pad of ["kick","snare"]){links.length=0;m.polyDrum(pad);assert.ok(links.some(([a,b])=>b===m.weaponInstrumentBus),theme+" "+pad);}for(const [i,style] of ["heavy","rapid","hybrid","syncopated","harmonic"].entries()){links.length=0;m.polyVoice(style,{id:i+1,step:i,chord:[0,4,7],root:48});assert.ok(links.some(([a,b])=>b===m.weaponInstrumentBus),theme+" "+style);}}});
 
-test("Polyrhythm mutes backing percussion without changing other buses or Normal Mode",()=>{for(const theme of ["original","metal","jazz","alternative","industrial"]){const {m}=fixture(theme);m.drumBus.gain.value=.82;m.weaponInstrumentBus.gain.value=.12;m.setPolyrhythmMode(true);assert.equal(m.drumBus.gain.value,0);assert.equal(m.weaponInstrumentBus.gain.value,.12);m.setMenu();assert.equal(m.drumBus.gain.value,.82);}});
+test("Polyrhythm leaves the backing percussion bus audible at normal gain",()=>{for(const theme of ["original","metal","jazz","alternative","industrial"]){const {m}=fixture(theme);m.drumBus.gain.value=.82;m.weaponInstrumentBus.gain.value=.12;m.setPolyrhythmMode(true);assert.equal(m.drumBus.gain.value,.82);assert.equal(m.weaponInstrumentBus.gain.value,.12);m.setMenu();assert.equal(m.drumBus.gain.value,.82);}});
+test("Original Polyrhythm retains hats and suppresses only backing kick and clap",()=>{
+ const {m}=fixture("original"),played=[];m._kick=()=>played.push("kick");m._clap=()=>played.push("clap");m._hat=()=>played.push("hat");
+ for(const name of ["_sidechain","_bass","_pad","_synthStab","_feedbackNote","_labPulse"])m[name]=()=>{};
+ const run=()=>{played.length=0;const z=m.score();for(let s=0;s<16;s++)m._scheduleStep(s,1+s*60/z.bpm/4,z);return [...played];};
+ m.setPolyrhythmMode(true);const poly=run();assert.ok(poly.length>0&&poly.every(x=>x==="hat"));m.setPolyrhythmMode(false);const normal=run();assert.ok(normal.includes("kick")&&normal.includes("clap"));assert.deepEqual(normal.filter(x=>x==="hat"),poly);
+});
+test("Polyrhythm suppresses kick and snare families but keeps the other theme percussion across depths and labyrinth",()=>{
+ const specs={metal:["metalNoise",["hat","crash"],["kick","snare"]],jazz:["jazzNoise",["ride"],["kick","brush","cross"]],alternative:["altNoise",["shaker","cymbal"],["kick","snare"]],industrial:["indNoise",["clang","steam","tick"],["kick","snare"]]};
+ for(const [theme,[bank,kept,removed]] of Object.entries(specs)){
+  const {m}=fixture(theme);
+  for(const section of [...Array.from({length:8},(_,i)=>["zone",i]),...Array.from({length:3},(_,i)=>["lab",i])]){
+   if(section[0]==="zone")m.setZone(section[1]);else m.setLabyrinth(section[1],1);
+   const run=active=>{m.setPolyrhythmMode(active);m[bank]=new Map();const z=m.score();for(let s=0;s<32;s++)m._scheduleStep(s,1+s*60/z.bpm/4,z);return [...m[bank].keys()].map(k=>k.split(":")[0]).sort();};
+   const poly=run(true),normal=run(false);
+   assert.ok(poly.length>0&&poly.every(k=>kept.includes(k)),theme+" "+section+" "+poly);
+   assert.ok(normal.includes("kick")&&normal.some(k=>removed.includes(k)&&k!=="kick"));
+   assert.deepEqual(poly,normal.filter(k=>!removed.includes(k)));
+  }
+ }
+});

@@ -44,8 +44,8 @@ export function indDrum(m,t,kind,level,out=m.drumBus){
 function indSub(m,t,midi,d,peak){const c=m.ctx;if(!c?.createOscillator||!m.musicBus)return;const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=freq(midi);env(g.gain,t,peak,d);o.connect(g);g.connect(m.musicBus);o.start(t);o.stop(t+d+.015);}
 export function scheduleInd(m,s,t,z){
  const i=s%16,bar=Math.floor(s/16),period=60/z.bpm,step=period/4,chord=z.pad[Math.floor(s/32)%z.pad.length],note=z.riff[i],heavy=m.bossActive||m.zone>=5||m.labTheme!==null;
- if(i%4===0||heavy&&[3,11,15].includes(i))indDrum(m,t,"kick",i%4===0?.24:.12);
- if(i===4||i===12)indDrum(m,t,"snare",.23);
+ if(!m.polyrhythmMode&&(i%4===0||heavy&&[3,11,15].includes(i)))indDrum(m,t,"kick",i%4===0?.24:.12);
+ if(!m.polyrhythmMode&&(i===4||i===12))indDrum(m,t,"snare",.23);
  if(z.percussion.includes(i))indDrum(m,t,"clang",.095+(heavy?.035:0));
  if(i%4===2)indDrum(m,t,"steam",.065);else if(i%2===1)indDrum(m,t,"tick",.035);
  if(note!==null){let midi=z.root-12+chord[0]+note;while(midi<29)midi+=12;while(midi>44)midi-=12;indVoice(m,t,midi,step*.94,.24,"bass",m.themeModBus||m.musicBus,z.drive);if(m.themeModBus)indSub(m,t,midi,step*.94,.10);}
