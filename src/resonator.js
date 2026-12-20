@@ -66,11 +66,9 @@ export function resonatorImpact(g,s,target=null){
 }
 // Offspring can hatch in open water, then seek enemies independently.
 function spawnParasite(g,h,target=null){
- const slot=g.shots.length>=200?g.shots.findIndex(s=>s.mode==="universal"):-1;
- if(g.shots.length>=200&&slot<0)return false;
  const mode=resonatorMode("parasite"),a=target?Math.atan2(target.y-h.y,target.x-h.x):(h.angle||0),speed=460,range=Math.max(100,Math.min(h.stats.reach*.55,h.r||mode.radius));
  const child={x:h.x,y:h.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,r:5,hue:mode.hue,mode:"parasite",dmg:h.dmg*.48,stats:h.stats,angle:a,organ:"resonator",resonatorChild:true,pierceLeft:0,hit:new Set(),life:range/speed,remaining:range};
- if(slot>=0)g.shots[slot]=child;else g.shots.push(child);
+ g.shots.push(child);
  return true;
 }
 export function resonatorPulse(g,h){
@@ -106,7 +104,7 @@ export function updateResonatorField(g,h,dt){
 }
 export function resonatorInFlight(g,s,dt){
  if(s.resonatorChild||s.mode==="universal")return;
- if(s.mode==="rupture"){s.splitTick=(s.splitTick??.10)-dt;if(s.splitTick>0)return;s.splitTick+=resonatorInterval(resonatorMode("rupture"),s.stats.effectRate);if(s.splitTick<0)s.splitTick=.065;if(g.shots.length>=188)return;const k=s.splitSide??0;s.splitSide=k+1;for(const side of [-1,1]){const a=s.angle+side*(.65+(k%3)*.24),speed=520,range=Math.min(220,s.stats.reach*.4);g.shots.push({x:s.x,y:s.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,r:7,hue:s.hue,mode:"rupture",dmg:s.dmg*.38,stats:s.stats,angle:a,organ:"resonator",resonatorChild:true,pierceLeft:0,hit:new Set(),life:range/speed,remaining:range});}return;}
+ if(s.mode==="rupture"){s.splitTick=(s.splitTick??.10)-dt;if(s.splitTick>0)return;s.splitTick+=resonatorInterval(resonatorMode("rupture"),s.stats.effectRate);if(s.splitTick<0)s.splitTick=.065;const k=s.splitSide??0;s.splitSide=k+1;for(const side of [-1,1]){const a=s.angle+side*(.65+(k%3)*.24),speed=520,range=Math.min(220,s.stats.reach*.4);g.shots.push({x:s.x,y:s.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,r:7,hue:s.hue,mode:"rupture",dmg:s.dmg*.38,stats:s.stats,angle:a,organ:"resonator",resonatorChild:true,pierceLeft:0,hit:new Set(),life:range/speed,remaining:range});}return;}
  if(s.mode==="parasite"){
   s.hatchTick=(s.hatchTick??.10)-dt;if(s.hatchTick>0)return;
   s.hatchTick+=resonatorInterval(resonatorMode("parasite"),s.stats.effectRate);if(s.hatchTick<0)s.hatchTick=.065;

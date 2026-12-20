@@ -128,10 +128,15 @@ test("Parasite hatches visible homing children during flight and from a field ev
  resonatorInFlight(g,first,1);resonatorImpact(g,first);assert.equal(g.shots.length,2);assert.equal(g.hazards.length,0);
  resonatorImpact(g,s);const h=g.hazards[0];updateResonatorField(g,h,.01);assert.equal(g.shots.length,3);
 });
-test("Parasite offspring retain reserved capacity and can replace a filler at the hard limit",()=>{
- const g={critters:[],shots:Array.from({length:200},()=>({mode:"universal"})),hazards:[],rings:[],beams:[],_lineClear:()=>true,_damageCritter(){}};
- const s={x:0,y:0,angle:0,r:12,mode:"parasite",dmg:310,stats:{reach:650,effectRate:1,bypass:0}};
- resonatorInFlight(g,s,.11);assert.equal(g.shots.length,200);assert.equal(g.shots.filter(x=>x.resonatorChild&&x.mode==="parasite").length,1);
+test("Parasite and Rupture offspring append above the former projectile cap without replacing any shots",()=>{
+ const existing=Array.from({length:500},()=>({mode:"universal"}));
+ const g={critters:[],shots:[...existing],hazards:[],rings:[],beams:[],_lineClear:()=>true,_damageCritter(){}};
+ const s={x:0,y:0,angle:0,r:12,mode:"parasite",dmg:310,stats:{reach:650,effectRate:99,bypass:0}};
+ resonatorInFlight(g,s,.11);assert.equal(g.shots.length,501);assert.ok(g.shots.at(-1).resonatorChild);
+ resonatorInFlight(g,s,.2);assert.equal(g.shots.length,502);
+ resonatorInFlight(g,{...s,mode:"rupture",hue:46},.11);assert.equal(g.shots.length,504);
+ assert.deepEqual(g.shots.slice(0,500),existing);
+ assert.ok(g.shots.slice(500).every(q=>q.resonatorChild&&q.remaining>0&&Number.isFinite(q.life)));
 });
 
 test("rapid eighth-note taps preserve all eight initial specials after release at changing tempo",()=>{

@@ -145,3 +145,13 @@ test("held Resonator keeps its lock and direction across mutation selection but 
  assert.equal(p.resonatorMode,"parasite");assert.equal(g.aim.y,-1);g.pendingEvolve=false;assert.equal(g.resumeMutationAim(),true);assert.equal(p.resonatorMode,"parasite");assert.deepEqual(modes,[["parasite",undefined],[null,undefined],["parasite",false]]);
  g.pendingEvolve=true;g.suspendMutationAim();g.releaseAim(false);g.pendingEvolve=false;assert.equal(g.resumeMutationAim(),false);assert.equal(p.resonatorMode,null);assert.equal(g.aim.active,false);
 });
+
+test("all nine tendrils keep firing special and universal volleys above the former cap",()=>{
+ const g=fixture(),p=g.player;let next=null;
+ g.music={ctx:{currentTime:1},pulseState:()=>({valid:true,phase:0,beat:2,period:.4}),resonatorSelectionState:()=>({step:8}),setResonatorMode(){},takeResonatorShot:()=>{const v=next;next=null;return v;}};
+ p.weaponId="resonator";p.muts=[...Array.from({length:10},()=>({id:"multi"})),{id:"multi",super:true},...Array.from({length:10},()=>({id:"over"})),{id:"over",super:true}];
+ const previous=Array.from({length:500},()=>({mode:"parasite",resonatorChild:true}));g.shots=[...previous];g.setAim(1,0);
+ for(let i=0;i<32;i++){const mode=i%8===0?"parasite":"universal";const before=g.shots.length;next={step:i%16,period:.4,shotMode:mode};g._attackWeapon(.1);assert.equal(g.shots.length,before+9);const volley=g.shots.slice(before);assert.equal(new Set(volley.map(s=>s.node)).size,9);assert.ok(volley.every(s=>s.mode===mode));}
+ assert.deepEqual(g.shots.slice(0,500),previous);assert.equal(g.shots.length,788);
+});
+test("ordinary projectile weapons also continue firing above the former cap",()=>{for(const id of ["needle","acid","broodshot"]){const g=fixture(),p=g.player;p.weaponId=id;p.muts=[{id:"multi",super:true}];g.shots=Array.from({length:500},()=>({}));g.setAim(1,0);g._attackWeapon(.01);assert.equal(g.shots.length,500+(id==="acid"?11:9));}});

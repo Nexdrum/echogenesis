@@ -559,7 +559,7 @@ export class Game {
       // A node behind the aim may fire forward from its own offset, but no extra reach is granted.
       const offset=Math.max(0,(tip.x-p.x)*Math.cos(angle)+(tip.y-p.y)*Math.sin(angle)),range=Math.max(1,st.reach-offset);
       const end=endpoint(tip,angle,range);
-      if(resonating){const mode=resonatorMode(shotMode);if(this.shots.length<(shotMode==="universal"?182:200)&&this._lineClear(p.x,p.y,tip.x,tip.y)){const back=Math.max(0,Math.min(p.r*.65,offset-p.r*.75));this.shots.push({x:tip.x,y:tip.y,launchX:tip.x-Math.cos(angle)*back,launchY:tip.y-Math.sin(angle)*back,vx:Math.cos(angle)*mode.speed,vy:Math.sin(angle)*mode.speed,r:mode.r,hue:mode.hue,mode:mode.id,dmg:st.damage*mode.damage,stats:{...st},angle,organ:w.id,node,pierceLeft:st.pierce,hit:new Set(),life:range/mode.speed,remaining:range});}}
+      if(resonating){const mode=resonatorMode(shotMode);if(this._lineClear(p.x,p.y,tip.x,tip.y)){const back=Math.max(0,Math.min(p.r*.65,offset-p.r*.75));this.shots.push({x:tip.x,y:tip.y,launchX:tip.x-Math.cos(angle)*back,launchY:tip.y-Math.sin(angle)*back,vx:Math.cos(angle)*mode.speed,vy:Math.sin(angle)*mode.speed,r:mode.r,hue:mode.hue,mode:mode.id,dmg:st.damage*mode.damage,stats:{...st},angle,organ:w.id,node,pierceLeft:st.pierce,hit:new Set(),life:range/mode.speed,remaining:range});}}
       else if(w.id==="scythe"||w.id==="whip"){
         for(const e of targets){if(e.mass<=0)continue;const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy),da=Math.atan2(Math.sin(Math.atan2(dy,dx)-angle),Math.cos(Math.atan2(dy,dx)-angle));if(d<=st.reach+e.r*.65&&Math.abs(da)<w.arc+(w.id==="scythe"?Math.min(.5,e.r/Math.max(1,d)):0))this._weaponHit(e,st.damage*(primary?1:.72),st,angle+(w.id==="whip"?Math.PI:0));}
         if(w.id==="scythe")this.swings.push({x:p.x,y:p.y,a:angle,r:st.reach,arc:w.arc,t:p.visual.duration,max:p.visual.duration,hue:w.hue,dir:p.visual.dir,node});
@@ -583,7 +583,7 @@ export class Game {
       }else{
         // Acid keeps its original triple spray on the main tendril.
         const shifts=w.id==="acid"&&primary?[-.17,0,.17]:[0];
-        for(const shift of shifts){if(this.shots.length>=200)break;const aa=angle+shift,speed=w.speed,forward=Math.max(0,(tip.x-p.x)*Math.cos(aa)+(tip.y-p.y)*Math.sin(aa)),remaining=Math.max(1,st.reach-forward);
+        for(const shift of shifts){const aa=angle+shift,speed=w.speed,forward=Math.max(0,(tip.x-p.x)*Math.cos(aa)+(tip.y-p.y)*Math.sin(aa)),remaining=Math.max(1,st.reach-forward);
           // Start the swept collision at the actual muzzle (including a short
           // backward segment along the firing direction for point-blank hits).
           const back=Math.max(0,Math.min(p.r*.65,forward-p.r*.75)),x0=tip.x-Math.cos(aa)*back,y0=tip.y-Math.sin(aa)*back;
