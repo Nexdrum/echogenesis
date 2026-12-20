@@ -93,7 +93,7 @@ const ui = {
     ui.toast("<b>ASCENSION COMPLETE</b> · "+(stats.labyrinthEligible?"Swim into Challenge the Labyrinth or Exit the Depths.":"Exit the Depths · future victories open the Labyrinth."));
   },
   exitDepths(){returnToMenu();},
-  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run";$("labWinOverlay").hidden=false;},
+  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard&&meta.profile.unlocked.includes("polyrhythm")?" · Hard Mode conquered · Polyrhythm unlocked!":"");$("labWinOverlay").hidden=false;},
 };
 
 const game = new Game(canvas, music, ui, meta);

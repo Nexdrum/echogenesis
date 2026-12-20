@@ -24,7 +24,7 @@ test("scheduled percussion and launch share the same exact subdivision, includin
 });
 test("100 Super DNA unlock is not in the ordinary pool until purchased",()=>{
  assert.equal(META_CATALOG.find(x=>x.id==="resonator").cost,100);
- assert.ok(!availableWeapons(null).some(w=>w.id==="resonator"));assert.ok(availableWeapons({unlocked:["resonator"]}).some(w=>w.id==="resonator"));assert.equal(WEAPONS.length,16);
+ assert.ok(!availableWeapons(null).some(w=>w.id==="resonator"));assert.ok(availableWeapons({unlocked:["resonator"]}).some(w=>w.id==="resonator"));assert.equal(WEAPONS.filter(w=>w.id!=="polyrhythm").length,16);assert.ok(!availableWeapons({unlocked:["resonator"]}).some(w=>w.id==="polyrhythm"));
 });
 test("secondary effects retain projectile mode after release and refresh bounded attached fields",()=>{
  const e={kind:"hunter",mass:10,x:0,y:0,r:20,vx:0,vy:0,hp:1000},g={critters:[e],hazards:[],rings:[],beams:[],shots:[],_lineClear:()=>true,_damageCritter(e,d){e.hp-=d;}};
