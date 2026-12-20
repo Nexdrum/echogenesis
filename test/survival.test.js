@@ -155,3 +155,11 @@ test("all nine tendrils keep firing special and universal volleys above the form
  assert.deepEqual(g.shots.slice(0,500),previous);assert.equal(g.shots.length,788);
 });
 test("ordinary projectile weapons also continue firing above the former cap",()=>{for(const id of ["needle","acid","broodshot"]){const g=fixture(),p=g.player;p.weaponId=id;p.muts=[{id:"multi",super:true}];g.shots=Array.from({length:500},()=>({}));g.setAim(1,0);g._attackWeapon(.01);assert.equal(g.shots.length,500+(id==="acid"?11:9));}});
+
+test("hard depth one starts with more hostiles, including nearby aggressive threats",()=>{
+ const normal=fixture(),hard=fixture();for(const g of [normal,hard]){g.zone=0;g.world=2600;g.player.x=g.player.y=1300;g.cam.zoom=1.05;g.canvas.width=390;g.canvas.height=844;g.dpr=1;}
+ hard.hard=true;normal._buildWorld();hard._buildWorld();
+ const foes=g=>g.critters.filter(e=>e.kind!=="grazer"&&e.mass>0);
+ assert.ok(foes(hard).length>foes(normal).length);
+ assert.ok(foes(hard).filter(e=>e.aggressive&&Math.abs(e.x-hard.player.x)<195/1.05&&Math.abs(e.y-hard.player.y)<422/1.05).length>=6);
+});

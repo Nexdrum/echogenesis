@@ -54,3 +54,5 @@ test("new themes swap actual stick effects, preserve axis independence and incre
  assert.deepEqual(MODULATION_LABELS.original,{move:"Pad filter",aim:"Chord delay"});
  assert.equal(MODULATION_LABELS.industrial.move,"Ring modulation");assert.equal(MODULATION_LABELS.metal.aim,"Guitar wah");
 });
+
+test("Polyrhythm drum pads and all five turret voices route to audible SFX buses across themes",()=>{for(const theme of ["original","metal","jazz","alternative","industrial"]){const {m,links}=fixture(theme);m.sfxDrumBus=m.ctx.createGain();m.polyInstrumentBus=m.ctx.createGain();for(const pad of ["kick","snare"]){links.length=0;m.polyDrum(pad);assert.ok(links.some(([a,b])=>b===m.sfxDrumBus),theme+" "+pad);}for(const [i,style] of ["heavy","rapid","hybrid","syncopated","harmonic"].entries()){links.length=0;m.polyVoice(style,{id:i+1,step:i,chord:[0,4,7],root:48});assert.ok(links.some(([a,b])=>b===m.polyInstrumentBus),theme+" "+style);}}});

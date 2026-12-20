@@ -34,13 +34,13 @@ export function polyStep(g,entry,stats){
   const step=entry.step,style=POLY_STYLES[q.style],hits=Number(!!q.kick[step])+Number(!!q.snare[step]);
   q.age++;q.phase=step;if(!hits)continue;
   const st=q.stats,targets=g.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
+  g.music.polyVoice?.(q.style,entry);
   if(!targets.length)continue;
   const rate=Math.max(1,st.effectRate||1),repeats=Math.floor(rate);q.extra=(q.extra||0)+rate-repeats;const volleyCount=repeats+(q.extra>=1?1:0);if(q.extra>=1)q.extra--;
   for(let v=0;v<volleyCount;v++)for(let n=0;n<st.count;n++){
    const e=targets[n%targets.length],angle=Math.atan2(e.y-q.y,e.x-q.x)+(v-(volleyCount-1)/2)*.045,speed=style.speed,range=st.reach;
    g.shots.push({x:q.x,y:q.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:style.r,hue:style.hue,angle,organ:"polyrhythm",polyStyle:q.style,stats:st,dmg:st.damage*style.damage*q.power*(.55+.45*q.accuracy)*hits,pierceLeft:st.pierce+(q.style==="rapid"?1:0),hit:new Set(),remaining:range,life:range/speed});
   }
-  g.music.polyVoice?.(q.style,entry);
  }
 }
 export function polyWave(g,pad,st){

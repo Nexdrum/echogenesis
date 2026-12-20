@@ -179,6 +179,7 @@ export function pressureProfile(level,zone){
   massScale:[1,1.03,1.07,1.14,1.25,1.48,1.8][i]
  };
 }
+export function difficultyPressure(level,zone,hard=false){const p=pressureProfile(level,zone);return hard?{...p,cap:Math.ceil(p.cap*1.25),localTarget:Math.ceil(p.localTarget*1.25),interval:p.interval*.78}:p;}
 export function sonarProfile(p){
  const level=Math.max(0,p.lure||0);
  if(p.muts&&mastery(p,'sonar'))return {range:300,speed:110};
@@ -392,9 +393,9 @@ export class Game {
       }
     }
     // Populate the nearby ecosystem immediately instead of scattering all enemies across the world.
-    const initial=pressureProfile(0,z).localTarget;
+    const initial=difficultyPressure(0,z,this.hard).localTarget;
     const local=this.critters.filter(e=>e.kind!=="grazer");
-    for(let i=0;i<Math.min(initial,local.length);i++)this._placeThreatNearPlayer(local[i]);
+    for(let i=0;i<Math.min(initial,local.length);i++){this._placeThreatNearPlayer(local[i],this.hard);if(this.hard)local[i].aggressive=true;}
     const LAST = ZONE_SCORES.length - 1;
     this.gates = [];
     if (z < LAST) {
@@ -538,7 +539,7 @@ export class Game {
     if(stats.resonance){const rad=55+stats.reach*.12;for(const other of this.critters)if(other!==e&&other.mass>0&&other.kind!=="grazer"&&dist2(e.x,e.y,other.x,other.y)<(rad+other.r*.5)**2&&this._lineClear(e.x,e.y,other.x,other.y))this._damageCritter(other,hit*stats.resonance,0,0,stats.bypass);if(this.rings.length<70)this.rings.push({x:e.x,y:e.y,r:12,grow:rad*3,life:.3,max:.3,color:"#c2a0ff"});}
     return dealt||0;
   }
-  drumTap(pad,at){if(!this.running||this.paused||this.pendingEvolve||this.over||this.won||this.player?.weaponId!=="polyrhythm"||!["kick","snare"].includes(pad))return false;const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;polyWave(this,pad,st);const entry=this.music.polyHitState?.(at);const good=recordPolyHit(this.poly,entry,pad,entry?.accuracy??0);this.music.polyDrum?.(pad);return good;}
+  drumTap(pad,at){if(!this.running||this.paused||this.pendingEvolve||this.over||this.won||this.player?.weaponId!=="polyrhythm"||!["kick","snare"].includes(pad))return false;const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;polyWave(this,pad,st);this.music.polyDrum?.(pad);const entry=this.music.polyHitState?.(at);return recordPolyHit(this.poly,entry,pad,entry?.accuracy??0);}
   _attackWeapon(dt){
     if(this.pendingEvolve||this.mutationAimSuspended||this.player?.weaponId==="polyrhythm")return;
     const p=this.player;p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
@@ -769,14 +770,14 @@ export class Game {
     }
   }
 
-  _placeThreatNearPlayer(e){
+  _placeThreatNearPlayer(e,visible=false){
     const p=this.player;
     // Ring around player, including near boundaries, without spawning on top of them.
     let best=null,bestD=-1;
     for(let i=0;i<12;i++){
-      const a=Math.random()*TAU,range=rand(290,510);
+      const a=Math.random()*TAU;const w=this.canvas.width/(this.dpr||1)||innerWidth,h=this.canvas.height/(this.dpr||1)||innerHeight,zoom=this.cam.zoom||1;const visibleRadius=Math.min((w*.43)/(Math.max(.25,Math.abs(Math.cos(a)))*zoom),(h*.36)/(Math.max(.25,Math.abs(Math.sin(a)))*zoom));const maxRange=visible?Math.max(130,Math.min(330,visibleRadius)):510,range=visible?rand(Math.min(155,maxRange*.72),maxRange):rand(290,510);
       const {x,y}=arenaPoint(this.world,p.x+Math.cos(a)*range,p.y+Math.sin(a)*range,Math.max(60,e.r+8)),d=dist2(x,y,p.x,p.y);
-      if(d>=270**2){best={x,y};break;}if(d>bestD){bestD=d;best={x,y};}
+      if(d>=(visible?Math.min(110,maxRange*.65):270)**2){best={x,y};break;}if(d>bestD){bestD=d;best={x,y};}
     }
     e.x=best.x;e.y=best.y;e.vx=0;e.vy=0;
   }
@@ -794,7 +795,7 @@ export class Game {
       // A global cap must not make a large map feel empty. Recycle only remote living enemies.
       const remote=hostiles.find(e=>dist2(e.x,e.y,p.x,p.y)>1000**2);
       if(!remote)break;
-      this._placeThreatNearPlayer(remote);remote.aggressive=true;
+      this._placeThreatNearPlayer(remote,this.hard);remote.aggressive=true;
       this._burst(remote.x,remote.y,"#ff4d6d",8,140);
     }
   }
@@ -809,7 +810,7 @@ export class Game {
     pool.push(DEPTH_SPECIES[z].id,DEPTH_SPECIES[z].id);
     const kind = pool[Math.floor(Math.random() * pool.length)];
     const e = this._mkCritter(kind);
-    this._placeThreatNearPlayer(e);e.aggressive=true;
+    this._placeThreatNearPlayer(e,this.hard);e.aggressive=true;
     // pressure beasts arrive hungry: slightly above the curve
     e.mass *= pressureProfile(this.pressure,z).massScale;
     this._syncR(e);
@@ -1137,7 +1138,7 @@ export class Game {
     if(!this.tutorial&&!this.labyrinth&&this._applyOverpressure(dt))return;
     if(!this.tutorial&&!this.labyrinth&&this.runRecord.maxPressureSeconds>=30)this._awardSlot('pressure-survivor');
     // Continuous pressure director: spawn near the player, not scripted waves.
-    const profile=pressureProfile(this.pressure,this.zone);
+    const profile=difficultyPressure(this.pressure,this.zone,this.hard);
     if(!this.tutorial&&!this.labyrinth)this._maintainEnemyDensity(dt,profile);
     this.frenzy=profile.frenzy*(this.hard?1.18:1);
     advanceWeaponVisual(p,dt);this._updateEffects(dt);if(p.weaponId==="polyrhythm"||this.poly?.turrets.length){polyStep(this,this.music.resonatorGridState?.(),weaponStats(p));}updatePolyWaves(this,moveDt);this._attackWeapon(dt);
