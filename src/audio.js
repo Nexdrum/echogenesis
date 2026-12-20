@@ -271,7 +271,7 @@ export class FluxMusic {
     for(const o of d.voices)try{o.stop(t+1.1);}catch{}
   }
   setPressure(level) { this.pressure=Math.max(0,Math.min(6,level)); }
-  targetBpm(){return this.score().bpm*(this.labTheme===null?1+this.pressure*.04:1+Math.max(0,this.labIntensity-2)*.025);}
+  targetBpm(){return this.score().bpm*(this.hardMode&&!this.menuMode?1.12:1)*(this.labTheme===null?1+this.pressure*.04:1+Math.max(0,this.labIntensity-2)*.025);}
   setIntensity(v) { this.intensity = Math.max(0, Math.min(1, v)); }
   setCombo(n) { this.combo = n; this.setIntensity(Math.min(1, 0.35 + n * 0.05 + this.zone * 0.1)); }
   toggleMute() {
@@ -320,7 +320,7 @@ export class FluxMusic {
 
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
-    const entry={t,step:bar16,id:++this.resonatorSerial,period:60/z.bpm};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);
+    const entry={t,step:bar16,id:++this.resonatorSerial,period:60/z.bpm,chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);
     const bar = Math.floor(s / 16) % 4;
     if (this.onBeat) {
       const delayMs = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -627,6 +627,9 @@ export class FluxMusic {
     // do not invent a future grid timestamp or extrapolate through tempo ramps.
     return best;
   }
+  polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/(best.period/8))}:null;}
+  polyDrum(pad){if(!this.ctx||this.muted)return;const c=this.ctx,t=c.currentTime+.006,out=this.weaponInstrumentBus||this.weaponOut;if(pad==="kick"){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.35,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.24,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);}}
+  polyVoice(style,entry){if(!this.ctx||this.muted)return;const t=this.ctx.currentTime+.008,z=this.score(),chord=entry.chord||z.pad[0],root=entry.root??z.root;const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);const index=style==="heavy"?0:entry.step%chord.length,oct=style==="heavy"?-12:style==="rapid"?36:24,midi=root+oct+chord[index],out=this.weaponInstrumentBus||this.weaponOut,notes=style==="harmonic"?chord.slice(0,3).map(n=>root+oct+n):[midi];for(const n of notes){if(this.theme.audio==="jazz"){jazzVoice(this,t,n,.18,.10,style==="heavy"?"bass":style==="rapid"?"piano":style==="syncopated"?"vibes":"piano",out);}else if(this.theme.audio==="alternative"){altVoice(this,t,n,.22,.10,style==="heavy"?"bass":"steel",out);}else if(this.theme.audio==="industrial"){indVoice(this,t,n,.15,.10,style==="heavy"?"bass":"fm",out,.6);}else{const c=this.ctx,o=c.createOscillator(),gain=c.createGain();o.type=style==="heavy"?"sine":style==="rapid"?"triangle":style==="syncopated"?"square":style==="harmonic"?"sine":"sawtooth";if(this.theme.audio==="metal"&&style!=="heavy")o.type=style==="rapid"?"square":"sawtooth";o.frequency.value=midiToFreq(n);gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(style==="harmonic"?.028:.075,t+.006);gain.gain.exponentialRampToValueAtTime(.0001,t+(style==="heavy"?.24:.14));o.connect(gain);gain.connect(out);o.start(t);o.stop(t+.25);}}}
   _resetResonatorGrid(){this.setResonatorMode(null);this.resonatorGrid=[];}
   setResonatorMode(mode,initial=true){
     if(mode&&mode===this.resonatorMode)return;

@@ -22,6 +22,7 @@ export const META_CATALOG=[
  {id:"melodyyield",kind:"passive",cost:3,name:"Melodic Metabolism",desc:"More DNA from ongoing note combos."},
  {id:"backbeatheal",kind:"passive",cost:3,name:"Backbeat Heart",desc:"Heal on beats two and four."},
  {id:"harmonicreach",kind:"passive",cost:2,name:"Harmonic Aperture",desc:"Extra weapon reach around the offbeat."},
+ {id:"polyrhythm",kind:"weapon",secret:true,hardReward:true,name:"Polyrhythm",desc:"Drum the deep into life. Each measure grows a rhythmic autonomous colony."},
  {id:"resonator",kind:"weapon",cost:100,name:"Resonator",desc:"Ultimate rhythm organ · black body with beat-colored outline. Lock one of eight percussion-driven attacks when firing begins; silver needles fill every other sixteenth. Fire Rate accelerates secondary effects."}
 ];
 // Each permanent achievement grants exactly one additional run-local slot.
@@ -40,6 +41,7 @@ export function normalizeProfile(raw){
  const achievements=[...new Set(Array.isArray(raw.achievements)?raw.achievements.filter(id=>SLOT_ACHIEVEMENTS.some(a=>a.id===id)):[])];if(integer(raw.labyrinthWins)>0&&!achievements.includes('labyrinth-victory'))achievements.push('labyrinth-victory');
  return {version:1,labyrinthVisited:raw.labyrinthVisited===true||integer(raw.labyrinthWins)>0||achievements.includes("labyrinth-victory")||!!raw.unlocked?.includes?.("prism")||!!raw.unlocked?.includes?.("gravity"),achievements,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
 }
+export const hardModeUnlocked=profile=>META_CATALOG.filter(x=>!x.hardReward).every(x=>profile?.unlocked?.includes(x.id));
 export function availableContent(id,profile){return !META_CATALOG.some(x=>x.id===id)||!!profile?.unlocked?.includes(id);}
 // Text backups are portable across installs; reject malformed or unsupported data.
 export function parseBackup(text){
@@ -59,9 +61,9 @@ export class MetaProgress{
  guardian(){this.profile.superDNA++;this.profile.guardians++;this.save();return 1;}
  victory(){this.profile.wins++;this.save();}
  visitLabyrinth(){if(this.profile.labyrinthVisited)return false;this.profile.labyrinthVisited=true;this.save();return true;}
- labyrinthVictory(){this.profile.labyrinthVisited=true;this.profile.labyrinthWins++;this.achievement('labyrinth-victory');this.save();}
+ labyrinthVictory(hard=false){this.profile.labyrinthVisited=true;this.profile.labyrinthWins++;if(hard&&hardModeUnlocked(this.profile)&&!this.profile.unlocked.includes("polyrhythm"))this.profile.unlocked.push("polyrhythm");this.achievement('labyrinth-victory');this.save();}
  achievement(id){if(!SLOT_ACHIEVEMENTS.some(a=>a.id===id)||this.profile.achievements.includes(id))return false;this.profile.achievements.push(id);if(id==="labyrinth-victory")this.profile.labyrinthVisited=true;this.save();return true;}
  purchase(id){const item=META_CATALOG.find(x=>x.id===id);if(!item||item.secret||this.profile.unlocked.includes(id)||this.profile.superDNA<item.cost)return false;
   const old=normalizeProfile(this.profile);this.profile.superDNA-=item.cost;this.profile.unlocked.push(id);if(!this.save()){this.profile=old;return false;}return true;}
- discover(id){const item=META_CATALOG.find(x=>x.id===id);if(!item?.secret||this.profile.unlocked.includes(id))return false;this.profile.unlocked.push(id);this.profile.labyrinthVisited=true;this.save();return true;}
+ discover(id){const item=META_CATALOG.find(x=>x.id===id);if(!item?.secret||item.hardReward||this.profile.unlocked.includes(id))return false;this.profile.unlocked.push(id);this.profile.labyrinthVisited=true;this.save();return true;}
 }

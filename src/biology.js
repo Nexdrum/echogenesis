@@ -42,7 +42,7 @@ const COMBOS=[
 export function synergies(p){const added=[];for(const [name,a,b,apply] of COMBOS)if(count(p,a)&&count(p,b)&&!p.synergies.includes(name)){apply(p);p.synergies.push(name);added.push(name);}return added;}
 const TAU=Math.PI*2;
 // Pure visual state and geometry: animation does not alter attack timing or stats.
-export const WEAPON_PALETTES={scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316],whip:[312,340],broodshot:[222,194],crown:[352,16],mortar:[30,48],prism:[188,215],gravity:[268,310],chorusfan:[156,130],cryospike:[207,180],echobud:[326,282],resonator:[46,46]};
+export const WEAPON_PALETTES={scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316],whip:[312,340],broodshot:[222,194],crown:[352,16],mortar:[30,48],prism:[188,215],gravity:[268,310],chorusfan:[156,130],cryospike:[207,180],echobud:[326,282],resonator:[46,46],polyrhythm:[165,320]};
 const sat=v=>Math.max(0,Math.min(1,v));
 const ease=v=>{v=sat(v);return v*v*(3-2*v);};
 // Nine permanent head sockets, independent of the current weapon.
@@ -245,7 +245,7 @@ export function spikeTouches(spike,x,y,r){
  const a=spike.base,b=spike.tip,dx=b.x-a.x,dy=b.y-a.y,u=sat(((x-a.x)*dx+(y-a.y)*dy)/Math.max(1e-6,dx*dx+dy*dy));
  return Math.hypot(x-a.x-u*dx,y-a.y-u*dy)<=r;
 }
-const ARM_IDS=["scythe","whip","lance"],EMITTER_IDS=["arc","crown","prism","chorusfan","resonator"],GLAND_IDS=["acid","broodshot","mortar","gravity","echobud"];
+const ARM_IDS=["scythe","whip","lance"],EMITTER_IDS=["arc","crown","prism","chorusfan","resonator","polyrhythm"],GLAND_IDS=["acid","broodshot","mortar","gravity","echobud"];
 // Permanent anchor positions rotate only with the torso, never with aim.
 export function weaponAnatomy(p,t=0,beat=0,aim=null,attackPlan=null){
  const q=weaponPose(p,t,beat),body=bodyTransform(p,beat,t),a=aim??p.aimFace??q.a,m=body.m,id=q.id,r=p.r;
