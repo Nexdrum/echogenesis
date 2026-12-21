@@ -1,15 +1,23 @@
 // Audible bar recorder and autonomous four-measure colonies.
 export const POLY_STYLES=Object.freeze({
- heavy:{name:"Heavy",hue:46,speed:360,r:12,damage:1.55},
- rapid:{name:"Rapid",hue:320,speed:820,r:5,damage:.85},
- hybrid:{name:"Hybrid",hue:165,speed:590,r:8,damage:1.1},
+ heavy:{name:"Half-time",hue:46,speed:360,r:12,damage:1.55},
+ rapid:{name:"Double-time",hue:320,speed:820,r:5,damage:.85},
+ hybrid:{name:"Normal time",hue:165,speed:590,r:8,damage:1.1},
  syncopated:{name:"Syncopated",hue:265,speed:510,r:9,damage:1.2},
  harmonic:{name:"Harmonic",hue:194,speed:640,r:10,damage:1.35}
 });
 export function analyzePattern(kick,snare){
  const k=kick.filter(Boolean).length,s=snare.filter(Boolean).length,n=k+s;if(!n)return null;
- const both=kick.filter((v,i)=>v&&snare[i]).length,off=kick.reduce((v,x,i)=>v+(i%4?Number(!!x)+Number(!!snare[i]):0),0);
- const style=both>=2||both/n>=.25?"harmonic":off/n>=.5?"syncopated":k>s*1.5?"heavy":s>k*1.5?"rapid":"hybrid";
+ // Only the snare establishes the rhythmic feel. The kick is free to
+ // embellish any groove, including simultaneous hits, without changing its type.
+ // Recognize the full backbeat first, then permit a small number of ghost notes.
+ const matches=(steps,ghosts)=>steps.every(i=>!!snare[i])&&s-steps.length<=ghosts;
+ const style=s===0?"heavy"
+  :matches([2,6,10,14],2)?"rapid"      // eighth-note offbeats
+  :matches([0,4,8,12],2)?"harmonic"    // four quarter notes
+  :matches([4,12],1)?"hybrid"          // beats 2 and 4
+  :matches([8],1)?"heavy"              // beat 3
+  :"syncopated";
  return {style,kick:[...kick],snare:[...snare],density:n,power:Math.min(1.8,Math.sqrt(6/n))};
 }
 export const newPolyState=()=>({bars:new Map(),last:null,turrets:[],waves:[]});
