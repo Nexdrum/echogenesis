@@ -344,6 +344,8 @@ export class FluxMusic {
     if(this.theme.audio==="industrial"){scheduleInd(this,s,t,z);return;}
     // Strong dry four-on-the-floor foundation; no unsynchronized fill kicks.
     if(!this.polyrhythmMode&&bar16%4===0)this._kick(t,bar16===0?.88:.78);
+    // One clear closed-hat downbeat marks the measure in drum-pad mode.
+    if(this.polyrhythmMode&&bar16===0)this._hat(t,.30,false);
     if(bar16%4===2)this._hat(t,.26,true);
     else if(bar16%2===1)this._hat(t,this.intensity>.65?.13:.075);
     if(!this.polyrhythmMode&&(bar16===4||bar16===12))this._clap(t,.34);
