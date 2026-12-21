@@ -122,6 +122,110 @@ export function drawPoly(c,state,time=0){
   c.restore();
  }
 }
+// Polyrhythm is a distinct radial swimmer, not a directional weapon chassis.
+const PLAYER_PALETTES=Object.freeze({
+ original:[276,188,73,48],metal:[278,184,61,36],jazz:[268,177,56,48],
+ alternative:[283,190,49,65],industrial:[267,189,36,43]
+});
+const P_TAU=Math.PI*2,pSat=v=>Math.max(0,Math.min(1,v)),pNum=(v,d=0)=>Number.isFinite(v)?v:d;
+export function markPolyPulse(p,entry,time){
+ const pulse=p.polyPulse;
+ if(!pulse||pulse.id!==entry.id)p.polyPulse={id:entry.id,kick:false,snare:false,at:time};
+ p.polyPulse[entry.pad]=true;p.polyPulse.at=time;
+}
+export function polyPlayerGeometry(p,st={},time=0,motionTime=time,beat=0){
+ const rig=p.bodyRig||{},speed=Math.hypot(pNum(p.vx),pNum(p.vy)),moving=pSat((speed-5)/100),angle=pNum(rig.angle,pNum(p.face)),
+  burst=pSat(pNum(rig.swimBurst)),phase=pNum(rig.swimPhase),amplitude=pNum(rig.swimAmplitude),
+  pulse=p.polyPulse,age=Math.max(0,time-pNum(pulse?.at,-100)),
+  kick=pulse?.kick?pSat(1-age/.30):0,snare=pulse?.snare?pSat(1-age/.16):0,both=pulse?.kick&&pulse?.snare?pSat(1-age/.19):0,
+  damage=Math.min(4,Math.max(0,Math.log2(Math.max(1,pNum(st.damage,85)/85)))),
+  reach=Math.min(3,Math.max(0,Math.log2(Math.max(1,pNum(st.reach,650)/650)))),
+  rate=Math.min(6,Math.max(1,pNum(st.effectRate,1))),
+  body=1+.025*Math.sin(motionTime*(2.8+rate*.7))+.025*pSat(beat)-.075*kick+.035*snare+.035*both,
+  chambers=6+2*Math.max(0,Math.round(Math.min(9,pNum(st.count,1)))-1),
+  fins=(p.muts||[]).filter(m=>m.id==="fins").length,
+  pods=Array.from({length:chambers},(_,i)=>{const a=i*P_TAU/chambers;return {a,x:Math.cos(a)*.65*body,y:Math.sin(a)*.65*body,r:Math.min(.185,.57*Math.sin(Math.PI/chambers))*(1+.08*snare)};}),
+  flagella=[];
+ // Six evenly spaced roots. Mirror each pair across the swimmer's forward axis.
+ // Smooth heading and propulsion phase come from the existing damped body rig.
+ for(const side of [-1,1])for(let j=0;j<3;j++){
+  const a=side*(Math.PI/6+j*Math.PI/3),cx=Math.cos(a),cy=Math.sin(a),length=1.05+Math.min(.28,fins*.025)+.20*moving;
+  const points=[];
+  for(let n=0;n<=10;n++){
+   const u=n/10,radial=body*.96+length*u*(1-.62*moving*u),
+    wave=side*(.07+amplitude*.8+.035*burst)*u*u*Math.sin(motionTime*1.9*(1-moving)+phase-j*.46-u*5.4),
+    swell=(kick*.12+snare*.08+both*.13)*Math.sin(Math.PI*u);
+   const x=cx*(radial+swell)-1.18*moving*u*u,
+    y=cy*(radial+swell)+wave;
+   points.push({x:x*Math.cos(angle)-y*Math.sin(angle),y:x*Math.sin(angle)+y*Math.cos(angle)});
+  }
+  flagella.push(points);
+ }
+ return {body,damage,reach,rate,pods,flagella,kick,snare,both};
+}
+export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="original"){
+ const geom=polyPlayerGeometry(p,st,time,motionTime,beat),{body,damage,reach,rate,pods,flagella,kick,snare,both}=geom,
+  [violet,cyan,sat,light]=PLAYER_PALETTES[theme]||PLAYER_PALETTES.original,
+  r=Math.max(1,pNum(p.r,20)),sig=p.bioSignals||{},hit=pSat(pNum(sig.hit)),heal=pSat(pNum(sig.heal)),
+  col=(h,l,a=1,s=sat)=>"hsla("+h+" "+s+"% "+Math.min(96,Math.max(4,l))+"% / "+pSat(a)+")",
+  disk=(x,y,rr,fill)=>{c.beginPath();c.arc(x,y,rr,0,P_TAU);c.fillStyle=fill;c.fill();},
+  ring=(rr,color,width)=>{c.beginPath();c.arc(0,0,rr,0,P_TAU);c.strokeStyle=color;c.lineWidth=width;c.stroke();},
+  grad=(rr,stops)=>{const g=c.createRadialGradient(0,0,0,0,0,rr);for(const [pos,color] of stops)g.addColorStop(pos,color);return g;};
+ c.save();c.translate(p.x,p.y);c.scale(r,r);c.globalAlpha=p.iframes>0?.75:1;c.lineCap="round";c.lineJoin="round";
+ // Delicate tapered swimming filaments behind the bell; no aiming or weapons.
+ for(const points of flagella)for(let j=1;j<points.length;j++){
+  const u=j/(points.length-1),a=points[j-1],b=points[j],h=violet+(cyan-violet)*u;
+  c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
+  c.strokeStyle=col(h,76+u*8,(.68-.48*u)*(1+.25*kick+.2*snare),72);c.lineWidth=.085*(1-u)+.012;c.stroke();
+ }
+ // All membranes are concentric; theme materials change without changing anatomy.
+ const aura=body*(1.25+.09*reach);
+ disk(0,0,aura,grad(aura,[[0,col(violet,light,.10)],[.7,col(304,60,.075)],[1,col(cyan,65,0)]]));
+ ring(body*(1.09+.06*reach),col(violet,77,.17+.07*reach),.022);
+ const armor=(p.muts||[]).filter(m=>m.id==="armor"||m.id==="shell").length;
+ disk(0,0,body,grad(body,[[0,col(violet,light+13,.53)],[.61,col(violet,light,.55)],[.88,col(violet,light-10,.48)],[1,col(304,light+17,.30)]]));
+ ring(body,col(violet,light+27,.88),.042+Math.min(.035,armor*.004));
+ ring(body*.91,col(cyan,light+23,.29),.024);
+ // Six primary resonance sacs, with paired additions for each multishot increase.
+ for(const pod of pods){
+  const rr=pod.r;
+  c.save();c.translate(pod.x,pod.y);
+  disk(0,0,rr,grad(rr,[[0,col(307,86,.78+.20*snare)],[.55,col(293,light+16,.70)],[1,col(violet,light-7,.64)]]));
+  ring(rr,col(302,87,.58+.35*snare),.022);
+  disk(0,0,rr*.42,col(cyan,87,.48+.38*snare));
+  c.restore();
+ }
+ // Theme-specific circular tissue textures: no appendages or directional armor.
+ if(theme!=="original"){
+  for(let i=0;i<12;i++){
+   const a=i*P_TAU/12+Math.PI/12;
+   c.beginPath();c.arc(0,0,body*.965,a-.10,a+.10);
+   c.strokeStyle=col(theme==="metal"?violet:cyan,theme==="alternative"?83:70,theme==="alternative"?.24:.47);
+   c.lineWidth=theme==="industrial"?.046:theme==="metal"?.055:.025;c.stroke();
+  }
+ }
+ const core=body*(.31+.018*damage)*(1-.10*kick+.06*snare+.10*both);
+ disk(0,0,core*1.20,col(violet,light-14,.84));ring(core*1.20,col(violet,79,.78),.028+damage*.008);
+ disk(0,0,core,grad(core,[[0,col(cyan,94,.98,90)],[.42,col(cyan,72+damage*4,.96,86)],[1,col(cyan,34,.88,80)]]));
+ ring(core,col(cyan,91,.88),.028);ring(core*.60,col(cyan,93,.5+.32*(.5+.5*Math.sin(motionTime*(4+rate*2)))),.021);
+ disk(0,0,core*.23,col(cyan,96,.88));
+ // Integrated mutation layers remain radial rather than sprouting weapon limbs.
+ if(st.pierce>0||st.bypass>0)ring(core*.78,col(cyan,96,.87),.026+Math.min(.04,pNum(st.pierce)*.004));
+ if(st.poison>0)ring(body*.86,col(118,74,.52),.025);
+ if(st.slow>0)ring(body*.80,col(202,85,.55),.023);
+ if(st.drain>0)ring(core*1.10,col(341,76,.65),.03);
+ if(st.resonance>0)ring(core*1.35,col(282,86,.65),.022);
+ if(st.crit>0)ring(core*.45,col(46,90,.50),.022);
+ if(kick>0){ring(body*(1+.16*(1-kick)),col(46,82,kick*.90,95),.055);ring(body*.94,col(46,76,kick*.58,95),.035);}
+ if(snare>0){ring(body*.73,col(320,83,snare*.92,96),.052);ring(core*1.2,col(320,89,snare*.8,96),.035);}
+ if(both>0){disk(0,0,core*1.10,col(188,96,both*.83,90));ring(body*(1.03+.12*(1-both)),col(185,96,both*.92,90),.055);}
+ if(hit>0)ring(body*1.04,col(350,78,.72*hit,90),.05);
+ if(heal>0)ring(body*1.13,col(145,79,.68*heal,85),.04);
+ if(sig.phase>0)ring(body*1.19,col(cyan,94,.6*sig.phase),.028);
+ if(sig.dna>0)ring(body*.98,col(52,88,.48*sig.dna,85),.025);
+ c.restore();
+}
+
 export const DEFAULT_PAD_LAYOUT={portrait:{kick:{x:.65,y:.73},snare:{x:.85,y:.73},size:64,opacity:.82},landscape:{kick:{x:.78,y:.68},snare:{x:.90,y:.68},size:64,opacity:.82}};
 const clamp=(n,lo,hi,f)=>Number.isFinite(n)?Math.max(lo,Math.min(hi,n)):f;
 export function normalizePadLayout(raw){

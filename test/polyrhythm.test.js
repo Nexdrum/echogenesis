@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {analyzePattern,newPolyState,recordPolyHit,polyStep,normalizePadLayout,polyWave,updatePolyWaves,polyOrganGeometry,drawPoly} from "../src/polyrhythm.js";
+import {analyzePattern,newPolyState,recordPolyHit,polyStep,normalizePadLayout,polyWave,updatePolyWaves,polyOrganGeometry,drawPoly,polyPlayerGeometry,markPolyPulse,drawPolyPlayer} from "../src/polyrhythm.js";
 import {MetaProgress,META_CATALOG,hardModeUnlocked} from "../src/meta.js";
 test("hard mode requires original archive; hard victory unlocks hidden weapon",()=>{const m=new MetaProgress();assert.equal(hardModeUnlocked(m.profile),false);m.profile.unlocked=META_CATALOG.filter(x=>!x.hardReward).map(x=>x.id);assert.equal(hardModeUnlocked(m.profile),true);assert.equal(m.discover("polyrhythm"),false);m.labyrinthVictory();assert.ok(!m.profile.unlocked.includes("polyrhythm"));m.labyrinthVictory(true);assert.ok(m.profile.unlocked.includes("polyrhythm"));});
 test("snare backbeats choose the five colony types independently of kick rhythm",()=>{
@@ -64,4 +64,22 @@ test("all five colony styles render using circular geometry only",()=>{
  const state=newPolyState();
  for(const style of ["heavy","rapid","hybrid","syncopated","harmonic"])state.turrets.push({style,x:100,y:100,age:5,stats:{count:9,damage:1000,effectRate:4,reach:2400,pierce:99,poison:.3,slow:.5,drain:.1,resonance:.2,crit:.5},firedAt:1});
  drawPoly(c,state,1.05);assert.ok(calls.length>100);
+});
+
+test("radial swimmer keeps six flagella and symmetric internal mutation chambers",()=>{
+ const p={x:0,y:0,r:20,vx:0,vy:0,face:0,bodyRig:{angle:0,swimPhase:1,swimAmplitude:.2,swimBurst:1}};
+ const base=polyPlayerGeometry(p,{count:1},0,0,0),up=polyPlayerGeometry(p,{count:9,damage:850,reach:2000},0,0,0);
+ assert.equal(base.flagella.length,6);assert.equal(up.flagella.length,6);assert.equal(base.pods.length,6);assert.equal(up.pods.length,22);
+ assert.ok(Math.abs(up.pods.reduce((a,b)=>a+b.x,0))<1e-8);assert.ok(Math.abs(up.pods.reduce((a,b)=>a+b.y,0))<1e-8);
+ for(let i=0;i<3;i++)for(let n=0;n<=10;n++){assert.ok(Math.abs(base.flagella[i][n].x-base.flagella[i+3][n].x)<1e-8);assert.ok(Math.abs(base.flagella[i][n].y+base.flagella[i+3][n].y)<1e-8);}
+ p.vx=200;const moving=polyPlayerGeometry(p,{count:1},0,0,0);assert.ok(moving.flagella[0].at(-1).x<base.flagella[0].at(-1).x);
+ markPolyPulse(p,{id:2,pad:"kick"},1);assert.equal(polyPlayerGeometry(p,{},1).kick,1);markPolyPulse(p,{id:2,pad:"snare"},1.01);assert.equal(polyPlayerGeometry(p,{},1.01).both,1);assert.equal(polyPlayerGeometry(p,{},2).both,0);
+ markPolyPulse(p,{id:3,pad:"snare"},2);assert.equal(polyPlayerGeometry(p,{},2).kick,0);
+});
+test("radial swimmer renders every theme with finite geometry and no directional weapon structure",()=>{
+ const calls=[];const c={save(){},restore(){},translate(){},scale(){},beginPath(){},moveTo(...v){assert.ok(v.every(Number.isFinite));},lineTo(...v){assert.ok(v.every(Number.isFinite));},arc(...v){assert.ok(v.every(Number.isFinite));calls.push(v);},fill(){},stroke(){},createRadialGradient(){return {addColorStop(){}};}};
+ const p={x:30,y:20,r:18,vx:120,vy:40,bodyRig:{angle:.3,swimAmplitude:.2,swimPhase:1},muts:[{id:"fins"}],bioSignals:{hit:.5,heal:.4,dna:.5}};
+ markPolyPulse(p,{id:1,pad:"kick"},1);markPolyPulse(p,{id:1,pad:"snare"},1);
+ for(const theme of ["original","metal","jazz","alternative","industrial"])drawPolyPlayer(c,p,{count:9,damage:400,reach:1500,effectRate:3,pierce:99,poison:.2,slow:.4,drain:.1,resonance:.2,crit:.5},1.02,1.02,.6,theme);
+ assert.ok(calls.length>100);
 });
