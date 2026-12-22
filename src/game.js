@@ -1,3 +1,4 @@
+import {ARCO_WEAPON,newArcoState,advanceArco,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
 import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,resonatorVolleyMode,resonatorImpact,resonatorDrain,drawResonatorPool,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
@@ -103,7 +104,7 @@ export function musicAdaptations(p,rhythm={},combo=0){
 }
 export function weaponStats(p){
  const n=id=>mutationLevel(p,id),s=id=>mastery(p,id);
- const w=WEAPONS.find(w=>w.id===p.weaponId)||WEAPONS[0];
+ const w=p.weaponId==="arco"?ARCO_WEAPON:WEAPONS.find(w=>w.id===p.weaponId)||WEAPONS[0];
  const effectRate=(1+.18*n("over"))*(s("over")?1.5:1)/(p.coolMul||1);
  return {w,effectRate,damage:w.damage*(1+.32*n("damage"))*(s("damage")?1.65:1)*(p.weaponDamage||1),
  interval:w.id==="resonator"?w.interval:Math.max(.075,w.interval/effectRate),
@@ -121,7 +122,7 @@ export function mutationOffer(p,rng=Math.random,profile=null){
  for(let j=pool.length-1;j>0;j--){const k=Math.floor(rng()*(j+1));[pool[j],pool[k]]=[pool[k],pool[j]];}
  const picks=pool.slice(0,3),owned=pool.filter(m=>mutationLevel(p,m.id)>0).sort((a,b)=>mutationLevel(p,b.id)-mutationLevel(p,a.id));
  if(owned.length&&!picks.includes(owned[0]))picks[Math.max(0,picks.length-1)]=owned[0];
- if(p.weaponId!=="polyrhythm"&&((p.nodes+1)%5===0||rng()<.16||!picks.length)){
+ if(!["polyrhythm","arco"].includes(p.weaponId)&&((p.nodes+1)%5===0||rng()<.16||!picks.length)){
  const held=p.weaponSlots||[p.weaponId],options=availableWeapons(profile).filter(w=>!held.includes(w.id)),unseen=options.filter(w=>!(p.weaponHistory||[]).includes(w.id)),eligible=unseen.length?unseen:options,w=eligible[Math.floor(rng()*eligible.length)];
  if(w){const offer={...w,weapon:true,desc:"Acquire weapon · "+w.desc+" · All mutations retained"};
  if(picks.length<3)picks.push(offer);else picks[picks.findIndex(m=>m!==owned[0])]=offer;}
@@ -238,7 +239,7 @@ export class Game {
   }
 
   start(zone = 0, tutorial=false, initialWeapon=null, hard=false) {
-    this.hard=!tutorial&&hard&&hardModeUnlocked(this.meta?.profile);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.hard);this.poly=newPolyState();
+    this.hard=!!(!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.music.stopArcoVoice?.();this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
     this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
     this.zone = zone;
     this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
@@ -256,7 +257,7 @@ export class Game {
       speedMul: 1, mawMul: 1, dashCdMul: 1, spines: 0, lure: 0, stealth: 0,
       stage: 1, dnaXP: 0, nodes: 0, form: "Primitive", forms: [], synergies: [], muts: [], wob: Math.random() * 10,
       dashing: 0,
-      arsenal: {}, coolMul: 1, weaponId:this.hard?"polyrhythm":startingWeapon(this.meta?.profile,initialWeapon,Math.random,tutorial), weaponCd:0, aimFace:0, attackT:0,
+      arsenal: {}, coolMul: 1, weaponId:this.hard?this.mode:startingWeapon(this.meta?.profile,initialWeapon,Math.random,tutorial), weaponCd:0, aimFace:0, attackT:0,
     };
     this.player.weaponSlots=[this.player.weaponId];this.player.weaponHistory=[this.player.weaponId];
     initWeaponVisual(this.player,true);this.releaseSteering(true);this.releaseAim();
@@ -543,10 +544,12 @@ export class Game {
     if(stats.resonance){const rad=55+stats.reach*.12;for(const other of this.critters)if(other!==e&&other.mass>0&&other.kind!=="grazer"&&dist2(e.x,e.y,other.x,other.y)<(rad+other.r*.5)**2&&this._lineClear(e.x,e.y,other.x,other.y))this._damageCritter(other,hit*stats.resonance,0,0,stats.bypass);if(this.rings.length<70)this.rings.push({x:e.x,y:e.y,r:12,grow:rad*3,life:.3,max:.3,color:"#c2a0ff"});}
     return dealt||0;
   }
+  setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.paused||this.pendingEvolve||this.over||this.won))return false;this.arco.held[i]=!!held;if(!held){this.arco.sounding[i]=false;this.music.updateArcoVoice?.(this.arco.sounding,this.arco.level);}return true;}
+  releaseArcoStrings(){releaseArco(this.arco);this.music.stopArcoVoice?.();}
   drumTap(pad,at){if(!this.running||this.paused||this.pendingEvolve||this.over||this.won||this.player?.weaponId!=="polyrhythm"||!["kick","snare"].includes(pad))return false;return this.music.queuePolyDrum?.(pad,at)??false;}
   _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events){recordPolyHit(this.poly,entry,entry.pad,1);markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,st);}}
   _attackWeapon(dt){
-    if(this.pendingEvolve||this.mutationAimSuspended||this.player?.weaponId==="polyrhythm")return;
+    if(this.pendingEvolve||this.mutationAimSuspended||["polyrhythm","arco"].includes(this.player?.weaponId))return;
     const p=this.player;p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
     const resonating=p.weaponId==="resonator",rr=resonating?resonatorRhythm(this.music,this.rhythm):null;let volley=null;
     if(!this.aim.active){releaseWeaponVisual(p);releaseResonator(p);p.prismTarget=null;p.prismCharge=0;p.prismNodes={};if(resonating&&rr.clocked)volley=this.music.takeResonatorShot();if(!volley)return;}
@@ -751,7 +754,7 @@ export class Game {
     if(e.kind==='burster'&&byWeapon){for(let i=0;i<8&&this.enemyShots.length<160;i++){const a=i*TAU/8;this.enemyShots.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175,r:5,life:2,dmg:7+this.zone});}}
     if(byWeapon&&this.player.killHeal){this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.killHeal);this.player.bioHealAt=this.time;}
     if(e.ancient&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];this.ui.toast("Ancient guardian defeated · claim its organ");}
-    else if(e.boss&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];for(const other of this.critters)if(other!==e)other.mass=0;this.labyrinth.bossDefeated=true;if(this.meta){this.runSuperDNA+=this.meta.guardian();const first=!this.meta.profile?.labyrinthWins;this.meta.labyrinthVictory(this.hard);if(first&&!this.hard){this.ui.slotUnlocked?.('Beyond Ascension',this.slotCapacity());}this.ui.metaChanged?.();}this.ui.toast(this.hard?"Polyrhythm conquered!":"Architect defeated · +1 Super DNA");}
+    else if(e.boss&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];for(const other of this.critters)if(other!==e)other.mass=0;this.labyrinth.bossDefeated=true;if(this.meta){this.runSuperDNA+=this.meta.guardian();const first=!this.meta.profile?.labyrinthWins;this.meta.labyrinthVictory(this.hard);if(first&&!this.hard){this.ui.slotUnlocked?.('Beyond Ascension',this.slotCapacity());}this.ui.metaChanged?.();}this.ui.toast(this.hard?(this.mode==="arco"?"Arco conquered!":"Polyrhythm conquered!"):"Architect defeated · +1 Super DNA");}
     else if(e.boss){if(!this.tutorial&&e.flawless===true)this._awardSlot('flawless-'+e.depthIndex);if(!this.tutorial&&this.meta){this.runSuperDNA+=this.meta.guardian();this.ui.metaChanged?.();}this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];for(const child of this.critters)if(child.guardianBrood)child.guardianBrood=false;this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!"+(!this.tutorial&&this.meta?" · +1 Super DNA":""));this.music.chime("evolve");}
     this._burst(e.x, e.y, "#ffffff", 26, 420);
     this._burst(e.x, e.y, "#ffd479", 14, 300);
@@ -839,7 +842,7 @@ export class Game {
     p.mass += 5; p.hp=Math.min(p.maxHp,p.hp+25);p.iframes=1.3; this._syncR(p);
     this.cam.x = p.x; this.cam.y = p.y;
     this._buildWorldKeepPlayer();
-    this.music.setZone(this.zone); this.music.setPressure(0);this.music.setBoss(false);p.trail=[];p.prismNodes={};initWeaponVisual(p);resetBodyRig(p); this.shots=[];this.rings=[];this.beams=[];
+    this.releaseArcoStrings();if(this.arco)this.arco.waves=[];this.music.setZone(this.zone); this.music.setPressure(0);this.music.setBoss(false);p.trail=[];p.prismNodes={};initWeaponVisual(p);resetBodyRig(p); this.shots=[];this.rings=[];this.beams=[];
     this.music.chime("dive");
     this.ui.toast(`${ZONE_SCORES[from].name} → ${ZONE_SCORES[this.zone].name}<br><span style="opacity:.7">${ZONE_SCORES[this.zone].sub}</span>`);
     this.ui.hud(this._hudState());
@@ -881,7 +884,7 @@ export class Game {
   _enterLabRoom(id,from=null){
     const lab=this.labyrinth,old=this._room();if(old&&old.visited)old.food=this.foods.filter(f=>!f.ambient).map(f=>({...f}));
     const room=lab.rooms[id],fresh=!room.visited;lab.current=id;room.visited=true;lab.transition=.65;
-    this.music.clearPolyDrums?.();this.poly=newPolyState();this.critters=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.particles=[];this.floaters=[];this.gates=[];this.foods=room.food.map(f=>({...f}));this.boss=null;
+    this.music.clearPolyDrums?.();this.poly=newPolyState();this.releaseArcoStrings();if(this.arco)this.arco.waves=[];this.critters=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.particles=[];this.floaters=[];this.gates=[];this.foods=room.food.map(f=>({...f}));this.boss=null;
     const p=this.player,door=room.links.find(l=>l.to===from),spawn=door?roomPoint(room,door.x-door.nx*105,door.y-door.ny*105,60):room.center;
     Object.assign(p,spawn,{vx:0,vy:0,iframes:Math.max(p.iframes||0,1.25),trail:[],prismTarget:null,prismCharge:0,prismNodes:{}});initWeaponVisual(p);resetBodyRig(p);this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.05;
     const rng=seededRoomRandom(room.seed);this.habitat=[];this.motes=[];
@@ -1025,7 +1028,7 @@ export class Game {
       key: this.music.keyLabel(),
       pressure: this.pressure, maxPressure: this.maxPressure,
       depthTime: this.depthTime, pressGrace: this.pressGraceSec, pressTick: this.pressTickSec,
-      weapon: wname,weaponSlots:Array.from({length:this.slotCapacity()},(_,i)=>{const id=this.loadout()[i],w=WEAPONS.find(w=>w.id===id);return w?{id:w.id,name:w.name,glyph:w.glyph,hue:w.hue,active:id===p.weaponId}:null;}),hp:p.hp,maxHp:p.maxHp,gateReady:this._gateReady(),bossName:this.boss?.name,bossMechanic:this.boss?.special?BOSS_SPECIALS[this.zone][0]:this.boss?.shellT>0?'Crystal Shell':this.boss?.recovery>0?'Exposed':'',bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,bossPhase:this.boss?.architect?this.boss.labPhase:null,bossPhaseHp:this.boss?.phaseHp||null,postAscension:!!this.postAscension,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
+      weapon: wname,weaponSlots:Array.from({length:this.slotCapacity()},(_,i)=>{const id=this.loadout()[i],w=id==="arco"?ARCO_WEAPON:WEAPONS.find(w=>w.id===id);return w?{id:w.id,name:w.name,glyph:w.glyph,hue:w.hue,active:id===p.weaponId}:null;}),hp:p.hp,maxHp:p.maxHp,gateReady:this._gateReady(),bossName:this.boss?.name,bossMechanic:this.boss?.special?BOSS_SPECIALS[this.zone][0]:this.boss?.shellT>0?'Crystal Shell':this.boss?.recovery>0?'Exposed':'',bossHp:this.boss?.hp,bossMaxHp:this.boss?.maxHp,bossPhase:this.boss?.architect?this.boss.labPhase:null,bossPhaseHp:this.boss?.phaseHp||null,postAscension:!!this.postAscension,formRewardPending:this.formRewardPending,overpressure:this.overpressure,energyMul:1+this.zone*.55,
       needler: p.needler || 0,
     };
   }
@@ -1042,6 +1045,7 @@ export class Game {
       const steps = dt > 0.02 ? 2 : 1;
       for (let i = 0; i < steps && !this.pendingEvolve; i++) this._step(dt / steps);
     }
+    if(this.player?.weaponId==="arco"&&(this.paused||this.pendingEvolve||this.over||this.won))this.releaseArcoStrings();
     if(this.player&&(!this.won||this.postAscension)&&!this.over)this._followCamera(dt);
     this._render();
     if (this.running) {
@@ -1094,13 +1098,14 @@ export class Game {
     if(length>1){x/=length;y/=length;}
     const speed=310*p.speedMul*clamp(26/p.r,.55,1.25);
     const tx=x*speed,ty=y*speed,oldX=p.vx,oldY=p.vy;
-    const nx=p.x+tx*moveDt+(oldX-tx)*travel,ny=p.y+ty*moveDt+(oldY-ty)*travel;
+    const prevX=p.x,prevY=p.y,nx=p.x+tx*moveDt+(oldX-tx)*travel,ny=p.y+ty*moveDt+(oldY-ty)*travel;
     p.x=nx;p.y=ny;p.vx=tx+(oldX-tx)*decay;p.vy=ty+(oldY-ty)*decay;
     this._contain(p,Math.max(this.labyrinth?24:40,p.r+8));
     if(length<.01&&Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
     if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
     p.iframes=Math.max(0,p.iframes-dt);
     p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();advanceBodyRig(p,moveDt);
+    if(p.weaponId==="arco"&&this.arco){advanceArco(this.arco,x,y,p.x-prevX,p.y-prevY,dt);if(!this.won&&!this.over&&!this.pendingEvolve){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;arcoCombat(this,this.arco,st,dt);updateArcoWaves(this,this.arco,moveDt);}else this.releaseArcoStrings();}
   }
   _step(dt) {
     this.time += dt;
@@ -1600,7 +1605,7 @@ export class Game {
 
   _die() {
     if(this.over)return;
-    this.over = true;this.ui.hud(this._hudState());
+    this.over = true;this.releaseArcoStrings();this.ui.hud(this._hudState());
     this.music.setBoss(false);this.music.gameover();
     this._burst(this.player.x, this.player.y, "#ff6b81", 60, 500);
     setTimeout(() => this.ui.over(this._scoreTotal(), this.maxCombo, this.zone,this.runSuperDNA,!!this.labyrinth), 900);
@@ -1665,7 +1670,7 @@ export class Game {
     ctx.globalCompositeOperation = "lighter";
     for (const f of this.foods) this._drawFood(ctx, f);
     for(const h of this.hazards||[]){if(h.kind==="resonator"){if(h.mode==="venom"||h.mode==="hemorrhage"){drawResonatorPool(ctx,h);continue;}ctx.save();ctx.globalCompositeOperation="source-over";ctx.globalAlpha=.16*Math.min(1,h.life);ctx.strokeStyle=resonatorMode(h.mode).color;ctx.lineWidth=2;ctx.beginPath();ctx.arc(h.x,h.y,h.r||Math.max(8,(h.target?.r||15)*.8),0,TAU);ctx.stroke();ctx.restore();continue;}ctx.save();ctx.globalCompositeOperation="source-over";const acid=h.kind==="acid",r=acid?h.r:12,fade=Math.min(1,h.life*.8);const gr=ctx.createRadialGradient(h.x,h.y,0,h.x,h.y,r);gr.addColorStop(0,acid?"rgba(81,126,50,.15)":"rgba(147,93,210,.26)");gr.addColorStop(.7,acid?"rgba(73,112,45,.09)":"rgba(147,93,210,.14)");gr.addColorStop(1,"transparent");ctx.globalAlpha=fade;ctx.fillStyle=gr;ctx.beginPath();ctx.arc(h.x,h.y,r,0,TAU);ctx.fill();ctx.strokeStyle=acid?"rgba(135,175,86,.17)":"rgba(174,143,235,.35)";ctx.lineWidth=1;ctx.stroke();ctx.restore();}
-    drawPoly(ctx,this.poly,this.time);
+    drawPoly(ctx,this.poly,this.time);if(this.mode==="arco")drawArcoWaves(ctx,this.arco);
     // Distinct organic projectile silhouettes, not generic luminous dots.
     for(const s of this.shots){
       if(s.organ==="resonator"){drawResonatorProjectile(ctx,s);continue;}
@@ -1789,6 +1794,7 @@ export class Game {
   _drawPlayer(ctx,p){
     const q=this.rhythm||{},fade=(at,d)=>Math.max(0,1-(this.time-(at??-100))/d);p.bioSignals={off:q.valid?Math.max(0,1-Math.abs((q.phase||0)-.5)*4):0,down:q.valid&&q.beat===0?this.beatPulse:0,back:q.valid&&(q.beat===1||q.beat===3)?this.beatPulse:0,hit:Math.max(fade(p.bioHitAt,.45),fade(p.lastHurt,.40)),heal:fade(p.bioHealAt,.55),phase:fade(p.bioPhaseAt,.8),dna:Math.max(fade(p.bioDnaAt,.45),this.combo>=5?Math.min(1,this.combo/10):0),choir:p.choirUntil>this.time?1:0};
     const visibleMode=p.weaponId==="resonator"?(p.resonatorMode?resonatorMode(p.resonatorMode):resonatorModeAt(resonatorRhythm(this.music,this.rhythm).step)):null;const outline=visibleMode?.color??null;
+    if(p.weaponId==="arco"){drawArcoPlayer(ctx,p,this.arco,weaponStats(p),this.time,this.theme?.visual);return;}
     if(p.weaponId==="polyrhythm"){drawPolyPlayer(ctx,p,weaponStats(p),this.time,this.motionTime,this.beatPulse,this.theme?.visual);return;}
     drawOrganism(ctx,p,this.motionTime,this.beatPulse,this.theme?.visual,outline);
     drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active,this.theme?.visual,outline);

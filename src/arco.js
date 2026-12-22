@@ -1,0 +1,103 @@
+// Arco: fixed-length sliding bow and bidirectional biological ray.
+export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:85,interval:.18,range:650,speed:820,hue:165});
+export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
+export const ARCO_STROKE_DISTANCE=200;
+const TAU=Math.PI*2,clamp=(n,l,h)=>Math.max(l,Math.min(h,n)),diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,ticks:[0,0,0],waves:[]};}
+export function steerArco(s,x,y,dt){
+ if(Math.hypot(x,y)<=.01)return s.lead;
+ const desired=Math.atan2(y,x),dot=Math.cos(desired-s.axis);
+ // Retain the last leader at a perpendicular input, including initial head A.
+ if(dot>.06)s.lead=1;else if(dot<-.06)s.lead=-1;
+ const target=desired+(s.lead<0?Math.PI:0);
+ s.axis+=clamp(diff(target,s.axis),-8*dt,8*dt);return s.lead;
+}
+export function advanceArco(s,x,y,dx,dy,dt){
+ const h=Math.max(0,dt);steerArco(s,x,y,h);
+ const travel=dx*Math.cos(s.axis)+dy*Math.sin(s.axis),before=s.bow;
+ s.bow=clamp(before-2*travel/ARCO_STROKE_DISTANCE,-1,1);
+ const swept=(before-s.bow)*ARCO_STROKE_DISTANCE/2;
+ const speed=h>0?Math.hypot(dx,dy)/h:0,strokeSpeed=h>0?Math.abs(swept)/h:0;
+ s.level=strokeSpeed>3?clamp(strokeSpeed/260,0,1):0;
+ s.sounding=s.held.map(held=>held&&s.level>0);
+ const accel=clamp((speed-s.speed)/Math.max(.001,h)/1000,0,1),moving=clamp(speed/90,0,1);
+ s.wingRate+=(moving*(1.35+2.9*accel)-s.wingRate)*(1-Math.exp(-h*9));
+ s.wingAmplitude+=(moving*(.105+.095*accel)-s.wingAmplitude)*(1-Math.exp(-h*8));
+ s.wingFlow+=(s.lead-s.wingFlow)*(1-Math.exp(-h*6));
+ s.wingPhase=(s.wingPhase+TAU*s.wingRate*h)%TAU;s.speed=speed;return swept;
+}
+export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.ticks.fill(0);}
+export function arcoCombat(g,s,st,dt){
+ const p=g.player,dir=s.axis+(s.lead===1?0:Math.PI);
+ g.music.updateArcoVoice?.(s.sounding,s.level);
+ for(let i=0;i<3;i++){
+  if(!s.sounding[i]){s.ticks[i]=0;continue;}
+  s.ticks[i]-=dt;if(s.ticks[i]>0)continue;
+  s.ticks[i]=Math.max(.075,.18/(st.effectRate||1));
+  const power=.52+.48*s.level,range=st.reach;
+  if(i===0){s.waves.push({x:p.x,y:p.y,r:0,max:range*.62,speed:450,dmg:st.damage*.85*power*(1+.22*(st.count-1)),stats:{...st},hit:new Set()});}
+  else if(i===1){const radius=range*.43;
+   g.rings.push({x:p.x,y:p.y,r:radius*.91,grow:radius*.30,life:.21,max:.21,color:ARCO_STRINGS[1].color});
+   for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||Math.hypot(e.x-p.x,e.y-p.y)>radius+e.r*.5||!g._lineClear(p.x,p.y,e.x,e.y))continue;g._weaponHit(e,st.damage*.58*power*(1+.20*(st.count-1)),st,Math.atan2(e.y-p.y,e.x-p.x));}}
+  else{for(let j=0;j<st.count;j++){const angle=dir+(j-(st.count-1)/2)*.085,speed=820;g.shots.push({x:p.x,y:p.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,angle,r:6,hue:306,organ:"arco",dmg:st.damage*1.05*power,stats:{...st},pierceLeft:st.pierce+2,hit:new Set(),remaining:range,life:range/speed});}}
+ }
+}
+export function updateArcoWaves(g,s,dt){for(let i=s.waves.length-1;i>=0;i--){const w=s.waves[i],prev=w.r;w.r=Math.min(w.max,w.r+w.speed*dt);
+ for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
+ if(w.r>=w.max)s.waves.splice(i,1);}}
+export function drawArcoWaves(c,s){if(!s)return;for(const w of s.waves){c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=ARCO_STRINGS[0].color;c.lineWidth=4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();c.restore();}}
+export function arcoGeometry(s,t=0){
+ const wings=[-1,1].map(side=>Array.from({length:25},(_,i)=>{const u=i/24,y=-1.16+2.32*u,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.25),wave=shape*(s.wingAmplitude*Math.sin(s.wingPhase-s.wingFlow*y*4.3)+.012*Math.sin(t*2-y*2));return {x:side*(.16+1.40*shape+wave),y};}));
+ return {wings,strings:[-.25,0,.25].map((y,i)=>({y,left:-.94,right:.94,held:s.held[i],sounding:s.sounding[i]})),bowY:-s.bow*1.02,bowHalf:1.43};
+}
+const PALETTE={original:[167,66,43],metal:[172,40,29],jazz:[160,54,41],alternative:[157,39,58],industrial:[175,30,38]};
+export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
+ if(!s)return;
+ const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,strings,bowY,bowHalf}=arcoGeometry(s,time),r=p.r||20;
+ const col=(h,l,a=1,s=sat)=>"hsla("+h+" "+s+"% "+clamp(l,5,96)+"% / "+clamp(a,0,1)+")";
+ const disk=(x,y,rr,fill,stroke,width=.025)=>{c.beginPath();c.arc(x,y,rr,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
+ const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
+ c.save();c.translate(p.x,p.y);c.rotate(s.axis+Math.PI/2);c.scale(r,r);c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.75:1;
+ for(const points of wings){
+  const gr=c.createRadialGradient(0,0,.2,0,0,1.7);gr.addColorStop(0,col(h,light+12,.73));gr.addColorStop(.55,col(h,light,.55));gr.addColorStop(1,col(h+13,light+22,.20));
+  c.beginPath();c.moveTo(0,-1.16);for(const q of points)c.lineTo(q.x,q.y);c.lineTo(0,1.16);c.closePath();c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+28,.72);c.lineWidth=.037;c.stroke();
+  for(let k=4;k<24;k+=4){const q=points[k],side=Math.sign(q.x);c.beginPath();c.moveTo(side*.48,q.y*.72);c.quadraticCurveTo(q.x*.77,q.y*.55,q.x*.95,q.y);c.strokeStyle=col(43,73,.32);c.lineWidth=.022;c.stroke();}
+ }
+ const gr=c.createRadialGradient(0,0,0,0,0,1.05);gr.addColorStop(0,col(h,light+9,.86));gr.addColorStop(1,col(h,light-12,.68));
+ c.beginPath();c.ellipse(0,0,.99,1.03,0,0,TAU);c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+25,.65);c.lineWidth=.035;c.stroke();
+ const pairs=Math.min(9,Math.max(1,Math.round(st.count||1))),damage=clamp(Math.log2(Math.max(1,(st.damage||85)/85)),0,4);
+ for(let j=0;j<pairs;j++){const x=.18+(j%3)*.22,y=.43+Math.floor(j/3)*.14;for(const sx of [-1,1])for(const sy of [-1,1])disk(sx*x,sy*y,.065+damage*.006,col(43,70,.42),col(h+20,80,.5));}
+ line(0,-1.16,0,1.16,col(h,25,.83),.20);
+ for(const side of [-1,1]){const y=side*1.08,active=side===-s.lead;disk(0,y,.205,col(h,light+8,.94),col(h,80,.8),.036);for(const dx of [-.085,.085])disk(dx,y,.041,col(43,active?91:59,active?.98:.65,90));disk(0,y+side*.07,.045,col(177,active?94:58,.86,85));}
+ const top=bowY-bowHalf,bottom=bowY+bowHalf;
+ c.beginPath();c.moveTo(0,top);c.bezierCurveTo(-.09,top+.30,-.075,bottom-.30,0,bottom);c.bezierCurveTo(.075,bottom-.30,.09,top+.30,0,top);c.closePath();c.fillStyle=col(50,84,.93,35);c.fill();c.strokeStyle=col(176,85,.82);c.lineWidth=.023;c.stroke();
+ line(0,top+.08,0,bottom-.08,col(50,96,.78,25),.029);
+ for(let i=0;i<3;i++){const q=strings[i],palette=ARCO_STRINGS[i],amplitude=q.sounding?.045*s.level:0;
+  for(const side of [-1,1])disk(side*.94,q.y,.064,col(h,35,.94),col(palette.hue,78,q.held?.92:.45,85));
+  c.beginPath();c.moveTo(q.left,q.y);for(let j=1;j<=28;j++){const u=j/28;c.lineTo(q.left+(q.right-q.left)*u,q.y+amplitude*Math.sin(u*Math.PI)*Math.sin(u*TAU*3-time*(45+12*i)));}
+  if(q.held){c.strokeStyle=col(palette.hue,74,.22,92);c.lineWidth=.115;c.stroke();}
+  c.strokeStyle=col(palette.hue,q.held?89:60,q.held?1:.35,90);c.lineWidth=q.held?.043:.021;c.stroke();if(q.held)disk(0,q.y,q.sounding?.080:.040,col(palette.hue,96,q.sounding?.98:.67,90));
+ }
+ if(st.reach>650){c.beginPath();c.ellipse(0,0,1.12,1.09,0,0,TAU);c.strokeStyle=col(h+12,79,.25);c.lineWidth=.023;c.stroke();}
+ if(st.pierce>0){for(const side of [-1,1])line(0,side*.57,0,side*.88,col(306,84,.65,85),.027);}
+ if(st.poison>0||st.slow>0||st.drain>0){for(const sx of [-1,1])for(const sy of [-1,1])disk(sx*.58,sy*.45,.077,col(st.poison>0?115:st.slow>0?195:345,75,.65));}
+ if(p.bioSignals?.hit>0){c.beginPath();c.ellipse(0,0,1.02,1.07,0,0,TAU);c.strokeStyle=col(350,80,p.bioSignals.hit*.7,90);c.lineWidth=.05;c.stroke();}c.restore();
+}
+export function updateArcoAudio(m,active,level){
+ const c=m.ctx,out=m.weaponInstrumentBus||m.weaponOut;if(!c||!out)return;
+ if(m.muted||!active.some(Boolean)||level<=0){stopArcoAudio(m);return;}
+ const z=m.score(),grid=m.resonatorGridState?.(),chord=grid?.chord||z.pad[0],root=grid?.root??z.root,t=c.currentTime;
+ m.arcoVoices=m.arcoVoices||[null,null,null];
+ for(let i=0;i<3;i++){
+  let v=m.arcoVoices[i];if(!active[i]){if(v)stopVoice(c,v);m.arcoVoices[i]=null;continue;}
+  const note=root+(chord[i]??chord[0])+[0,12,12][i],freq=440*Math.pow(2,(note-69)/12);
+  if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain(),vibrato=c.createOscillator(),depth=c.createGain();
+   o.type="sawtooth";o.frequency.value=freq;f.type="lowpass";f.Q.value=.8;f.frequency.value=900;gain.gain.value=0;
+   vibrato.type="sine";vibrato.frequency.value=4.8+i*.45;depth.gain.value=freq*.0025;vibrato.connect(depth);depth.connect(o.frequency);o.connect(f);f.connect(gain);gain.connect(out);o.start(t);vibrato.start(t);v={o,f,gain,vibrato,depth,note};m.arcoVoices[i]=v;}
+  if(v.note!==note){v.o.frequency.setTargetAtTime(freq,t,.035);v.depth.gain.setTargetAtTime(freq*.0025,t,.035);v.note=note;}
+  v.f.frequency.setTargetAtTime((i===0?650:i===1?1150:1850)+level*1400,t,.04);
+  v.gain.gain.setTargetAtTime((.08+.30*level)/Math.sqrt(active.filter(Boolean).length),t,.018);
+ }
+}
+function stopVoice(c,v){const t=c.currentTime;v.gain.gain.cancelScheduledValues?.(t);v.gain.gain.setTargetAtTime(0,t,.012);try{v.o.stop(t+.07);v.vibrato.stop(t+.07);}catch{}}
+export function stopArcoAudio(m){if(m.ctx&&m.arcoVoices)for(const v of m.arcoVoices)if(v)stopVoice(m.ctx,v);m.arcoVoices=[null,null,null];}
