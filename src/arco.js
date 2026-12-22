@@ -1,3 +1,4 @@
+import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats} from "./sequence.js";
 import {formLevels} from "./biology.js";
 // Arco: fixed-length sliding bow and bidirectional biological ray.
 export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:85,interval:.18,range:650,speed:820,hue:165});
@@ -10,7 +11,7 @@ export function normalizeArcoLayout(raw){const bounded=(v,a,b,d)=>typeof v==="nu
 export function loadArcoLayout(storage){try{return normalizeArcoLayout(JSON.parse(storage?.getItem(ARCO_LAYOUT_KEY)||"null"));}catch{return normalizeArcoLayout(null);}}
 export function saveArcoLayout(storage,layout){try{if(!storage)return false;storage.setItem(ARCO_LAYOUT_KEY,JSON.stringify(normalizeArcoLayout(layout)));return true;}catch{return false;}}
 const TAU=Math.PI*2,clamp=(n,l,h)=>Math.max(l,Math.min(h,n)),diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,ticks:[0,0,0],waves:[],plucks:[],pluckFlash:[0,0,0]};}
+export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,ticks:[0,0,0],waves:[],plucks:[],pluckFlash:[0,0,0],lastComponentGrid:[null,null,null]};}
 export function steerArco(s,x,y,dt){
  if(Math.hypot(x,y)<=.01)return s.lead;
  const desired=Math.atan2(y,x),dot=Math.cos(desired-s.axis);
@@ -46,30 +47,38 @@ export function setArcoHeld(s,i,held){
  if(!next)s.sounding[i]=false;
 }
 export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.ticks.fill(0);s.plucks.length=0;s.pluckFlash.fill(0);}
-export function arcoCombat(g,s,st,dt){
+export function arcoCombat(g,s,base,dt,entry=null){
  const p=g.player;
  g.music.updateArcoVoice?.(s.sounding,s.level);
- // Each queued press emits exactly one short, weak, color-matched radial wave.
+ // Only the matching string can inherit a note, once per actual musical slot.
+ // Unmatched waves (and rests) are ordinary instrument attacks.
+ const statsFor=i=>{
+  const note=playableNote(g,entry),beatStats=instrumentBeatStats(base,entry);
+  if(!entry||rhythmLayer(entry.step)!==i||!note?.enabled||!note.component||s.lastComponentGrid[i]===entry.id)return beatStats;
+  s.lastComponentGrid[i]=entry.id;g.music.arcoAccent?.(entry,note.pitch,note.component,i);
+  return componentStats(beatStats,note.component);
+ };
  for(const i of s.plucks.splice(0)){
-  s.waves.push({string:i,pizzicato:true,x:p.x,y:p.y,r:0,max:st.reach*.20,speed:720,dmg:st.damage*.16*(1+.20*(st.count-1)),stats:{...st},hit:new Set()});
+  const st=statsFor(i);
+  s.waves.push({string:i,pizzicato:true,x:p.x,y:p.y,r:0,max:st.reach*.20,speed:720*(st.propagation||1),dmg:st.damage*.16*(1+.20*(st.count-1)),stats:{...st},hit:new Set()});
   s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i);
  }
  for(let i=0;i<3;i++){
   if(!s.sounding[i]){s.ticks[i]=0;continue;}
   s.ticks[i]-=dt;if(s.ticks[i]>0)continue;
-  s.ticks[i]=Math.max(.075,.18/(st.effectRate||1));
-  const power=.52+.48*s.level,range=st.reach;
-  if(i===0||i===2){const high=i===2;s.waves.push({string:i,x:p.x,y:p.y,r:0,max:range*(high?.84:.62),speed:high?1100:450,dmg:st.damage*(high?.65:.85)*power*(1+.22*(st.count-1)),stats:{...st},hit:new Set()});}
-  else if(i===1){const radius=range*.43;
-   g.rings.push({x:p.x,y:p.y,r:radius*.91,grow:radius*.30,life:.21,max:.21,color:ARCO_STRINGS[1].color});
+  s.ticks[i]=Math.max(.075,.18/(base.effectRate||1));
+  const st=statsFor(i),power=.52+.48*s.level,range=st.reach;
+  if(i===0||i===2){const high=i===2;s.waves.push({string:i,x:p.x,y:p.y,r:0,max:range*(high?.84:.62),speed:(high?1100:450)*(st.propagation||1),dmg:st.damage*(high?.65:.85)*power*(1+.22*(st.count-1)),stats:{...st},hit:new Set()});}
+  else if(i===1){const radius=range*.43*Math.sqrt(st.propagation||1);
+   // Middle string remains a fast area pulse, with a distinct component tint.
+   g.rings.push({x:p.x,y:p.y,r:radius*.91,grow:radius*.30,life:.21,max:.21,color:st.component?"hsl("+describeComponent(st.component).hue+",85%,72%)":ARCO_STRINGS[1].color});
    for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||Math.hypot(e.x-p.x,e.y-p.y)>radius+e.r*.5||!g._lineClear(p.x,p.y,e.x,e.y))continue;g._weaponHit(e,st.damage*.58*power*(1+.20*(st.count-1)),st,Math.atan2(e.y-p.y,e.x-p.x));}}
-
  }
 }
 export function updateArcoWaves(g,s,dt){for(let i=s.waves.length-1;i>=0;i--){const w=s.waves[i],prev=w.r;w.r=Math.min(w.max,w.r+w.speed*dt);
  for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
  if(w.r>=w.max)s.waves.splice(i,1);}}
-export function drawArcoWaves(c,s){if(!s)return;for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=(ARCO_STRINGS[w.string]||ARCO_STRINGS[0]).color;c.lineWidth=w.pizzicato?1.8:w.string===2?2.5:4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();c.restore();}}
+export function drawArcoWaves(c,s){if(!s)return;for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=w.stats?.component?"hsl("+describeComponent(w.stats.component).hue+",85%,72%)":(ARCO_STRINGS[w.string]||ARCO_STRINGS[0]).color;c.lineWidth=w.pizzicato?1.8:w.string===2?2.5:4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();c.restore();}}
 export function arcoGeometry(s,t=0,p={}){
  const forms=formLevels(p),span=1+.10*forms.medusoid,length=1+.065*forms.serpentine,wingSamples=24+4*forms.serpentine;
  const wings=[-1,1].map(side=>Array.from({length:wingSamples+1},(_,i)=>{const u=i/wingSamples,baseY=-1.16+2.32*u,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.25),y=baseY*(1+(length-1)*shape),wave=shape*(s.wingAmplitude*Math.sin(s.wingPhase-s.wingFlow*baseY*4.3)+.012*Math.sin(t*2-baseY*2));return {x:side*(.16+1.40*shape*span+wave),y};}));

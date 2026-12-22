@@ -57,3 +57,13 @@ test("stationary pizzicato works anywhere on the bow, once per press, without mo
  }
  assert.ok(g.shots.length===0);
 });
+
+test("Arco components apply only to the matching string and once per musical slot",async()=>{
+ const {newSequence,placeComponent}=await import("../src/sequence.js"),{SLOT_ACHIEVEMENTS}=await import("../src/meta.js"),s=newArcoState(),seq=newSequence(),notes=[],hits=[],profile={achievements:SLOT_ACHIEVEMENTS.map(a=>a.id)},g={player:{x:0,y:0,sequence:seq,weaponId:"arco"},meta:{profile},music:{arcoAccent:(e,p,c,i)=>notes.push([e.id,i])},critters:[{x:20,y:0,r:10,mass:100}],rings:[],shots:[],_lineClear:()=>true,_weaponHit(e,d,st){hits.push(st.component||null);}},st={damage:85,reach:650,count:1,effectRate:1};
+ const positions=Array.from({length:32},(_,i)=>i);for(const i of [0,1,2])placeComponent(seq,i,"acid",positions);
+ s.sounding.fill(true);s.level=1;
+ arcoCombat(g,s,st,.2,{id:1,step:0,bar:0});assert.equal(s.waves[0].stats.component.venom,1);assert.equal(s.waves[1].stats.component,undefined);assert.equal(hits[0],null);
+ arcoCombat(g,s,st,.2,{id:2,step:2,bar:0});assert.equal(hits[1].venom,1);assert.equal(s.waves[2].stats.component,undefined);
+ arcoCombat(g,s,st,.2,{id:3,step:1,bar:0});assert.equal(s.waves[5].stats.component.venom,1);assert.equal(hits[2],null);
+ arcoCombat(g,s,st,.2,{id:3,step:1,bar:0});assert.equal(s.waves[7].stats.component,undefined);assert.deepEqual(notes,[[1,0],[2,1],[3,2]]);
+});

@@ -17,7 +17,7 @@ export const META_CATALOG=[
  {id:"cryospike",kind:"weapon",cost:4,name:"Cryo Spike",desc:"Piercing shards slow enemies."},
  {id:"echobud",kind:"weapon",cost:5,name:"Echo Bud",desc:"Impact followed by two smaller shockwaves."},
  {id:"kickguard",kind:"passive",cost:2,name:"Kick Membrane",desc:"Damage protection at the kick peak."},
- {id:"offbeat",kind:"passive",cost:3,name:"Offbeat Synapses",desc:"Attack faster around the offbeat."},
+ {id:"offbeat",kind:"passive",cost:3,name:"Offbeat Amplifier",desc:"Amplify damage on offbeat eighth notes."},
  {id:"downcrit",kind:"passive",cost:3,name:"Downbeat Precision",desc:"Extra critical chance on the opening kick."},
  {id:"melodyyield",kind:"passive",cost:3,name:"Melodic Metabolism",desc:"More DNA from ongoing note combos."},
  {id:"backbeatheal",kind:"passive",cost:3,name:"Backbeat Heart",desc:"Heal on beats two and four."},
@@ -32,7 +32,7 @@ export const META_CATALOG=[
 export const SLOT_ACHIEVEMENTS=[
  ...["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"].map((name,i)=>({id:"flawless-"+i,name:"Flawless · "+name,desc:"Defeat this guardian without losing any HP while it is alive."})),
  {id:"pressure-survivor",name:"Pressure Survivor",desc:"Survive 30 continuous gameplay seconds at maximum pressure in one depth."},
- {id:"complete-collection",name:"Living Encyclopedia",desc:"Acquire all 35 distinct passive mutations and all 15 classic attack components at least once in one run."},
+ {id:"complete-collection",name:"Living Encyclopedia",desc:"Acquire every instrument-era passive mutation and all 15 classic attack components at least once in one run."},
  {id:"low-pressure-victory",name:"Swift Ascension",desc:"Defeat all eight guardians without reaching pressure level 2 in any depth."},
  {id:"labyrinth-victory",name:"Beyond Ascension",desc:"Defeat the Primordial Architect in the Labyrinth for the first time."}
 ];

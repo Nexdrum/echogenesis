@@ -1,4 +1,4 @@
-import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,placeComponent,componentForEntry,componentImpact,fireCornu} from "./sequence.js";
+import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
 import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,resonatorVolleyMode,resonatorImpact,resonatorDrain,drawResonatorPool,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
@@ -96,6 +96,9 @@ export const MUTATIONS=[
  stat("backbeatheal","♥","Backbeat Heart","Restore 0.15 HP per level on beats 2 and 4","Living Backbeat","Double backbeat healing"),
  stat("harmonicreach","◎","Harmonic Aperture","+4% reach per level near the offbeat","Open Harmonics","Double offbeat reach bonus")
 ];
+// Instrument runs use only non-duplicating passive adaptations. Keep the old catalog for the legacy practice tutorial.
+const COMPONENT_ONLY=new Set(["venom","frost","resonance","vampire","piercing","force"]);
+export function passivesFor(p){if(!p.sequence)return MUTATIONS;return MUTATIONS.filter(m=>!COMPONENT_ONLY.has(m.id)).map(m=>m.id==="over"?{...m,name:"Pressure Conduits",desc:"+18% sound-wave travel speed per level",superName:"Supersonic Conduits",superDesc:"Sound-wave travel speed ×1.5"}:m.id==="offbeat"?{...m,name:"Offbeat Amplifier",desc:"+4% damage per level on offbeat eighth notes",superName:"Syncopated Current",superDesc:"Double offbeat damage bonus"}:m.id==="multi"?{...m,desc:"More active sound apertures, colony emitters or stronger radial waves every two levels",superDesc:"All nine apertures / emitters or maximum radial power"}:m);}
 export const SUPER_MUTATIONS=Object.fromEntries(MUTATIONS.map(m=>[m.id,[m.superName,m.superDesc,m.superApply]]));
 export const mutationLevel=(p,id)=>p.muts.filter(m=>m.id===id&&!m.super).length;
 const mastery=(p,id)=>p.muts.some(m=>m.id===id&&m.super);
@@ -106,8 +109,9 @@ export function musicAdaptations(p,rhythm={},combo=0){
 export function weaponStats(p){
  const n=id=>mutationLevel(p,id),s=id=>mastery(p,id);
  const w=p.weaponId==="cornu"?CORNU_WEAPON:p.weaponId==="arco"?ARCO_WEAPON:WEAPONS.find(w=>w.id===p.weaponId)||WEAPONS[0];
- const effectRate=(1+.18*n("over"))*(s("over")?1.5:1)/(p.coolMul||1);
- return {w,effectRate,damage:w.damage*(1+.32*n("damage"))*(s("damage")?1.65:1)*(p.weaponDamage||1),
+ const legacyRate=(1+.18*n("over"))*(s("over")?1.5:1)/(p.coolMul||1),effectRate=p.sequence?1:legacyRate;
+ const propagation=p.sequence?(1+.18*n("over"))*(s("over")?1.5:1)*(p.waveSpeed||1):1,offbeatPower=p.sequence?.04*n("offbeat")*(s("offbeat")?2:1)*(p.offbeatMul||1):0;
+ return {w,effectRate,propagation,offbeatPower,damage:w.damage*(1+.32*n("damage"))*(s("damage")?1.65:1)*(p.weaponDamage||1),
  interval:w.id==="resonator"?w.interval:Math.max(.075,w.interval/effectRate),
  reach:w.range*(1+.10*n("reach"))*(s("reach")?1.5:1)*(p.weaponReach||1),
  count:crownCount(p),
@@ -118,7 +122,7 @@ export function weaponStats(p){
  bypass:s("piercing")?1:Math.min(.65,n("piercing")*.065),force:100*(1+.22*n("force"))*(s("force")?3:1)};
 }
 export function mutationOffer(p,rng=Math.random,profile=null){
- const pool=MUTATIONS.filter(m=>availableContent(m.id,profile)&&!mastery(p,m.id)).map(m=>{
+ const pool=passivesFor(p).filter(m=>availableContent(m.id,profile)&&!mastery(p,m.id)).map(m=>{
  const level=mutationLevel(p,m.id);return level===10?{...m,name:m.superName,desc:m.superDesc,apply:m.superApply,super:true,level:10}:{...m,level:level+1};});
  for(let j=pool.length-1;j>0;j--){const k=Math.floor(rng()*(j+1));[pool[j],pool[k]]=[pool[k],pool[j]];}
  const picks=pool.slice(0,3),owned=pool.filter(m=>mutationLevel(p,m.id)>0).sort((a,b)=>mutationLevel(p,b.id)-mutationLevel(p,a.id));
@@ -499,7 +503,7 @@ export class Game {
   }
   _checkCollection(){
     const p=this.player;if(!p||this.tutorial||this.meta?.profile?.achievements?.includes("complete-collection"))return;
-    if(MUTATIONS.every(m=>p.muts.some(n=>n.id===m.id))&&WEAPONS.filter(w=>!["resonator","polyrhythm"].includes(w.id)).every(w=>(p.sequence?p.componentHistory:p.weaponHistory||[]).includes(w.id)))this._awardSlot("complete-collection");
+    if(passivesFor(p).every(m=>p.muts.some(n=>n.id===m.id))&&WEAPONS.filter(w=>!["resonator","polyrhythm"].includes(w.id)).every(w=>(p.sequence?p.componentHistory:p.weaponHistory||[]).includes(w.id)))this._awardSlot("complete-collection");
   }
   _activateWeapon(id){
     if(this.hard||this.instrumentRun)return false;
@@ -552,7 +556,7 @@ export class Game {
   setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||!this.arco||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.paused||this.pendingEvolve||this.over||this.won))return false;setArcoHeld(this.arco,i,held);if(!held){this.music.updateArcoVoice?.(this.arco.sounding,this.arco.level);}return true;}
   releaseArcoStrings(){releaseArco(this.arco);this.music.stopArcoVoice?.();}
   drumTap(pad,at){if(!this.running||this.paused||this.pendingEvolve||this.over||this.won||this.player?.weaponId!=="polyrhythm"||!["kick","snare"].includes(pad))return false;return this.music.queuePolyDrum?.(pad,at)??false;}
-  _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events){recordPolyHit(this.poly,entry,entry.pad,1);markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,componentForEntry(this,st,entry));}}
+  _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events){recordPolyHit(this.poly,entry,entry.pad,1);markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,this.player.sequence?instrumentBeatStats(st,entry):componentForEntry(this,st,entry));}}
   _attackWeapon(dt){
     if(this.pendingEvolve||this.mutationAimSuspended||["polyrhythm","arco"].includes(this.player?.weaponId))return;
     const p=this.player;if(p.weaponId==="cornu"){const entry=this.music.resonatorGridState?.()||{id:Math.floor(this.time/.125),step:Math.floor(this.time/.125)%16,bar:Math.floor(this.time/2)%2};if(this.cornuLastGrid===entry.id)return;this.cornuLastGrid=entry.id;if(!this.aim.active)return;const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;const aim=Math.atan2(this.aim.y,this.aim.x);p.aimFace=aim;fireCornu(this,entry,st,cornuApertures(p,this.motionTime,this.beatPulse,aim));return;}
@@ -1122,7 +1126,7 @@ export class Game {
     if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
     p.iframes=Math.max(0,p.iframes-dt);
     p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();advanceBodyRig(p,moveDt);
-    if(p.weaponId==="arco"&&this.arco){advanceArco(this.arco,x,y,p.x-prevX,p.y-prevY,dt);if(!this.won&&!this.over&&!this.pendingEvolve){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;arcoCombat(this,this.arco,componentForEntry(this,st,this.music.resonatorGridState?.()),dt);updateArcoWaves(this,this.arco,moveDt);}else this.releaseArcoStrings();}
+    if(p.weaponId==="arco"&&this.arco){advanceArco(this.arco,x,y,p.x-prevX,p.y-prevY,dt);if(!this.won&&!this.over&&!this.pendingEvolve){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;arcoCombat(this,this.arco,st,dt,this.music.resonatorGridState?.());updateArcoWaves(this,this.arco,moveDt);}else this.releaseArcoStrings();}
   }
   _step(dt) {
     this.time += dt;
@@ -1168,7 +1172,7 @@ export class Game {
     const profile=difficultyPressure(this.pressure,this.zone,this.hard);
     if(!this.tutorial&&!this.labyrinth)this._maintainEnemyDensity(dt,profile);
     this.frenzy=profile.frenzy*(this.hard?1.18:1);
-    advanceWeaponVisual(p,dt);this._updateEffects(dt);if(p.weaponId==="polyrhythm"||this.poly?.turrets.length){this._playPolyDrums();polyStep(this,this.music.resonatorGridState?.(),weaponStats(p));}updatePolyWaves(this,moveDt);this._attackWeapon(dt);
+    advanceWeaponVisual(p,dt);this._updateEffects(dt);if(p.weaponId==="polyrhythm"||this.poly?.turrets.length){this._playPolyDrums();const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;polyStep(this,this.music.resonatorGridState?.(),st);}updatePolyWaves(this,moveDt);this._attackWeapon(dt);
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // Touch target is active only while the primary finger is held.

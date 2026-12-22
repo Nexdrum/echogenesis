@@ -2,30 +2,15 @@ import test from "node:test";import assert from "node:assert/strict";
 import {analyzePattern,newPolyState,recordPolyHit,polyStep,normalizePadLayout,polyWave,updatePolyWaves,polyOrganGeometry,drawPoly,polyPlayerGeometry,markPolyPulse,drawPolyPlayer} from "../src/polyrhythm.js";
 import {MetaProgress,META_CATALOG,hardModeUnlocked} from "../src/meta.js";
 test("hard mode requires original archive; hard victory unlocks hidden weapon",()=>{const m=new MetaProgress();assert.equal(hardModeUnlocked(m.profile),false);m.profile.unlocked=META_CATALOG.filter(x=>!x.hardReward).map(x=>x.id);assert.equal(hardModeUnlocked(m.profile),true);assert.equal(m.discover("polyrhythm"),false);m.labyrinthVictory();assert.ok(!m.profile.unlocked.includes("polyrhythm"));m.labyrinthVictory(true);assert.ok(m.profile.unlocked.includes("polyrhythm"));});
-test("snare backbeats choose the five colony types independently of kick rhythm",()=>{
+test("only three snare backbeats summon colonies, independent of kick",()=>{
  const bar=steps=>Array.from({length:16},(_,i)=>Number(steps.includes(i)));
- const cases=[["heavy",[8]],["hybrid",[4,12]],["rapid",[2,6,10,14]],["harmonic",[0,4,8,12]],["syncopated",[3,10,15]],["heavy",[]]];
- for(const [style,steps] of cases){
-  const s=bar(steps);
-  for(const kicks of [[0],[0,8],[0,3,6,9,12,15],steps,Array.from({length:16},(_,i)=>i)]){
-   if(!steps.length&&!kicks.length)continue;
-   const k=bar(kicks),pattern=analyzePattern(k,s);
-   assert.equal(pattern.style,style,JSON.stringify({kicks,steps}));
-   assert.deepEqual(pattern.kick,k);assert.deepEqual(pattern.snare,s);
-   assert.equal(pattern.density,kicks.length+steps.length);
-  }
- }
- assert.equal(analyzePattern([],[]),null);assert.equal(analyzePattern(bar([]),bar([])),null);
+ for(const [style,steps] of [["heavy",[8]],["hybrid",[4,12]],["rapid",[2,6,10,14]],["heavy",[8,10]],["hybrid",[4,7,12]],["rapid",[2,3,6,10,13,14]]])for(const kicks of [[0],[0,3,6,9,12,15],[]])assert.equal(analyzePattern(bar(kicks),bar(steps)).style,style);
+ for(const steps of [[],[3,10,15],[0,4,8,12],[2,6,14]])assert.equal(analyzePattern(bar([0]),bar(steps)),null);
 });
-test("snare ghost notes are tolerated while nonmatching rhythms remain syncopated",()=>{
- const bar=steps=>Array.from({length:16},(_,i)=>Number(steps.includes(i))),k=bar([0,3,7,8,11,15]);
- const cases=[["heavy",[8,10]],["hybrid",[4,7,12]],["hybrid",[4,8,12]],["rapid",[2,3,6,10,13,14]],["harmonic",[0,4,5,8,11,12]],["syncopated",[8,9,10]],["syncopated",[4,5,7,12]],["syncopated",[2,6,14]],["syncopated",[3,10,15]]];
- for(const [style,steps] of cases)assert.equal(analyzePattern(k,bar(steps)).style,style,steps.join(","));
-});
-test("bar creates turret repeating recorded steps with nine emitters",()=>{const poly=newPolyState(),g={poly,player:{weaponId:"polyrhythm",x:0,y:0},critters:[{x:100,y:0,r:10,mass:100}],shots:[],music:{},_lineClear:()=>true},stats={reach:650,count:9,effectRate:1,damage:85,pierce:0};polyStep(g,{id:1,step:0},stats);assert.ok(recordPolyHit(poly,{id:1,step:0},"kick",.9));assert.equal(recordPolyHit(poly,{id:2,step:1},"snare",.1),false);polyStep(g,{id:17,step:0},stats);assert.equal(poly.turrets.length,1);assert.equal(g.shots.length,9);polyStep(g,{id:18,step:1},stats);assert.equal(g.shots.length,9);for(let i=19;i<=81;i++)polyStep(g,{id:i,step:(i-1)%16},stats);assert.equal(poly.turrets.length,0);});
+test("half-time colony plays quarter notes, not recorded kick pattern, with nine emitters",()=>{const poly=newPolyState(),g={poly,player:{weaponId:"polyrhythm",x:0,y:0},critters:[{x:100,y:0,r:10,mass:100}],shots:[],music:{},_lineClear:()=>true},stats={reach:650,count:9,effectRate:3,damage:85,pierce:0};polyStep(g,{id:1,step:0},stats);assert.ok(recordPolyHit(poly,{id:9,step:8},"snare",.9));assert.equal(recordPolyHit(poly,{id:2,step:1},"snare",.1),false);polyStep(g,{id:17,step:0},stats);assert.equal(poly.turrets.length,1);assert.equal(g.shots.length,9);polyStep(g,{id:18,step:1},stats);assert.equal(g.shots.length,9);for(let i=19;i<=81;i++)polyStep(g,{id:i,step:(i-1)%16},stats);assert.equal(poly.turrets.length,0);});
 test("waves hit once and layout persists separately",()=>{const g={player:{x:0,y:0},poly:newPolyState(),critters:[{x:25,y:0,r:5,mass:100}],_lineClear:()=>true,_weaponHit(e,d){e.mass-=d;}};polyWave(g,"kick",{reach:100,damage:10});updatePolyWaves(g,.1);updatePolyWaves(g,.1);assert.equal(g.critters[0].mass,92);const l=normalizePadLayout({portrait:{kick:{x:.2,y:.3},opacity:.5}});assert.equal(l.portrait.kick.x,.2);assert.notEqual(l.landscape.kick.x,.2);});
 
-test("colonies play their musical rhythm even without nearby targets",()=>{const poly=newPolyState(),sounds=[],g={poly,player:{weaponId:"polyrhythm",x:0,y:0},critters:[],shots:[],music:{polyVoice(style,e){sounds.push([style,e.step]);}},_lineClear:()=>true},stats={reach:650,count:1,effectRate:1,damage:85,pierce:0};polyStep(g,{id:1,step:0},stats);recordPolyHit(poly,{id:1,step:0},"kick",1);polyStep(g,{id:17,step:0},stats);assert.equal(poly.turrets.length,1);assert.deepEqual(sounds,[["heavy",0]]);assert.equal(g.shots.length,0);});
+test("colonies play their musical rhythm even without nearby targets",()=>{const poly=newPolyState(),sounds=[],g={poly,player:{weaponId:"polyrhythm",x:0,y:0},critters:[],shots:[],music:{polyVoice(style,e){sounds.push([style,e.step]);}},_lineClear:()=>true},stats={reach:650,count:1,effectRate:1,damage:85,pierce:0};polyStep(g,{id:1,step:0},stats);recordPolyHit(poly,{id:9,step:8},"snare",1);polyStep(g,{id:17,step:0},stats);assert.equal(poly.turrets.length,1);assert.deepEqual(sounds,[["heavy",0]]);assert.equal(g.shots.length,0);});
 
 test("Polyrhythm is a mode exclusive organ, never an ordinary weapon choice",async()=>{const {availableWeapons,mutationOffer,startingWeapons}=await import("../src/game.js");const profile={labyrinthVisited:true,unlocked:META_CATALOG.map(x=>x.id)};assert.ok(hardModeUnlocked(profile));assert.ok(!availableWeapons(profile).some(w=>w.id==="polyrhythm"));assert.ok(!startingWeapons(profile).some(w=>w.id==="polyrhythm"));for(let i=0;i<20;i++)assert.ok(mutationOffer({weaponId:"polyrhythm",weaponSlots:["polyrhythm"],nodes:4,muts:[]},Math.random,profile).every(x=>!x.weapon));});
 test("on-time and slightly late taps keep the nearest audible subdivision despite rendering latency",async()=>{
@@ -59,11 +44,11 @@ test("turret mutation geometry stays circular and centered without rotating appe
  assert.ok(polyOrganGeometry(up).core>polyOrganGeometry(base).core);
  assert.ok(polyOrganGeometry(up).pool>polyOrganGeometry(base).pool);
 });
-test("all five colony styles render using circular geometry only",()=>{
+test("all three colony styles render using circular geometry only",()=>{
  const calls=[];const c={save(){},restore(){},translate(x,y){assert.ok(Number.isFinite(x+y));},beginPath(){},arc(x,y,r,a,b){assert.ok([x,y,r,a,b].every(Number.isFinite));assert.ok(r>=0);calls.push([x,y,r]);},fill(){},stroke(){},createRadialGradient(...args){assert.ok(args.every(Number.isFinite));return {addColorStop(){}};}};
  const state=newPolyState();
- for(const style of ["heavy","rapid","hybrid","syncopated","harmonic"])state.turrets.push({style,x:100,y:100,age:5,stats:{count:9,damage:1000,effectRate:4,reach:2400,pierce:99,poison:.3,slow:.5,drain:.1,resonance:.2,crit:.5},firedAt:1});
- drawPoly(c,state,1.05);assert.ok(calls.length>100);
+ for(const style of ["heavy","rapid","hybrid"])state.turrets.push({style,x:100,y:100,age:5,stats:{count:9,damage:1000,effectRate:4,reach:2400,pierce:99,poison:.3,slow:.5,drain:.1,resonance:.2,crit:.5},firedAt:1});
+ drawPoly(c,state,1.05);assert.ok(calls.length>60);
 });
 
 test("radial swimmer keeps six flagella and symmetric internal mutation chambers",()=>{
@@ -85,3 +70,6 @@ test("radial swimmer renders every theme with finite geometry and no directional
 });
 
 test("guardian forms accumulate while retaining six symmetric flagella and radial layers",()=>{const p={x:0,y:0,r:20,vx:0,vy:0,forms:[]};const base=polyPlayerGeometry(p);p.forms=["serpentine","carapace","medusoid","raptorial","colonial"];const one=polyPlayerGeometry(p);p.forms.push(...p.forms);const two=polyPlayerGeometry(p);assert.equal(two.flagella.length,6);assert.ok(two.flagella[0].length>one.flagella[0].length&&one.flagella[0].length>base.flagella[0].length);assert.ok(two.body>one.body&&one.body>base.body);for(const k of ["armorPlates","sensoryLobes","colonySacs","percussionRidges"]){assert.equal(base[k].length,0);assert.equal(one[k].length,1);assert.equal(two[k].length,2);for(const layer of two[k]){assert.ok(Math.abs(layer.reduce((n,q)=>n+q.x,0))<1e-8);assert.ok(Math.abs(layer.reduce((n,q)=>n+q.y,0))<1e-8);}}for(let i=0;i<3;i++)for(let j=0;j<two.flagella[i].length;j++){assert.ok(Math.abs(two.flagella[i][j].x-two.flagella[i+3][j].x)<1e-8);assert.ok(Math.abs(two.flagella[i][j].y+two.flagella[i+3][j].y)<1e-8);}});
+
+test("three colonies cover every enabled subdivision exactly once, with assigned pitch and component",async()=>{const {newSequence,placeComponent}=await import("../src/sequence.js");const {SLOT_ACHIEVEMENTS}=await import("../src/meta.js");const poly=newPolyState(),seq=newSequence(),notes=[],profile={achievements:SLOT_ACHIEVEMENTS.map(a=>a.id)},g={poly,meta:{profile},player:{weaponId:"polyrhythm",sequence:seq,x:0,y:0},critters:[{x:100,y:0,r:10,mass:100}],shots:[],music:{polyVoice:(style,e,pitch,component)=>notes.push({style,step:e.step,pitch,component})},_lineClear:()=>true},stats={reach:650,count:1,effectRate:5,damage:85,pierce:0};seq.forEach((n,i)=>{n.enabled=true;n.pitch=i%7;});placeComponent(seq,2,"acid",Array.from({length:32},(_,i)=>i));for(const style of ["heavy","hybrid","rapid"])poly.turrets.push({style,x:0,y:0,age:0,accuracy:1,stats});for(let i=0;i<16;i++)polyStep(g,{id:i+1,step:i,bar:0},stats);assert.equal(notes.length,16);assert.equal(g.shots.length,16);assert.deepEqual(notes.map(n=>n.step),Array.from({length:16},(_,i)=>i));assert.deepEqual(notes.map(n=>n.style),Array.from({length:16},(_,i)=>i%4===0?"heavy":i%2===0?"hybrid":"rapid"));assert.equal(notes[2].pitch,2);assert.equal(notes[2].component.venom,1);assert.ok(g.shots[2].stats.poison>0);assert.ok(!g.shots[1].stats.poison);});
+test("re-summoning a colony refreshes its type without stacking notes",()=>{const poly=newPolyState(),g={poly,player:{weaponId:"polyrhythm",x:0,y:0},critters:[],shots:[],music:{},_lineClear:()=>true},stats={reach:650,count:1,damage:85,pierce:0};for(let bar=0;bar<3;bar++){polyStep(g,{id:bar*16+1,step:0},stats);recordPolyHit(poly,{id:bar*16+9,step:8},"snare",1);}polyStep(g,{id:49,step:0},stats);assert.equal(poly.turrets.length,1);assert.equal(poly.turrets[0].age,1);});

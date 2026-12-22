@@ -1,3 +1,4 @@
+import {componentTimbre} from "./sequence.js";
 import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato} from "./arco.js";
 import {resonatorVolleyMode} from "./resonator.js";
 import {playResonatorPercussion} from "./resonator-audio.js";
@@ -636,7 +637,7 @@ export class FluxMusic {
   }
   polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/(best.period/8))}:null;}
   polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,out=this.weaponInstrumentBus||this.weaponOut;if(pad==="kick"){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.70,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.31,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
-  polyVoice(style,entry){if(!this.ctx||this.muted)return;const t=this.ctx.currentTime+.008,z=this.score(),chord=entry.chord||z.pad[0],root=entry.root??z.root;const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);const index=style==="heavy"?0:entry.step%chord.length,oct=style==="heavy"?-12:style==="rapid"?36:24,midi=root+oct+chord[index],out=this.weaponInstrumentBus||this.weaponOut,notes=style==="harmonic"?chord.slice(0,3).map(n=>root+oct+n):[midi];for(const n of notes){if(this.theme.audio==="jazz"){jazzVoice(this,t,n,.18,.10,({heavy:"bass",rapid:"vibe",hybrid:"piano",syncopated:"horn",harmonic:"organ"})[style],out);}else if(this.theme.audio==="alternative"){altVoice(this,t,n,.22,.10,({heavy:"bass",rapid:"harmonic",hybrid:"steel",syncopated:"nylon",harmonic:"piano"})[style],out);}else if(this.theme.audio==="industrial"){indVoice(this,t,n,.15,.10,({heavy:"bass",rapid:"spark",hybrid:"pulse",syncopated:"fm",harmonic:"alarm"})[style],out,.6);}else{const c=this.ctx,o=c.createOscillator(),gain=c.createGain();o.type=style==="heavy"?"sine":style==="rapid"?"triangle":style==="syncopated"?"square":style==="harmonic"?"sine":"sawtooth";if(this.theme.audio==="metal"&&style!=="heavy")o.type=style==="rapid"?"square":"sawtooth";o.frequency.value=midiToFreq(n);gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(style==="harmonic"?.028:.075,t+.006);gain.gain.exponentialRampToValueAtTime(.0001,t+(style==="heavy"?.24:.14));o.connect(gain);gain.connect(out);o.start(t);o.stop(t+.25);}}}
+  polyVoice(style,entry,pitch=0,component=null){const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);this.sequenceVoice(entry,pitch,component,style);}
   // Judge against the audible clock, including onsets already rendered.
   // Keep the musical cell even when a live sound must start ASAP rather than
   // in the past. This avoids an entire sixteenth of extra input latency.
@@ -706,7 +707,22 @@ export class FluxMusic {
     if(!this.ctx||this.muted)return;
     return playResonatorPercussion(this,mode,t);
   }
-  cornuNote(entry,pitch){if(!this.ctx||this.muted)return;try{const c=this.ctx,t=c.currentTime+.004,z=this.score(),scale=z.scale,degree=Math.max(0,Math.min(scale.length-1,pitch|0)),midi=(entry.root??z.root)+12+(entry.chord?.[0]||0)+scale[degree],o=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain(),duration=Math.min(.32,(entry.period||.5)*.52);o.type="sawtooth";o.frequency.value=midiToFreq(midi);f.type="lowpass";f.Q.value=1.6;f.frequency.setValueAtTime(720,t);f.frequency.exponentialRampToValueAtTime(2200,t+.025);f.frequency.exponentialRampToValueAtTime(650,t+duration);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.50,t+.018);g.gain.exponentialRampToValueAtTime(.001,t+duration);o.connect(f);f.connect(g);g.connect(this.weaponInstrumentBus);o.start(t);o.stop(t+duration+.02);}catch(error){console.warn("Cornu voice",error);}}
+  cornuNote(entry,pitch,component=null){this.sequenceVoice(entry,pitch,component,"cornu");}
+  arcoAccent(entry,pitch,component,string){this.sequenceVoice(entry,pitch,component,["arcoLow","arcoMid","arcoHigh"][string]);}
+  sequenceVoice(entry,pitch,component,kind){
+    if(!this.ctx||this.muted)return;
+    try{
+      const c=this.ctx,t=c.currentTime+.004,z=this.score(),scale=z.scale,degree=Math.max(0,Math.min(scale.length-1,pitch|0)),mod=componentTimbre(component),
+      settings={cornu:["sawtooth",12,.50,.52,2200],heavy:["sine",-12,.16,.50,1100],hybrid:["triangle",12,.18,.38,1850],rapid:["triangle",24,.15,.24,2650],arcoLow:["triangle",0,.095,.32,1100],arcoMid:["triangle",12,.095,.28,1600],arcoHigh:["triangle",12,.095,.24,2400]},
+      [type,oct,peak,portion,cutoff]=settings[kind]||settings.cornu,midi=(entry.root??z.root)+oct+(entry.chord?.[0]||0)+scale[degree],freq=midiToFreq(midi),duration=Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=this.weaponInstrumentBus||this.weaponOut;
+      f.type="lowpass";f.Q.value=1.1+mod.drive*.8;f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+.025);f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
+      g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(peak,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+duration);
+      if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper(),k=1+mod.drive*2.5;sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(k*(i/64-1))/Math.tanh(k));f.connect(sh);sh.connect(g);}else f.connect(g);g.connect(out);
+      const make=(wave,hz,mix)=>{const o=c.createOscillator(),level=c.createGain();o.type=wave;o.frequency.value=hz;level.gain.value=mix;o.connect(level);level.connect(f);o.start(t);o.stop(t+duration+.02);};
+      const waveform=this.theme.audio==="metal"&&kind==="hybrid"?"sawtooth":type,chorus=mod.chorus*.25;
+      make(waveform,freq,1-chorus);if(chorus>.005)make(waveform,freq*Math.pow(2,9/1200),chorus);
+    }catch(error){console.warn("Sequence voice",error);}
+  }
   weaponNote(id){
     if(!this.ctx||this.muted)return;
     if(id==="resonator"){this.resonatorNote("rupture");return;}
