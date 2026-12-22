@@ -44,7 +44,7 @@ const COMBOS=[
 export function synergies(p){const added=[];for(const [name,a,b,apply] of COMBOS)if(count(p,a)&&count(p,b)&&!p.synergies.includes(name)){apply(p);p.synergies.push(name);added.push(name);}return added;}
 const TAU=Math.PI*2;
 // Pure visual state and geometry: animation does not alter attack timing or stats.
-export const WEAPON_PALETTES={scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316],whip:[312,340],broodshot:[222,194],crown:[352,16],mortar:[30,48],prism:[188,215],gravity:[268,310],chorusfan:[156,130],cryospike:[207,180],echobud:[326,282],resonator:[46,46],polyrhythm:[165,320]};
+export const WEAPON_PALETTES={cornu:[166,184],scythe:[166,184],needle:[50,32],arc:[195,172],acid:[105,82],lance:[42,24],rail:[275,316],whip:[312,340],broodshot:[222,194],crown:[352,16],mortar:[30,48],prism:[188,215],gravity:[268,310],chorusfan:[156,130],cryospike:[207,180],echobud:[326,282],resonator:[46,46],polyrhythm:[165,320]};
 const sat=v=>Math.max(0,Math.min(1,v));
 const ease=v=>{v=sat(v);return v*v*(3-2*v);};
 // Nine permanent head sockets, independent of the current weapon.
@@ -616,3 +616,7 @@ export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0,visual){
  }
  drawHabitat(c,props,t,cam,w,h,beat,visual,zone);c.restore();
 }
+
+ export function cornuApertures(p,t=0,beat=0,aim=p.aimFace||0){const body=bodyTransform(p,beat,t);return crownRoots(p,body).sort((a,b)=>Math.abs(angleDiff(a.angle,aim))-Math.abs(angleDiff(b.angle,aim))||a.id-b.id);}
+ export function drawCornuApertures(c,p,t,beat,time,theme){const roots=cornuApertures(p,t,beat),bio=integratedAnatomy(bodyMorph(p)),flash=Math.max(0,1-(time-(p.cornuFlash?.time??-10))/.20),r=p.r;
+ c.save();c.lineJoin="round";for(const q of roots){const active=p.cornuFlash?.ids?.includes(q.id),hot=active?flash:0,h=themedHue(active?p.cornuFlash.hue:166,theme),size=r*.22*bio.socketScale*(1+.18*hot);c.save();c.translate(q.x,q.y);c.rotate(q.angle);c.beginPath();c.ellipse(size*.22,0,size*.92,size*1.1,0,0,TAU);c.fillStyle="hsla("+h+",54%,42%,.85)";c.fill();c.strokeStyle="hsla("+h+",72%,75%,.85)";c.lineWidth=r*.055;c.stroke();c.beginPath();c.ellipse(size*.52,0,size*.45,size*.78,0,0,TAU);c.fillStyle="#10262e";c.fill();c.strokeStyle="hsla("+h+",90%,85%,"+(.48+hot*.5)+")";c.lineWidth=r*.04;c.stroke();if(hot){c.beginPath();c.ellipse(size*.56,0,size*.26,size*.54,0,0,TAU);c.fillStyle="hsla("+h+",95%,90%,"+hot+")";c.fill();}c.restore();}c.restore();}

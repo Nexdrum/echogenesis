@@ -1,3 +1,4 @@
+import {componentForEntry} from "./sequence.js";
 import {formLevels} from "./biology.js";
 // Audible bar recorder and autonomous four-measure colonies.
 export const POLY_STYLES=Object.freeze({
@@ -42,7 +43,7 @@ export function polyStep(g,entry,stats){
   const q=state.turrets[i];if(q.age>=64){state.turrets.splice(i,1);continue;}
   const step=entry.step,style=POLY_STYLES[q.style],hits=Number(!!q.kick[step])+Number(!!q.snare[step]);
   q.age++;q.phase=step;if(!hits)continue;
-  const st=q.stats,targets=g.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
+  const st=componentForEntry(g,q.stats,entry),targets=g.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
   g.music.polyVoice?.(q.style,entry);
   if(!targets.length)continue;
   q.firedAt=Number.isFinite(g.time)?g.time:0;

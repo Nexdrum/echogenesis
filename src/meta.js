@@ -23,13 +23,16 @@ export const META_CATALOG=[
  {id:"backbeatheal",kind:"passive",cost:3,name:"Backbeat Heart",desc:"Heal on beats two and four."},
  {id:"harmonicreach",kind:"passive",cost:2,name:"Harmonic Aperture",desc:"Extra weapon reach around the offbeat."},
  {id:"polyrhythm",kind:"mode",secret:true,hardReward:true,name:"Polyrhythm",desc:"Legacy completion marker for the Polyrhythm game mode."},
+ {id:"character-arco",kind:"character",cost:8,name:"Arco",desc:"Unlock the living string instrument."},
+ {id:"character-polyrhythm",kind:"character",cost:8,name:"Polyrhythm",desc:"Unlock the living percussion instrument."},
+ {id:"hemorrhage",kind:"component",cost:5,name:"Hemorrhage",desc:"Life-draining attack component."},
  {id:"resonator",kind:"weapon",cost:100,name:"Resonator",desc:"Ultimate rhythm organ · black body with beat-colored outline. Lock one of eight percussion-driven attacks when firing begins; silver needles fill every other sixteenth. Fire Rate accelerates secondary effects."}
 ];
 // Each permanent achievement grants exactly one additional run-local slot.
 export const SLOT_ACHIEVEMENTS=[
  ...["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"].map((name,i)=>({id:"flawless-"+i,name:"Flawless · "+name,desc:"Defeat this guardian without losing any HP while it is alive."})),
  {id:"pressure-survivor",name:"Pressure Survivor",desc:"Survive 30 continuous gameplay seconds at maximum pressure in one depth."},
- {id:"complete-collection",name:"Living Encyclopedia",desc:"Acquire all 35 distinct passive mutations and all 15 weapons at least once in one run."},
+ {id:"complete-collection",name:"Living Encyclopedia",desc:"Acquire all 35 distinct passive mutations and all 15 classic attack components at least once in one run."},
  {id:"low-pressure-victory",name:"Swift Ascension",desc:"Defeat all eight guardians without reaching pressure level 2 in any depth."},
  {id:"labyrinth-victory",name:"Beyond Ascension",desc:"Defeat the Primordial Architect in the Labyrinth for the first time."}
 ];
@@ -41,7 +44,8 @@ export function normalizeProfile(raw){
  const achievements=[...new Set(Array.isArray(raw.achievements)?raw.achievements.filter(id=>SLOT_ACHIEVEMENTS.some(a=>a.id===id)):[])];if(integer(raw.labyrinthWins)>0&&!achievements.includes('labyrinth-victory'))achievements.push('labyrinth-victory');
  return {version:1,labyrinthVisited:raw.labyrinthVisited===true||integer(raw.labyrinthWins)>0||achievements.includes("labyrinth-victory")||!!raw.unlocked?.includes?.("prism")||!!raw.unlocked?.includes?.("gravity"),achievements,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
 }
-export const hardModeUnlocked=profile=>META_CATALOG.filter(x=>!x.hardReward).every(x=>profile?.unlocked?.includes(x.id));
+export const hardModeUnlocked=profile=>META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.id!=="hemorrhage").every(x=>profile?.unlocked?.includes(x.id));
+export function instrumentUnlocked(id,profile){return id==="cornu"||(["arco","polyrhythm"].includes(id)&&(hardModeUnlocked(profile)||profile?.unlocked?.includes("polyrhythm")||profile?.unlocked?.includes("character-"+id)));}
 export function availableContent(id,profile){return !META_CATALOG.some(x=>x.id===id)||!!profile?.unlocked?.includes(id);}
 // Text backups are portable across installs; reject malformed or unsupported data.
 export function parseBackup(text){

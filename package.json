@@ -1,6 +1,6 @@
 {
   "name": "echogenesis",
-  "version": "1.25.8",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {

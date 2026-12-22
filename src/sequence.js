@@ -1,0 +1,56 @@
+// Instrument-era run-local sequence and recursive biological components.
+// Legacy weapon IDs are retained as permanent unlock IDs for save compatibility.
+export const INSTRUMENTS=[{id:"cornu",name:"Cornu",glyph:"◉",hue:166,desc:"Wind · aim directional horn blasts and compose a repeating melody."},{id:"polyrhythm",name:"Polyrhythm",glyph:"♫",hue:276,desc:"Percussion · play kick and snare patterns to grow colonies."},{id:"arco",name:"Arco",glyph:"♪",hue:177,desc:"Strings · swim to bow, tap to pluck."}];
+export const CORNU_WEAPON={id:"cornu",name:"Cornu",glyph:"◉",hue:166,damage:85,range:650,interval:.25,speed:700};
+export const COMPONENTS=[
+ {id:"scythe",key:"rupture",name:"Rupture",glyph:"✹",hue:33,desc:"Impact erupts in a damaging area."},
+ {id:"needle",key:"pierce",name:"Piercing",glyph:"➵",hue:48,desc:"Penetrates prey and bypasses armor."},
+ {id:"arc",key:"chain",name:"Arc",glyph:"ϟ",hue:195,desc:"Energy chains to nearby prey."},
+ {id:"acid",key:"venom",name:"Venom",glyph:"☣",hue:105,desc:"Inflicts stacking poison."},
+ {id:"lance",key:"force",name:"Impact",glyph:"⟫",hue:42,desc:"Greater direct damage and knockback."},
+ {id:"rail",key:"focus",name:"Focus",glyph:"↟",hue:275,desc:"Stronger, narrower penetrating blasts."},
+ {id:"whip",key:"pull",name:"Tether",glyph:"∿",hue:312,desc:"Pulls struck prey toward the instrument."},
+ {id:"broodshot",key:"parasite",name:"Parasite",glyph:"◈",hue:222,desc:"Leaves a persistent damaging infection."},
+ {id:"crown",key:"resonance",name:"Resonance",glyph:"◎",hue:352,desc:"Struck prey radiate additional shockwaves."},
+ {id:"mortar",key:"inferno",name:"Inferno",glyph:"♨",hue:12,desc:"Ignites prey with burning damage over time."},
+ {id:"prism",key:"refraction",name:"Refraction",glyph:"✧",hue:188,desc:"Refracts energy toward another nearby target."},
+ {id:"gravity",key:"vortex",name:"Vortex",glyph:"◉",hue:268,desc:"Pulls nearby enemies toward impact."},
+ {id:"chorusfan",key:"fission",name:"Fission",glyph:"≋",hue:156,desc:"Splits a blast or creates secondary radial pulses."},
+ {id:"cryospike",key:"frost",name:"Cryostasis",glyph:"❄",hue:207,desc:"Freezes and slows affected enemies."},
+ {id:"echobud",key:"echo",name:"Echo",glyph:"◌",hue:326,desc:"Repeats an impact after a delay."},
+ {id:"resonator",key:"harmonic",name:"Harmonic",glyph:"✺",hue:46,desc:"Powerful harmonic enhancement."},
+ {id:"hemorrhage",key:"drain",name:"Hemorrhage",glyph:"♥",hue:345,desc:"Restores health through damaging attacks."}
+];
+const byKey=Object.fromEntries(COMPONENTS.map(c=>[c.key,c]));
+const cap=(v,a,b)=>Math.max(a,Math.min(b,v));
+export function newComponent(id){const c=COMPONENTS.find(c=>c.id===id);return c?{[c.key]:1}:null;}
+export function fuseComponents(a,b){const result={};for(const k of Object.keys(byKey)){const n=(a?.[k]||0)+(b?.[k]||0);if(n>0)result[k]=n;}return result;}
+const names={"inferno+venom":"Toxic Flame","inferno+vortex":"Firestorm","frost+rupture":"Glacial Shatter","chain+fission":"Chain Storm","echo+rupture":"Aftershock","parasite+venom":"Infection","rupture+vortex":"Implosion","fission+refraction":"Prismatic Cascade"};
+export function describeComponent(c){const keys=Object.keys(c||{}).filter(k=>byKey[k]&&c[k]>0).sort();if(!keys.length)return {name:"Pure Tone",glyph:"●",hue:166,detail:"Unmodified sound"};const label=keys.map(k=>byKey[k].name+(c[k]>1?" "+c[k]:"")).join(" + "),named=names[keys.join("+")];return {name:named||(keys.length===1?label:keys.length===2?label:"Hybrid · "+keys.length+" traits"),glyph:keys.length===1?byKey[keys[0]].glyph:"✣",hue:Math.round(keys.reduce((n,k)=>n+byKey[k].hue,0)/keys.length),detail:label};}
+export function sequencePositions(profile){const n=cap(new Set(profile?.achievements||[]).size,0,12),out=[0,4,8,12];for(let j=0;j<Math.min(n,4);j++)out.push(2+j*4);for(let j=0;j<Math.min(Math.max(n-4,0)*2,8);j++)out.push(1+j*2);for(let j=0;j<Math.max(0,n-8)*4;j++)out.push(16+[0,4,8,12,2,6,10,14,1,3,5,7,9,11,13,15][j]);return out.sort((a,b)=>a-b);}
+export function newSequence(){return Array.from({length:32},(_,i)=>({enabled:i<16&&i%4===0,pitch:[0,2,4,2][Math.floor(i/4)%4],component:null}));}
+export function placeComponent(sequence,index,id,positions){if(!positions.includes(index)||!sequence[index])return false;const part=newComponent(id);if(!part)return false;const note=sequence[index];note.component=fuseComponents(note.component,part);note.enabled=true;return true;}
+export function swapNotes(sequence,a,b,positions){if(a===b||!positions.includes(a)||!positions.includes(b))return false;[sequence[a],sequence[b]]=[sequence[b],sequence[a]];return true;}
+export function sequenceIndex(entry,positions){return (entry?.step??0)+(positions.some(i=>i>=16)?16*((entry?.bar??0)%2):0);}
+export function noteAt(sequence,entry,positions){const i=sequenceIndex(entry,positions);return positions.includes(i)?sequence[i]:null;}
+const strength=n=>Math.log2(1+Math.max(0,n||0));
+export function componentStats(st,c){if(!c)return st;const v=k=>strength(c[k]);return {...st,component:{...c},damage:st.damage*(1+.26*v("force")+.25*v("focus")+.42*v("harmonic")),poison:(st.poison||0)+.12*v("venom"),slow:Math.min(.85,(st.slow||0)+.24*v("frost")),drain:(st.drain||0)+.045*v("drain"),force:(st.force||100)*(1+.6*v("force")),bypass:Math.min(1,(st.bypass||0)+.20*v("pierce")+.12*v("focus")),pierce:(st.pierce||0)+Math.ceil(v("pierce")+v("focus")),resonance:(st.resonance||0)+.18*v("resonance")};}
+export function componentForEntry(g,st,entry){const p=g.player;if(!p?.sequence||!entry)return st;const note=noteAt(p.sequence,entry,sequencePositions(g.meta?.profile));return note?.enabled?componentStats(st,note.component):st;}
+// Effects are applied once per primary hit. Secondary impacts use a snapshot
+// with the component removed, preventing recursive proc storms.
+export function componentImpact(g,e,hit,st,angle){const c=st.component;if(!c)return;const v=k=>strength(c[k]),x=e.x,y=e.y,clean={...st,component:null},dist=q=>Math.hypot(q.x-x,q.y-y);
+ const near=(r)=>g.critters.filter(q=>q!==e&&q.mass>0&&q.kind!=="grazer"&&dist(q)<=r+q.r*.5&&g._lineClear(x,y,q.x,q.y)).sort((a,b)=>dist(a)-dist(b));
+ const area=(radius,damage,color)=>{for(const q of near(radius))g._weaponHit(q,damage,clean,Math.atan2(q.y-y,q.x-x));if(g.rings.length<100)g.rings.push({x,y,r:5,grow:radius*4,life:.25,max:.25,color});};
+ if(c.inferno&&e.mass>0){e.burnDps=Math.max(e.burnDps||0,hit*.16*v("inferno"));e.burnT=2.2;if(c.venom)area(70+v("venom")*12,hit*.10*v("inferno"),"#b9d65b");}
+ if(c.parasite&&e.mass>0){e.parasiteDps=Math.max(e.parasiteDps||0,hit*.13*v("parasite"));e.parasiteT=3.5;}
+ if(c.rupture)area(75+18*v("rupture"),hit*.24*v("rupture"),c.frost?"#8fe2ff":"#ffc275");
+ if(c.chain||c.refraction){const power=v("chain")+v("refraction");for(const q of near(160+power*25).slice(0,Math.min(5,Math.ceil(power)))){g._weaponHit(q,hit*.34*power,clean,Math.atan2(q.y-y,q.x-x));g.rings.push({x:q.x,y:q.y,r:4,grow:110,life:.18,max:.18,color:"#a4ebff"});}}
+ if(c.vortex){for(const q of near(150+v("vortex")*25)){if(q.boss)continue;const d=Math.max(1,dist(q));q.vx+=(x-q.x)/d*150*v("vortex");q.vy+=(y-q.y)/d*150*v("vortex");}}
+ if(c.pull&&e.mass>0&&!e.boss){const d=Math.max(1,Math.hypot(g.player.x-x,g.player.y-y));e.vx+=(g.player.x-x)/d*180*v("pull");e.vy+=(g.player.y-y)/d*180*v("pull");}
+ if(c.echo&&g.hazards.length<40)g.hazards.push({kind:"echo",x,y,r:70,dmg:hit*.27*v("echo"),stats:clean,angle,life:1.3,tick:.34,repeats:Math.min(3,Math.ceil(v("echo")))});
+ if(c.fission&&g.player.weaponId!=="cornu")area(55+v("fission")*12,hit*.18*v("fission"),"#c0f2ce");
+}
+export function fireCornu(g,entry,base,roots){const p=g.player,positions=sequencePositions(g.meta?.profile),note=noteAt(p.sequence,entry,positions);if(!note?.enabled)return false;const st=componentStats(base,note.component),appearance=describeComponent(note.component),aim=Math.atan2(g.aim.y,g.aim.x),active=positions.filter(i=>p.sequence[i]?.enabled).length,barCount=positions.some(i=>i>=16)?2:1,energy=Math.pow(4*barCount/Math.max(1,active),.55),split=Math.min(7,1+2*Math.ceil(strength(note.component?.fission))),speed=700;
+ for(const root of roots.slice(0,st.count)){if(!g._lineClear(p.x,p.y,root.x,root.y))continue;for(let j=0;j<split;j++){const angle=aim+(j-(split-1)/2)*.14,range=st.reach;g.shots.push({x:root.x,y:root.y,launchX:p.x,launchY:p.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,angle,r:10,hue:appearance.hue,organ:"cornu",dmg:st.damage*energy/Math.sqrt(split),stats:st,pierceLeft:st.pierce,hit:new Set(),remaining:range,life:range/speed});}}
+ p.cornuFlash={time:g.time,hue:appearance.hue,ids:roots.slice(0,st.count).map(q=>q.id)};g.music.cornuNote?.(entry,note.pitch);return true;
+}

@@ -325,7 +325,7 @@ export class FluxMusic {
 
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
-    const entry={t,step:bar16,id:++this.resonatorSerial,period:60/z.bpm,chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);
+    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);
     const bar = Math.floor(s / 16) % 4;
     if (this.onBeat) {
       const delayMs = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -706,6 +706,7 @@ export class FluxMusic {
     if(!this.ctx||this.muted)return;
     return playResonatorPercussion(this,mode,t);
   }
+  cornuNote(entry,pitch){if(!this.ctx||this.muted)return;try{const c=this.ctx,t=c.currentTime+.004,z=this.score(),scale=z.scale,degree=Math.max(0,Math.min(scale.length-1,pitch|0)),midi=(entry.root??z.root)+12+(entry.chord?.[0]||0)+scale[degree],o=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain(),duration=Math.min(.32,(entry.period||.5)*.52);o.type="sawtooth";o.frequency.value=midiToFreq(midi);f.type="lowpass";f.Q.value=1.6;f.frequency.setValueAtTime(720,t);f.frequency.exponentialRampToValueAtTime(2200,t+.025);f.frequency.exponentialRampToValueAtTime(650,t+duration);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.50,t+.018);g.gain.exponentialRampToValueAtTime(.001,t+duration);o.connect(f);f.connect(g);g.connect(this.weaponInstrumentBus);o.start(t);o.stop(t+duration+.02);}catch(error){console.warn("Cornu voice",error);}}
   weaponNote(id){
     if(!this.ctx||this.muted)return;
     if(id==="resonator"){this.resonatorNote("rupture");return;}
