@@ -1,3 +1,4 @@
+import {formLevels} from "./biology.js";
 // Arco: fixed-length sliding bow and bidirectional biological ray.
 export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:85,interval:.18,range:650,speed:820,hue:165});
 export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
@@ -54,14 +55,21 @@ export function updateArcoWaves(g,s,dt){for(let i=s.waves.length-1;i>=0;i--){con
  for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
  if(w.r>=w.max)s.waves.splice(i,1);}}
 export function drawArcoWaves(c,s){if(!s)return;for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=ARCO_STRINGS[w.string===2?2:0].color;c.lineWidth=w.string===2?2.5:4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();c.restore();}}
-export function arcoGeometry(s,t=0){
- const wings=[-1,1].map(side=>Array.from({length:25},(_,i)=>{const u=i/24,y=-1.16+2.32*u,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.25),wave=shape*(s.wingAmplitude*Math.sin(s.wingPhase-s.wingFlow*y*4.3)+.012*Math.sin(t*2-y*2));return {x:side*(.16+1.40*shape+wave),y};}));
- return {wings,strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i]})),bowY:-s.bow*1.02,bowHalf:1.43};
+export function arcoGeometry(s,t=0,p={}){
+ const forms=formLevels(p),span=1+.10*forms.medusoid,length=1+.065*forms.serpentine,wingSamples=24+4*forms.serpentine;
+ const wings=[-1,1].map(side=>Array.from({length:wingSamples+1},(_,i)=>{const u=i/wingSamples,baseY=-1.16+2.32*u,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.25),y=baseY*(1+(length-1)*shape),wave=shape*(s.wingAmplitude*Math.sin(s.wingPhase-s.wingFlow*baseY*4.3)+.012*Math.sin(t*2-baseY*2));return {x:side*(.16+1.40*shape*span+wave),y};}));
+ const mirror=(x,y)=>[-1,1].flatMap(sx=>[-1,1].map(sy=>({x:sx*x,y:sy*y,sx,sy})));
+ // Flexible ribs follow the wing edge; the six string anchors never move.
+ const wingRibs=wings.flatMap(points=>Array.from({length:5+2*forms.serpentine},(_,i)=>points[Math.round((i+1)*wingSamples/(6+2*forms.serpentine))]));
+ const armorPlates=Array.from({length:forms.carapace},(_,level)=>mirror(.46+.065*level,.78+.033*level));
+ const colonySacs=Array.from({length:forms.colonial},(_,level)=>mirror(1.20+.032*(level%3),.16+.085*Math.floor(level/3)));
+ const jaws=Array.from({length:forms.raptorial},(_,level)=>mirror(.18+.047*level,1.07+.030*level));
+ return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i]})),bowY:-s.bow*1.02,bowHalf:1.43};
 }
 const PALETTE={original:[167,66,43],metal:[172,40,29],jazz:[160,54,41],alternative:[157,39,58],industrial:[175,30,38]};
 export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  if(!s||![p.x,p.y,p.r,s.axis,s.bow].every(Number.isFinite)||p.r<=0)return;
- const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,strings,bowY,bowHalf}=arcoGeometry(s,time),r=p.r||20;
+ const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,wingRibs,forms,armorPlates,colonySacs,jaws,strings,bowY,bowHalf}=arcoGeometry(s,time,p),r=p.r||20;
  const col=(h,l,a=1,s=sat)=>"hsla("+h+","+s+"%,"+clamp(l,5,96)+"%,"+clamp(Number.isFinite(a)?a:0,0,1)+")";
  const disk=(x,y,rr,fill,stroke,width=.025)=>{c.beginPath();c.arc(x,y,rr,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
@@ -69,14 +77,21 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  for(const points of wings){
   const gr=c.createRadialGradient(0,0,.2,0,0,1.7);gr.addColorStop(0,col(h,light+12,.73));gr.addColorStop(.55,col(h,light,.55));gr.addColorStop(1,col(h+13,light+22,.20));
   c.beginPath();c.moveTo(0,-1.16);for(const q of points)c.lineTo(q.x,q.y);c.lineTo(0,1.16);c.closePath();c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+28,.72);c.lineWidth=.037;c.stroke();
-  for(let k=4;k<24;k+=4){const q=points[k],side=Math.sign(q.x);c.beginPath();c.moveTo(side*.48,q.y*.72);c.quadraticCurveTo(q.x*.77,q.y*.55,q.x*.95,q.y);c.strokeStyle=col(43,73,.32);c.lineWidth=.022;c.stroke();}
  }
+ // Additional Serpentine ribs follow the flexible wing membrane rather than the strings.
+ for(const q of wingRibs){const side=Math.sign(q.x);c.beginPath();c.moveTo(side*.48,q.y*.72);c.quadraticCurveTo(q.x*.77,q.y*.55,q.x*.95,q.y);c.strokeStyle=col(43,73,forms.serpentine?.57:.32);c.lineWidth=forms.serpentine?.034:.022;c.stroke();if(forms.serpentine)disk(q.x*.9,q.y,.035,col(h,85,.66));}
  const gr=c.createRadialGradient(0,0,0,0,0,1.05);gr.addColorStop(0,col(h,light+9,.86));gr.addColorStop(1,col(h,light-12,.68));
  c.beginPath();c.ellipse(0,0,.99,1.03,0,0,TAU);c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+25,.65);c.lineWidth=.035;c.stroke();
  const pairs=Math.min(9,Math.max(1,Math.round(st.count||1))),damage=clamp(Math.log2(Math.max(1,(st.damage||85)/85)),0,4);
  for(let j=0;j<pairs;j++){const x=.18+(j%3)*.22,y=.43+Math.floor(j/3)*.14;for(const sx of [-1,1])for(const sy of [-1,1])disk(sx*x,sy*y,.065+damage*.006,col(43,70,.42),col(h+20,80,.5));}
+ // Paired cartilage plates leave the central shaft and string lanes unobstructed.
+ for(const layer of armorPlates)for(const q of layer){c.save();c.translate(q.x,q.y);c.rotate(-q.sx*q.sy*.48);c.beginPath();c.ellipse(0,0,.20,.105,0,0,TAU);c.fillStyle=col(h,24,.93);c.fill();c.strokeStyle=col(43,78,.90,48);c.lineWidth=.038;c.stroke();c.restore();}
+ // Colonies are placed outside the original string-bearing frame.
+ for(const layer of colonySacs)for(const q of layer){disk(q.x,q.y,.07,col(h,25,.93),col(145,76,.9),.025);disk(q.x,q.y,.044,col(145,76,.83));disk(q.x,q.y,.021,col(43,91,.95));}
  line(0,-1.16,0,1.16,col(h,25,.83),.20);
- for(const side of [-1,1]){const y=side*1.08,active=side===-s.lead;disk(0,y,.205,col(h,light+8,.94),col(h,80,.8),.036);for(const dx of [-.085,.085])disk(dx,y,.041,col(43,active?91:59,active?.98:.65,90));disk(0,y+side*.07,.045,col(177,active?94:58,.86,85));}
+ for(const side of [-1,1]){const y=side*1.08,active=side===-s.lead;disk(0,y,.205+.012*forms.raptorial,col(h,light+8,.94),col(h,80,.8),.036);for(const dx of [-.085,.085])disk(dx,y,.041,col(43,active?91:59,active?.98:.65,90));disk(0,y+side*.07,.045,col(177,active?94:58,.86,85));}
+ // Both heads grow identical paired jaw structures, leaving a central bow channel.
+ for(const layer of jaws)for(const q of layer){c.beginPath();c.moveTo(q.sx*.13,q.sy*(q.y-.12));c.quadraticCurveTo(q.sx*(q.x+.12),q.sy*(q.y+.04),q.sx*.095,q.sy*(q.y+.19));c.quadraticCurveTo(q.sx*(q.x+.025),q.sy*(q.y+.015),q.sx*.13,q.sy*(q.y-.12));c.closePath();c.fillStyle=col(50,72,.89,48);c.fill();c.strokeStyle=col(h,85,.86);c.lineWidth=.027;c.stroke();}
  const top=bowY-bowHalf,bottom=bowY+bowHalf;
  c.beginPath();c.moveTo(0,top);c.bezierCurveTo(-.09,top+.30,-.075,bottom-.30,0,bottom);c.bezierCurveTo(.075,bottom-.30,.09,top+.30,0,top);c.closePath();c.fillStyle=col(50,84,.93,35);c.fill();c.strokeStyle=col(176,85,.82);c.lineWidth=.023;c.stroke();
  line(0,top+.08,0,bottom-.08,col(50,96,.78,25),.029);

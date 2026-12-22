@@ -1,3 +1,4 @@
+import {formLevels} from "./biology.js";
 // Audible bar recorder and autonomous four-measure colonies.
 export const POLY_STYLES=Object.freeze({
  heavy:{name:"Half-time",hue:46,speed:360,r:12,damage:1.55},
@@ -134,25 +135,30 @@ export function markPolyPulse(p,entry,time){
  p.polyPulse[entry.pad]=true;p.polyPulse.at=time;
 }
 export function polyPlayerGeometry(p,st={},time=0,motionTime=time,beat=0){
- const rig=p.bodyRig||{},speed=Math.hypot(pNum(p.vx),pNum(p.vy)),moving=pSat((speed-5)/100),angle=pNum(rig.angle,pNum(p.face)),
+ const forms=formLevels(p),rig=p.bodyRig||{},speed=Math.hypot(pNum(p.vx),pNum(p.vy)),moving=pSat((speed-5)/100),angle=pNum(rig.angle,pNum(p.face)),
   burst=pSat(pNum(rig.swimBurst)),phase=pNum(rig.swimPhase),amplitude=pNum(rig.swimAmplitude),
   pulse=p.polyPulse,age=Math.max(0,time-pNum(pulse?.at,-100)),
   kick=pulse?.kick?pSat(1-age/.30):0,snare=pulse?.snare?pSat(1-age/.16):0,both=pulse?.kick&&pulse?.snare?pSat(1-age/.19):0,
   damage=Math.min(4,Math.max(0,Math.log2(Math.max(1,pNum(st.damage,85)/85)))),
   reach=Math.min(3,Math.max(0,Math.log2(Math.max(1,pNum(st.reach,650)/650)))),
   rate=Math.min(6,Math.max(1,pNum(st.effectRate,1))),
-  body=1+.025*Math.sin(motionTime*(2.8+rate*.7))+.025*pSat(beat)-.075*kick+.035*snare+.035*both,
+  body=(1+.075*forms.medusoid)*(1+.025*Math.sin(motionTime*(2.8+rate*.7))+.025*pSat(beat)-.075*kick+.035*snare+.035*both),
   chambers=6+2*Math.max(0,Math.round(Math.min(9,pNum(st.count,1)))-1),
   fins=(p.muts||[]).filter(m=>m.id==="fins").length,
   pods=Array.from({length:chambers},(_,i)=>{const a=i*P_TAU/chambers;return {a,x:Math.cos(a)*.65*body,y:Math.sin(a)*.65*body,r:Math.min(.185,.57*Math.sin(Math.PI/chambers))*(1+.08*snare)};}),
-  flagella=[];
+  flagella=[],flagellaSegments=10+2*forms.serpentine,
+  radial=(n,r,offset=0)=>Array.from({length:n},(_,i)=>{const a=i*P_TAU/n+offset;return {a,x:r*Math.cos(a),y:r*Math.sin(a)};}),
+  armorPlates=Array.from({length:forms.carapace},(_,level)=>radial(12,body*(.99+.085*level),level*Math.PI/12)),
+  sensoryLobes=Array.from({length:forms.medusoid},(_,level)=>radial(6,body*(1.05+.10*level),Math.PI/6+level*Math.PI/6)),
+  colonySacs=Array.from({length:forms.colonial},(_,level)=>radial(6,body*(.84+.115*level),level*Math.PI/6)),
+  percussionRidges=Array.from({length:forms.raptorial},(_,level)=>radial(8,body*(.43+.075*level),level*Math.PI/8));
  // Six evenly spaced roots. Mirror each pair across the swimmer's forward axis.
  // Smooth heading and propulsion phase come from the existing damped body rig.
  for(const side of [-1,1])for(let j=0;j<3;j++){
-  const a=side*(Math.PI/6+j*Math.PI/3),cx=Math.cos(a),cy=Math.sin(a),length=1.05+Math.min(.28,fins*.025)+.20*moving;
+  const a=side*(Math.PI/6+j*Math.PI/3),cx=Math.cos(a),cy=Math.sin(a),length=1.05+Math.min(.28,fins*.025)+.20*moving+.22*forms.serpentine;
   const points=[];
-  for(let n=0;n<=10;n++){
-   const u=n/10,radial=body*.96+length*u*(1-.62*moving*u),
+  for(let n=0;n<=flagellaSegments;n++){
+   const u=n/flagellaSegments,radial=body*.96+length*u*(1-.62*moving*u),
     wave=side*(.07+amplitude*.8+.035*burst)*u*u*Math.sin(motionTime*1.9*(1-moving)+phase-j*.46-u*5.4),
     swell=(kick*.12+snare*.08+both*.13)*Math.sin(Math.PI*u);
    const x=cx*(radial+swell)-1.18*moving*u*u,
@@ -161,10 +167,10 @@ export function polyPlayerGeometry(p,st={},time=0,motionTime=time,beat=0){
   }
   flagella.push(points);
  }
- return {body,damage,reach,rate,pods,flagella,kick,snare,both};
+ return {body,damage,reach,rate,pods,flagella,kick,snare,both,forms,flagellaSegments,armorPlates,sensoryLobes,colonySacs,percussionRidges};
 }
 export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="original"){
- const geom=polyPlayerGeometry(p,st,time,motionTime,beat),{body,damage,reach,rate,pods,flagella,kick,snare,both}=geom,
+ const geom=polyPlayerGeometry(p,st,time,motionTime,beat),{body,damage,reach,rate,pods,flagella,kick,snare,both,forms,flagellaSegments,armorPlates,sensoryLobes,colonySacs,percussionRidges}=geom,
   [violet,cyan,sat,light]=PLAYER_PALETTES[theme]||PLAYER_PALETTES.original,
   r=Math.max(1,pNum(p.r,20)),sig=p.bioSignals||{},hit=pSat(pNum(sig.hit)),heal=pSat(pNum(sig.heal)),
   col=(h,l,a=1,s=sat)=>"hsla("+h+" "+s+"% "+Math.min(96,Math.max(4,l))+"% / "+pSat(a)+")",
@@ -178,6 +184,8 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
   c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
   c.strokeStyle=col(h,76+u*8,(.68-.48*u)*(1+.25*kick+.2*snare),72);c.lineWidth=.085*(1-u)+.012;c.stroke();
  }
+ // Each Serpentine metamorphosis adds a pair of visible joints to all six filaments.
+ if(forms.serpentine)for(const points of flagella)for(let j=1;j<=2*forms.serpentine;j++){const q=points[Math.round(j*flagellaSegments/(2*forms.serpentine+1))],size=.064-.023*j/(2*forms.serpentine+1);disk(q.x,q.y,size,col(violet,80,.85));disk(q.x,q.y,size*.48,col(cyan,94,.85));}
  // All membranes are concentric; theme materials change without changing anatomy.
  const aura=body*(1.25+.09*reach);
  disk(0,0,aura,grad(aura,[[0,col(violet,light,.10)],[.7,col(304,60,.075)],[1,col(cyan,65,0)]]));
@@ -186,6 +194,10 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
  disk(0,0,body,grad(body,[[0,col(violet,light+13,.53)],[.61,col(violet,light,.55)],[.88,col(violet,light-10,.48)],[1,col(304,light+17,.30)]]));
  ring(body,col(violet,light+27,.88),.042+Math.min(.035,armor*.004));
  ring(body*.91,col(cyan,light+23,.29),.024);
+ // Each Medusoid layer adds six translucent sensory lobes around the bell.
+ for(const layer of sensoryLobes)for(const q of layer){const rr=.13*body;disk(q.x,q.y,rr,col(violet,light+10,.70));disk(q.x,q.y,rr*.78,col(cyan,80,.48));disk(q.x,q.y,rr*.32,col(cyan,94,.85));}
+ // Staggered, overlapping shell plates follow the bell rather than a front-facing head.
+ for(const layer of armorPlates)for(const q of layer){const rr=Math.hypot(q.x,q.y);c.beginPath();c.arc(0,0,rr,q.a-.29,q.a+.29);c.strokeStyle=col(violet,light-10,.94);c.lineWidth=.14;c.stroke();c.beginPath();c.arc(0,0,rr+.024,q.a-.24,q.a+.24);c.strokeStyle=col(cyan,light+28,.84);c.lineWidth=.045;c.stroke();}
  // Six primary resonance sacs, with paired additions for each multishot increase.
  for(const pod of pods){
   const rr=pod.r;
@@ -204,7 +216,11 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
    c.lineWidth=theme==="industrial"?.046:theme==="metal"?.055:.025;c.stroke();
   }
  }
- const core=body*(.31+.018*damage)*(1-.10*kick+.06*snare+.10*both);
+ // Symbiotic satellite sacs remain separate from the normal Multistrike chambers.
+ for(const layer of colonySacs)for(const q of layer){const rr=.092*body;disk(q.x,q.y,rr,col(violet,light-9,.95));disk(q.x,q.y,rr*.75,col(154,77,.82));disk(q.x,q.y,rr*.30,col(cyan,94,.88));}
+ // Radial predatory ridges reinforce the percussion organ without creating a front.
+ for(const layer of percussionRidges)for(const q of layer){const rr=Math.hypot(q.x,q.y);c.beginPath();c.moveTo(Math.cos(q.a-.12)*rr,Math.sin(q.a-.12)*rr);c.lineTo(Math.cos(q.a)*(rr+.12),Math.sin(q.a)*(rr+.12));c.lineTo(Math.cos(q.a+.12)*rr,Math.sin(q.a+.12)*rr);c.strokeStyle=col(violet,85,.90);c.lineWidth=.055;c.stroke();}
+ const core=body*(.31+.018*damage+.025*forms.raptorial)*(1-.10*kick+.06*snare+.10*both);
  disk(0,0,core*1.20,col(violet,light-14,.84));ring(core*1.20,col(violet,79,.78),.028+damage*.008);
  disk(0,0,core,grad(core,[[0,col(cyan,94,.98,90)],[.42,col(cyan,72+damage*4,.96,86)],[1,col(cyan,34,.88,80)]]));
  ring(core,col(cyan,91,.88),.028);ring(core*.60,col(cyan,93,.5+.32*(.5+.5*Math.sin(motionTime*(4+rate*2)))),.021);

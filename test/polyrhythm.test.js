@@ -78,8 +78,10 @@ test("radial swimmer keeps six flagella and symmetric internal mutation chambers
 });
 test("radial swimmer renders every theme with finite geometry and no directional weapon structure",()=>{
  const calls=[];const c={save(){},restore(){},translate(){},scale(){},beginPath(){},moveTo(...v){assert.ok(v.every(Number.isFinite));},lineTo(...v){assert.ok(v.every(Number.isFinite));},arc(...v){assert.ok(v.every(Number.isFinite));calls.push(v);},fill(){},stroke(){},createRadialGradient(){return {addColorStop(){}};}};
- const p={x:30,y:20,r:18,vx:120,vy:40,bodyRig:{angle:.3,swimAmplitude:.2,swimPhase:1},muts:[{id:"fins"}],bioSignals:{hit:.5,heal:.4,dna:.5}};
+ const p={x:30,y:20,r:18,vx:120,vy:40,bodyRig:{angle:.3,swimAmplitude:.2,swimPhase:1},forms:["serpentine","serpentine","carapace","medusoid","raptorial","colonial","colonial","carapace"],muts:[{id:"fins"}],bioSignals:{hit:.5,heal:.4,dna:.5}};
  markPolyPulse(p,{id:1,pad:"kick"},1);markPolyPulse(p,{id:1,pad:"snare"},1);
  for(const theme of ["original","metal","jazz","alternative","industrial"])drawPolyPlayer(c,p,{count:9,damage:400,reach:1500,effectRate:3,pierce:99,poison:.2,slow:.4,drain:.1,resonance:.2,crit:.5},1.02,1.02,.6,theme);
  assert.ok(calls.length>100);
 });
+
+test("guardian forms accumulate while retaining six symmetric flagella and radial layers",()=>{const p={x:0,y:0,r:20,vx:0,vy:0,forms:[]};const base=polyPlayerGeometry(p);p.forms=["serpentine","carapace","medusoid","raptorial","colonial"];const one=polyPlayerGeometry(p);p.forms.push(...p.forms);const two=polyPlayerGeometry(p);assert.equal(two.flagella.length,6);assert.ok(two.flagella[0].length>one.flagella[0].length&&one.flagella[0].length>base.flagella[0].length);assert.ok(two.body>one.body&&one.body>base.body);for(const k of ["armorPlates","sensoryLobes","colonySacs","percussionRidges"]){assert.equal(base[k].length,0);assert.equal(one[k].length,1);assert.equal(two[k].length,2);for(const layer of two[k]){assert.ok(Math.abs(layer.reduce((n,q)=>n+q.x,0))<1e-8);assert.ok(Math.abs(layer.reduce((n,q)=>n+q.y,0))<1e-8);}}for(let i=0;i<3;i++)for(let j=0;j<two.flagella[i].length;j++){assert.ok(Math.abs(two.flagella[i][j].x-two.flagella[i+3][j].x)<1e-8);assert.ok(Math.abs(two.flagella[i][j].y+two.flagella[i+3][j].y)<1e-8);}});
