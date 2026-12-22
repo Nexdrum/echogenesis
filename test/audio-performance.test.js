@@ -48,3 +48,21 @@ test("late scheduler diagnostics count recovery without extending lookahead",()=
  const {m}=fixture();m.nextTime=.93;m._scheduleStep=()=>{};m._pump();assert.equal(m.audioLateRecoveries,1);assert.equal(m.audioWorstLateMs,70);
  m.nextTime=1.19;m._pump();assert.equal(m.audioLateRecoveries,1);
 });
+
+test("Original theme renders complete measures without throwing or repeating the downbeat",()=>{
+ const {m}=fixture();m.leadBus=m.musicBus;m.feedbackBus=m.musicBus;m.backgroundInstrumentBus=m.musicBus;m.weaponInstrumentBus=m.musicBus;
+ for(const section of ["menu","depth","labyrinth"]){
+  const count=section==="depth"?8:section==="labyrinth"?3:1;
+  for(let i=0;i<count;i++){
+   if(section==="menu")m.setMenu();else if(section==="depth")m.setZone(i);else m.setLabyrinth(i,1);
+   const z=m.score();m.resonatorGrid=[];m.kickClock=[];m.intensity=.4;
+   for(let step=0;step<32;step++)assert.doesNotThrow(()=>m._scheduleStep(step,1+step*60/z.bpm/4,z),section+" "+i+" step "+step);
+   assert.equal(m.resonatorGrid.at(-1).step,15);assert.equal(m.resonatorGrid.at(-1).bar,1);
+  }
+ }
+});
+test("a failed scheduled voice cannot repeat its subdivision",()=>{
+ const {m}=fixture(),steps=[];m.nextTime=1.025;m.step=0;m._scheduleStep=(step)=>{steps.push(step);if(step===0)throw Error("synthetic audio fault");};
+ for(let i=0;i<20;i++){m.ctx.currentTime=1+i*.042;m._pump();}
+ assert.ok(steps.length>4);assert.deepEqual(steps,steps.map((_,i)=>i));assert.equal(m.audioScheduleErrors,1);assert.equal(m.audioLastScheduleError,"synthetic audio fault");
+});

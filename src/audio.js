@@ -319,8 +319,11 @@ export class FluxMusic {
       const spb=60/this.currentBpm/4;this.grid.push(this.nextTime);
       // Only retarget delays when the tempo has audibly changed.
       if(this._delayTarget===undefined||Math.abs(this._delayTarget-spb*3)>.0015){this._delayTarget=spb*3;this.delay.delayTime.setTargetAtTime(spb*3,this.nextTime,.08);if(this.stabDelay)this.stabDelay.delayTime.setTargetAtTime(spb*3,this.nextTime,.08);}
-      this._scheduleStep(this.step,this.nextTime,{...z,bpm:this.currentBpm});
-      this.nextTime+=spb;this.step=(this.step+1)%128;
+      // Advance the transport before rendering any audio. A failed voice must
+      // never repeatedly schedule the same beat on every timer callback.
+      const step=this.step,t=this.nextTime;
+      this.nextTime+=spb;this.step=(step+1)%128;
+      try{this._scheduleStep(step,t,{...z,bpm:this.currentBpm});}catch(error){this.audioScheduleErrors=(this.audioScheduleErrors||0)+1;const message=String(error?.message||error);if(this.audioLastScheduleError!==message){this.audioLastScheduleError=message;console.warn("Music subdivision failed",step,message);}}
     }
   }
 
@@ -437,7 +440,7 @@ export class FluxMusic {
     const c=this.ctx,g=c.createGain(),f=c.createBiquadFilter();
     f.type="lowpass";f.Q.value=1.15;f.frequency.setValueAtTime(1300+color*2700,t);f.frequency.exponentialRampToValueAtTime(450+color*600,t+dur);
     const peak=.038+this.intensity*.018;
-    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(peak*volume,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur+.045);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(peak,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur+.045);
     f.connect(g);g.connect(this.stabBus||this.pumpBus||this.musicBus);
     for(const fr of freqs){for(const detune of [-.004,.004]){const o=c.createOscillator();o.type="sawtooth";o.frequency.value=fr*(1+detune);o.connect(f);o.start(t);o.stop(t+dur+.06);}}
   }
