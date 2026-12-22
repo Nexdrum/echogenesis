@@ -239,7 +239,7 @@ export class Game {
   }
 
   start(zone = 0, tutorial=false, initialWeapon=null, hard=false) {
-    this.hard=!!(!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
+    this.hard=!!(!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.arcoRenderFaults=new Set();this.arcoLastError=null;this.ui.runtimeError?.(null);this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
     this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
     this.zone = zone;
     this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
@@ -1034,24 +1034,34 @@ export class Game {
   }
 
   // ---------- simulation ----------
+  _reportArcoError(stage,error){const message=stage+": "+String(error?.message||error);this.arcoLastError=message;console.error("Arco "+stage,error);this.ui.runtimeError?.(message);}
   _frame(now) {
     if (!this.running) return;
-    let dt = (now - this.loopT) / 1000;
-    this.loopT = now;
-    dt = Math.min(0.05, dt);
-    const rhythm=this.music.pulseState();this.rhythm=rhythm;this.beatPulse=rhythm.pulse;this.motionScale=rhythm.motion;
-    if (!this.paused && !this.pendingEvolve) {
-      // fixed-ish substeps for stable collisions
-      const steps = dt > 0.02 ? 2 : 1;
-      for (let i = 0; i < steps && !this.pendingEvolve; i++) this._step(dt / steps);
+    const dt=clamp((now-this.loopT)/1000,0,.05);this.loopT=now;
+    let stage="simulation";
+    try{
+      const rhythm=this.music.pulseState();this.rhythm=rhythm;this.beatPulse=rhythm.pulse;this.motionScale=rhythm.motion;
+      if(!this.paused&&!this.pendingEvolve){
+        const steps=dt>.02?2:1;
+        for(let i=0;i<steps&&!this.pendingEvolve;i++)this._step(dt/steps);
+      }
+      if(this.player?.weaponId==="arco"&&(this.paused||this.pendingEvolve||this.over||this.won))this.releaseArcoStrings();
+      stage="camera";
+      if(this.player&&(!this.won||this.postAscension)&&!this.over)this._followCamera(dt);
+      stage="render";this._render();
+    }catch(error){
+      if(this.mode!=="arco")throw error;
+      // Keep the error visible and the UI alive instead of silently losing
+      // the requestAnimationFrame chain. Never continue a corrupt simulation.
+      if(stage==="render"){
+        const part=this.arcoRenderStage||"unknown";
+        this._reportArcoError("draw "+part,error);
+        this.arcoRenderFaults=this.arcoRenderFaults||new Set();this.arcoRenderFaults.add(part);
+        // Reset canvas transforms, clipping and unmatched saves after an exception.
+        this.canvas.width=this.canvas.width;
+      }else{this._reportArcoError(stage,error);this.paused=true;this.releaseArcoStrings();this.releaseSteering(true);this.ui.runtimePause?.();}
     }
-    if(this.player?.weaponId==="arco"&&(this.paused||this.pendingEvolve||this.over||this.won))this.releaseArcoStrings();
-    if(this.player&&(!this.won||this.postAscension)&&!this.over)this._followCamera(dt);
-    this._render();
-    if (this.running) {
-      const myRun = this._runId;
-      requestAnimationFrame((t) => { if (myRun === this._runId) this._frame(t); });
-    }
+    if(this.running){const myRun=this._runId;requestAnimationFrame(t=>{if(myRun===this._runId)this._frame(t);});}
   }
 
   _followCamera(dt){
@@ -1637,7 +1647,7 @@ export class Game {
 
   // ---------- render ----------
   _render() {
-    const ctx = this.ctx, dpr = this.dpr;
+    this.arcoRenderStage="background";const ctx = this.ctx, dpr = this.dpr;
     const w = this.canvas.width / dpr, h = this.canvas.height / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const metal=this.theme?.visual==="metal",theme=this.theme?.visual;
@@ -1662,17 +1672,18 @@ export class Game {
     }
     ctx.globalAlpha = 1;
 
-    drawHabitat(ctx,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme,this.zone);
+    this.arcoRenderStage="habitat";drawHabitat(ctx,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme,this.zone);
     // gates
     for (const gt of this.gates) this._drawGate(ctx, gt);
 
     // foods
     ctx.globalCompositeOperation = "lighter";
-    for (const f of this.foods) this._drawFood(ctx, f);
-    for(const h of this.hazards||[]){if(h.kind==="resonator"){if(h.mode==="venom"||h.mode==="hemorrhage"){drawResonatorPool(ctx,h);continue;}ctx.save();ctx.globalCompositeOperation="source-over";ctx.globalAlpha=.16*Math.min(1,h.life);ctx.strokeStyle=resonatorMode(h.mode).color;ctx.lineWidth=2;ctx.beginPath();ctx.arc(h.x,h.y,h.r||Math.max(8,(h.target?.r||15)*.8),0,TAU);ctx.stroke();ctx.restore();continue;}ctx.save();ctx.globalCompositeOperation="source-over";const acid=h.kind==="acid",r=acid?h.r:12,fade=Math.min(1,h.life*.8);const gr=ctx.createRadialGradient(h.x,h.y,0,h.x,h.y,r);gr.addColorStop(0,acid?"rgba(81,126,50,.15)":"rgba(147,93,210,.26)");gr.addColorStop(.7,acid?"rgba(73,112,45,.09)":"rgba(147,93,210,.14)");gr.addColorStop(1,"transparent");ctx.globalAlpha=fade;ctx.fillStyle=gr;ctx.beginPath();ctx.arc(h.x,h.y,r,0,TAU);ctx.fill();ctx.strokeStyle=acid?"rgba(135,175,86,.17)":"rgba(174,143,235,.35)";ctx.lineWidth=1;ctx.stroke();ctx.restore();}
-    drawPoly(ctx,this.poly,this.time);if(this.mode==="arco")drawArcoWaves(ctx,this.arco);
+    this.arcoRenderStage="food";for (const f of this.foods) this._drawFood(ctx, f);
+    this.arcoRenderStage="hazards";for(const h of this.hazards||[]){if(h.kind==="resonator"){if(h.mode==="venom"||h.mode==="hemorrhage"){drawResonatorPool(ctx,h);continue;}ctx.save();ctx.globalCompositeOperation="source-over";ctx.globalAlpha=.16*Math.min(1,h.life);ctx.strokeStyle=resonatorMode(h.mode).color;ctx.lineWidth=2;ctx.beginPath();ctx.arc(h.x,h.y,h.r||Math.max(8,(h.target?.r||15)*.8),0,TAU);ctx.stroke();ctx.restore();continue;}ctx.save();ctx.globalCompositeOperation="source-over";const acid=h.kind==="acid",r=acid?h.r:12,fade=Math.min(1,h.life*.8);const gr=ctx.createRadialGradient(h.x,h.y,0,h.x,h.y,r);gr.addColorStop(0,acid?"rgba(81,126,50,.15)":"rgba(147,93,210,.26)");gr.addColorStop(.7,acid?"rgba(73,112,45,.09)":"rgba(147,93,210,.14)");gr.addColorStop(1,"transparent");ctx.globalAlpha=fade;ctx.fillStyle=gr;ctx.beginPath();ctx.arc(h.x,h.y,r,0,TAU);ctx.fill();ctx.strokeStyle=acid?"rgba(135,175,86,.17)":"rgba(174,143,235,.35)";ctx.lineWidth=1;ctx.stroke();ctx.restore();}
+    this.arcoRenderStage="waves";drawPoly(ctx,this.poly,this.time);if(this.mode==="arco"&&!this.arcoRenderFaults?.has("waves"))drawArcoWaves(ctx,this.arco);
     // Distinct organic projectile silhouettes, not generic luminous dots.
-    for(const s of this.shots){
+    this.arcoRenderStage="projectiles";for(const s of this.shots){
+      if(![s.x,s.y,s.r,s.angle??0].every(Number.isFinite)||s.r<0)continue;
       if(s.organ==="resonator"){drawResonatorProjectile(ctx,s);continue;}
       const hue=themedHue(s.hue??45,theme),a=s.angle??0;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(a);
       const radius=s.acid?17:13,grd=ctx.createRadialGradient(0,0,0,0,0,radius);
@@ -1684,15 +1695,16 @@ export class Game {
       ctx.restore();
     }
     // hostile projectiles
-    for(const s of this.enemyShots||[]){ctx.fillStyle="#ff668b";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();ctx.strokeStyle="#ffd4e0";ctx.lineWidth=1.5;ctx.stroke();}
+    this.arcoRenderStage="enemy projectiles";for(const s of this.enemyShots||[]){if(![s.x,s.y,s.r].every(Number.isFinite)||s.r<0)continue;ctx.fillStyle="#ff668b";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();ctx.strokeStyle="#ffd4e0";ctx.lineWidth=1.5;ctx.stroke();}
     // cull offscreen anatomy
-    for (const e of this.critters) if(Math.abs(e.x-this.cam.x)<w/zx/2+e.r*5 && Math.abs(e.y-this.cam.y)<h/zx/2+e.r*5)this._drawCritter(ctx, e, false);
+    this.arcoRenderStage="enemies";for (const e of this.critters) if([e.x,e.y,e.r].every(Number.isFinite)&&e.r>0&&Math.abs(e.x-this.cam.x)<w/zx/2+e.r*5 && Math.abs(e.y-this.cam.y)<h/zx/2+e.r*5)this._drawCritter(ctx, e, false);
     if(this.boss){if(this.boss.architect)this._drawArchitectWarning(ctx,this.boss);else if(this.boss.ancient)this._drawAncientWarning(ctx,this.boss);else this._drawBossWarning(ctx,this.boss);}
     if(this.labyrinth)this._drawLabReward(ctx);
     // player trail + body
-    if (this.player && !this.over) this._drawPlayer(ctx, this.player);
+    this.arcoRenderStage="player";if(this.player&&!this.over){if(this.mode==="arco"&&this.arcoRenderFaults?.has("player")){ctx.fillStyle="#8bf4d5";ctx.beginPath();ctx.arc(this.player.x,this.player.y,Math.max(1,this.player.r),0,TAU);ctx.fill();}else this._drawPlayer(ctx,this.player);}
     // shockwave rings + rail beams
-    for (const r of this.rings) {
+    this.arcoRenderStage="rings";for (const r of this.rings) {
+      if(![r.x,r.y,r.r,r.life,r.max].every(Number.isFinite)||r.r<0||r.max<=0)continue;
       ctx.globalAlpha = clamp(r.life / r.max, 0, 1) * 0.9;
       ctx.strokeStyle = r.color; ctx.lineWidth = 6;
       ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, TAU); ctx.stroke();
@@ -1710,7 +1722,8 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     // particles
-    for (const q of this.particles) {
+    this.arcoRenderStage="particles";for (const q of this.particles) {
+      if(![q.x,q.y,q.size,q.life,q.max].every(Number.isFinite)||q.size<0||q.max<=0)continue;
       ctx.globalAlpha = clamp(q.life / q.max, 0, 1);
       ctx.fillStyle = q.color;
       ctx.beginPath(); ctx.arc(q.x, q.y, q.size, 0, TAU); ctx.fill();
@@ -1739,15 +1752,16 @@ export class Game {
   }
 
   _drawFood(ctx, f) {
-    const tw = (0.75 + 0.25 * Math.sin(f.pulse * 2))*(1+.19*this.beatPulse);
-    const hue = themedHue(Math.floor(f.hue * 360),this.theme?.visual);
+    if(![f.x,f.y,f.r].every(Number.isFinite)||f.r<=0)return;
+    const tw = (0.75 + 0.25 * Math.sin((Number.isFinite(f.pulse)?f.pulse:0)*2))*(1+.19*(Number.isFinite(this.beatPulse)?this.beatPulse:0));
+    const hue = themedHue(Math.floor((Number.isFinite(f.hue)?f.hue:.4)*360),this.theme?.visual);
     const grd = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 2.2);
-    grd.addColorStop(0, `hsla(${hue} 95% 72% / 0.95)`);
-    grd.addColorStop(0.4, `hsla(${hue} 90% 60% / 0.5)`);
-    grd.addColorStop(1, `hsla(${hue} 90% 55% / 0)`);
+    grd.addColorStop(0, `hsla(${hue},95%,72%,0.95)`);
+    grd.addColorStop(0.4, `hsla(${hue},90%,60%,0.5)`);
+    grd.addColorStop(1, `hsla(${hue},90%,55%,0)`);
     ctx.fillStyle = grd;
     ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 2.2 * tw, 0, TAU); ctx.fill();
-    ctx.fillStyle = `hsl(${hue} 95% 82%)`;
+    ctx.fillStyle = `hsl(${hue},95%,82%)`;
     ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 0.55 * tw, 0, TAU); ctx.fill();
   }
 

@@ -45,16 +45,16 @@ export function arcoCombat(g,s,st,dt){
 export function updateArcoWaves(g,s,dt){for(let i=s.waves.length-1;i>=0;i--){const w=s.waves[i],prev=w.r;w.r=Math.min(w.max,w.r+w.speed*dt);
  for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
  if(w.r>=w.max)s.waves.splice(i,1);}}
-export function drawArcoWaves(c,s){if(!s)return;for(const w of s.waves){c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=ARCO_STRINGS[0].color;c.lineWidth=4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();c.restore();}}
+export function drawArcoWaves(c,s){if(!s)return;for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=ARCO_STRINGS[0].color;c.lineWidth=4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();c.restore();}}
 export function arcoGeometry(s,t=0){
  const wings=[-1,1].map(side=>Array.from({length:25},(_,i)=>{const u=i/24,y=-1.16+2.32*u,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.25),wave=shape*(s.wingAmplitude*Math.sin(s.wingPhase-s.wingFlow*y*4.3)+.012*Math.sin(t*2-y*2));return {x:side*(.16+1.40*shape+wave),y};}));
  return {wings,strings:[-.25,0,.25].map((y,i)=>({y,left:-.94,right:.94,held:s.held[i],sounding:s.sounding[i]})),bowY:-s.bow*1.02,bowHalf:1.43};
 }
 const PALETTE={original:[167,66,43],metal:[172,40,29],jazz:[160,54,41],alternative:[157,39,58],industrial:[175,30,38]};
 export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
- if(!s)return;
+ if(!s||![p.x,p.y,p.r,s.axis,s.bow].every(Number.isFinite)||p.r<=0)return;
  const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,strings,bowY,bowHalf}=arcoGeometry(s,time),r=p.r||20;
- const col=(h,l,a=1,s=sat)=>"hsla("+h+" "+s+"% "+clamp(l,5,96)+"% / "+clamp(a,0,1)+")";
+ const col=(h,l,a=1,s=sat)=>"hsla("+h+","+s+"%,"+clamp(l,5,96)+"%,"+clamp(Number.isFinite(a)?a:0,0,1)+")";
  const disk=(x,y,rr,fill,stroke,width=.025)=>{c.beginPath();c.arc(x,y,rr,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
  c.save();c.translate(p.x,p.y);c.rotate(s.axis+Math.PI/2);c.scale(r,r);c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.75:1;

@@ -14,6 +14,8 @@ let storage=null;try{storage=window.localStorage;}catch{}const meta=new MetaProg
 
 let hardSelected=false;let padLayouts;try{padLayouts=normalizePadLayout(JSON.parse(storage?.getItem("echogenesis.pads.v1")||"null"));}catch{padLayouts=normalizePadLayout(null);}let lastHud = 0, lastInventory="",lastLoadout="",replacement=null;
 const ui = {
+  runtimeError(message){const el=$("runtimeError");el.hidden=!message;el.textContent=message?"Arco · "+message:"";},
+  runtimePause(){$("pauseOverlay").hidden=false;$("pauseBtn").textContent="▶ resume";resetSteering();},
   hud(s) {
     const now = performance.now();
     if (now - lastHud < 90) return;
