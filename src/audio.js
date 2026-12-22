@@ -403,14 +403,15 @@ export class FluxMusic {
   }
 
   // ---- instruments ----
-  _kick(t,v){
+  _kick(t,v,out=this.drumBus||this.musicBus){
     const c=this.ctx,o=c.createOscillator(),g=c.createGain(),click=c.createOscillator(),cg=c.createGain();
     o.type="sine";o.frequency.setValueAtTime(180,t);o.frequency.exponentialRampToValueAtTime(58,t+.035);o.frequency.exponentialRampToValueAtTime(43,t+.15);
     g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(v,t+.004);g.gain.exponentialRampToValueAtTime(.19,t+.085);g.gain.exponentialRampToValueAtTime(.001,t+.24);
     click.type="triangle";click.frequency.setValueAtTime(1700,t);click.frequency.exponentialRampToValueAtTime(100,t+.022);
     cg.gain.setValueAtTime(.0001,t);cg.gain.linearRampToValueAtTime(.09,t+.0015);cg.gain.exponentialRampToValueAtTime(.0001,t+.025);
-    const out=this.drumBus||this.musicBus;o.connect(g);g.connect(out);click.connect(cg);cg.connect(out);
+    o.connect(g);g.connect(out);click.connect(cg);cg.connect(out);
     o.start(t);o.stop(t+.26);click.start(t);click.stop(t+.03);
+    return ()=>{for(const voice of [o,click])try{voice.stop(c.currentTime);}catch{}};
   }
   _noiseBuffer(key,dur,power){const c=this.ctx,bank=this.noiseBank||(this.noiseBank=new Map()),id=key+":"+c.sampleRate;let b=bank.get(id);if(!b){const len=Math.max(1,Math.floor(c.sampleRate*dur));b=c.createBuffer(1,len,c.sampleRate);const d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,power);bank.set(id,b);}return b;}
   _hat(t,v,open=false,out=this.drumBus||this.musicBus){
@@ -639,7 +640,7 @@ export class FluxMusic {
     return best;
   }
   polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/(best.period/8))}:null;}
-  polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,out=this.weaponInstrumentBus||this.weaponOut;if(pad==="kick"){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.70,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.31,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
+  polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,original=this.theme.audio==="original",out=original?(this.sfxDrumBus||this.weaponInstrumentBus||this.weaponOut):(this.weaponInstrumentBus||this.weaponOut);if(pad==="kick"){if(original)return this._kick(t,.88,out);const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.70,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(original?.48:.31,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
   polyVoice(style,entry,pitch=0,component=null,volume=1){
     if(!this.ctx||this.muted||!Number.isFinite(volume)||volume<.002)return;
     const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);

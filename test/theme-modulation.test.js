@@ -8,7 +8,7 @@ function fixture(id){
  const node=()=>({gain:param(),frequency:param(),Q:param(),detune:param(),delayTime:param(),playbackRate:param(),connect(n){links.push([this,n]);},disconnect(){this.disconnected=true;},start(){},stop(){this.stopped=true;}});
  const m=new FluxMusic();m.setTheme(id);m.setZone(0);
  const c=m.ctx={currentTime:0,sampleRate:8000,createGain:node,createOscillator(){const n=node();oscillators.push(n);return n;},createBiquadFilter:node,createWaveShaper:node,createBufferSource:node,createBuffer(ch,n){const data=new Float32Array(n);return {getChannelData(){return data;}};}};
- for(const key of ["musicOutput","musicBus","drumBus","weaponInstrumentBus","touchFilter","stabDry","stabWet","stabDelay","pumpBus","backgroundInstrumentBus","verb"])m[key]=node();
+ for(const key of ["musicOutput","musicBus","drumBus","sfxDrumBus","weaponInstrumentBus","touchFilter","stabDry","stabWet","stabDelay","pumpBus","backgroundInstrumentBus","verb"])m[key]=node();
  m._refreshThemeModulation();m.setMoveMod(0,0,false);m.setAimMod(0,0,false);
  return {m,links,oscillators};
 }
@@ -55,7 +55,7 @@ test("new themes swap actual stick effects, preserve axis independence and incre
  assert.equal(MODULATION_LABELS.industrial.move,"Ring modulation");assert.equal(MODULATION_LABELS.metal.aim,"Guitar wah");
 });
 
-test("Polyrhythm drum pads and all three colony cymbals route to original weapon instrument bus across themes",()=>{for(const theme of ["original","metal","jazz","alternative","industrial"]){const {m,links}=fixture(theme);for(const pad of ["kick","snare"]){links.length=0;m.polyDrum(pad);assert.ok(links.some(([a,b])=>b===m.weaponInstrumentBus),theme+" "+pad);}for(const [i,style] of ["heavy","rapid","hybrid"].entries()){links.length=0;m.polyVoice(style,{id:i+1,step:i,chord:[0,4,7],root:48});assert.ok(links.some(([a,b])=>b===m.weaponInstrumentBus),theme+" "+style);assert.ok(!m.polyCymbalError);}}});
+test("Polyrhythm pads use the strong SFX drum bus in Original; cymbals and other themes retain weapon routing",()=>{for(const theme of ["original","metal","jazz","alternative","industrial"]){const {m,links}=fixture(theme);for(const pad of ["kick","snare"]){links.length=0;m.polyDrum(pad);assert.ok(links.some(([a,b])=>b===(theme==="original"?m.sfxDrumBus:m.weaponInstrumentBus)),theme+" "+pad);}for(const [i,style] of ["heavy","rapid","hybrid"].entries()){links.length=0;m.polyVoice(style,{id:i+1,step:i,chord:[0,4,7],root:48});assert.ok(links.some(([a,b])=>b===m.weaponInstrumentBus),theme+" "+style);assert.ok(!m.polyCymbalError);}}});
 
 test("Polyrhythm leaves the backing percussion bus audible at normal gain",()=>{for(const theme of ["original","metal","jazz","alternative","industrial"]){const {m}=fixture(theme);m.drumBus.gain.value=.82;m.weaponInstrumentBus.gain.value=.12;m.setPolyrhythmMode(true);assert.equal(m.drumBus.gain.value,.82);assert.equal(m.weaponInstrumentBus.gain.value,.12);m.setMenu();assert.equal(m.drumBus.gain.value,.82);}});
 test("Original Polyrhythm adds exactly one downbeat hat per measure and retains offbeats without backing kick or clap",()=>{
@@ -85,4 +85,18 @@ test("Polyrhythm suppresses kick and snare families but keeps the other theme pe
    assert.deepEqual(poly,normal.filter(k=>!removed.includes(k)));
   }
  }
+});
+
+test("Original Polyrhythm kick uses the backing kick envelope and both pads bypass the quiet weapon bus",()=>{
+ const {m,links,oscillators}=fixture("original"),t=1;
+ links.length=0;const cancel=m.polyDrum("kick",t);
+ assert.equal(oscillators.length,2);
+ assert.equal(oscillators[0].frequency.value,43);
+ assert.equal(oscillators[1].type,"triangle");
+ assert.equal(links.filter(([a,b])=>b===m.sfxDrumBus).length,2);
+ assert.ok(!links.some(([a,b])=>b===m.weaponInstrumentBus));
+ assert.equal(typeof cancel,"function");cancel();assert.ok(oscillators.every(o=>o.stopped));
+ links.length=0;m.polyDrum("snare",t);
+ assert.ok(links.some(([a,b])=>b===m.sfxDrumBus));
+ assert.ok(!links.some(([a,b])=>b===m.weaponInstrumentBus));
 });
