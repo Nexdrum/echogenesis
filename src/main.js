@@ -1,4 +1,5 @@
 import {normalizePadLayout} from "./polyrhythm.js";
+import {ARCO_PAD_IDS,normalizeArcoLayout,loadArcoLayout,saveArcoLayout} from "./arco.js";
 /* FLUX wiring — menus, HUD, input, music visualizer. */
 import { FluxMusic, ZONE_SCORES } from "./audio.js";
 import { Game, WEAPONS, startingWeapons } from "./game.js";
@@ -12,7 +13,7 @@ const canvas = $("gameCanvas");
 const music = new FluxMusic();
 let storage=null;try{storage=window.localStorage;}catch{}const meta=new MetaProgress(storage);const options=new GameOptions(storage);
 
-let hardSelected=false;let padLayouts;try{padLayouts=normalizePadLayout(JSON.parse(storage?.getItem("echogenesis.pads.v1")||"null"));}catch{padLayouts=normalizePadLayout(null);}let lastHud = 0, lastInventory="",lastLoadout="",replacement=null;
+let hardSelected=false;let arcoLayouts=loadArcoLayout(storage);let padLayouts;try{padLayouts=normalizePadLayout(JSON.parse(storage?.getItem("echogenesis.pads.v1")||"null"));}catch{padLayouts=normalizePadLayout(null);}let lastHud = 0, lastInventory="",lastLoadout="",replacement=null;
 const ui = {
   runtimeError(message){const el=$("runtimeError");el.hidden=!message;el.textContent=message?"Arco · "+message:"";},
   runtimePause(){$("pauseOverlay").hidden=false;$("pauseBtn").textContent="▶ resume";resetSteering();},
@@ -162,7 +163,7 @@ function resumeMutationControls(){
  resetSteering(false);
 }
 function renderSticks(){
- const arco=canPlay()&&game.player?.weaponId==="arco"&&!game.won; $("arcoPads").hidden=!arco;for(let i=0;i<3;i++){const b=$("arcoPad"+i),held=arco&&!!game.arco?.held[i];b.classList.toggle("held",held);b.classList.toggle("sounding",held&&!!game.arco?.sounding[i]);b.setAttribute("aria-pressed",String(held));}
+ const arco=canPlay()&&game.player?.weaponId==="arco"&&!game.won; $("arcoPads").hidden=!arco;for(let i=0;i<3;i++){const b=$("arcoPad"+i),held=arco&&!!game.arco?.held[i];b.classList.toggle("held",held);b.classList.toggle("sounding",held&&!!game.arco?.sounding[i]);b.setAttribute("aria-pressed",String(held));if(arco)positionPad(b,ARCO_PAD_IDS[i],arcoLayouts[innerWidth>innerHeight?"landscape":"portrait"],innerWidth,innerHeight);}
 
  const show=canPlay()&&game.player?.weaponId==="polyrhythm";for(const pad of ["kick","snare"]){const el=$(pad+"Pad");el.hidden=!show;if(show)positionPad(el,pad,padLayouts[innerWidth>innerHeight?"landscape":"portrait"],innerWidth,innerHeight);}
  for(const [id,s] of [["moveStick",controls.moveStick],["aimStick",controls.aimStick]]){const el=$(id);el.hidden=!s||!game.running||game.paused||game.pendingEvolve||game.over||(game.won&&!game.postAscension);if(s){el.style.left=s.x+"px";el.style.top=s.y+"px";el.firstElementChild.style.transform="translate("+s.dx*38+"px,"+s.dy*38+"px)";}}
@@ -206,14 +207,14 @@ function renderLabMap(map){
  if(r.type==="secret"||r.type==="boss"){const [x,y]=center(r);ctx.fillStyle=r.type==="secret"?"#ffd479":"#ff7189";ctx.beginPath();ctx.arc(x,y,Math.max(1.2,cell*.2),0,Math.PI*2);ctx.fill();}}
 }
 function refreshMeta(){
- const p=meta.profile;$("hardPlayBtn").hidden=!hardModeUnlocked(p);$("arcoPlayBtn").hidden=!hardModeUnlocked(p);$("padLayoutSection").hidden=!hardModeUnlocked(p);$("slotHeading").textContent="Weapon slots · "+weaponSlotCapacity(p)+"/"+MAX_WEAPON_SLOTS;const achievements=$("slotAchievements");achievements.replaceChildren();for(const a of SLOT_ACHIEVEMENTS){const row=document.createElement("div");row.className="slot-achievement"+(p.achievements.includes(a.id)?" earned":"");const label=document.createElement("strong");label.textContent=(p.achievements.includes(a.id)?"✓ ":"◇ ")+a.name;const desc=document.createElement("small");desc.textContent=a.desc;row.append(label,desc);achievements.append(row);}$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories · "+p.labyrinthWins+" Labyrinth victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
+ const p=meta.profile;$("hardPlayBtn").hidden=!hardModeUnlocked(p);$("arcoPlayBtn").hidden=!hardModeUnlocked(p);$("padLayoutSection").hidden=!hardModeUnlocked(p);$("arcoLayoutSection").hidden=!hardModeUnlocked(p);$("slotHeading").textContent="Weapon slots · "+weaponSlotCapacity(p)+"/"+MAX_WEAPON_SLOTS;const achievements=$("slotAchievements");achievements.replaceChildren();for(const a of SLOT_ACHIEVEMENTS){const row=document.createElement("div");row.className="slot-achievement"+(p.achievements.includes(a.id)?" earned":"");const label=document.createElement("strong");label.textContent=(p.achievements.includes(a.id)?"✓ ":"◇ ")+a.name;const desc=document.createElement("small");desc.textContent=a.desc;row.append(label,desc);achievements.append(row);}$("metaBalance").textContent=p.superDNA+" Super DNA · "+p.wins+" victories · "+p.labyrinthWins+" Labyrinth victories";$("menuMeta").textContent=p.superDNA+" Super DNA · "+p.wins+" victories";
  $("metaStatus").textContent=meta.saved?"Unlocks are saved on this device.": "Storage unavailable — progress may not persist.";
  const box=$("metaCards");box.replaceChildren();
  for(const item of META_CATALOG){if(item.hardReward)continue;const unlocked=p.unlocked.includes(item.id),card=document.createElement("div");card.className="meta-card";const title=document.createElement("strong");title.textContent=item.name;if(item.id==="resonator"){const icon=document.createElement("span");icon.className="resonator-icon resonator-shop-icon";icon.textContent="✺";title.prepend(icon);}const desc=document.createElement("p");desc.textContent=item.desc;const btn=document.createElement("button");btn.className="ghost-btn";btn.textContent=unlocked?"Unlocked":item.secret?"Hidden in Labyrinth":item.cost+" Super DNA";btn.disabled=unlocked||item.secret||p.superDNA<item.cost;btn.onclick=()=>{if(meta.purchase(item.id))refreshMeta();else{$("metaStatus").textContent="Unable to save this unlock. Your Super DNA was not spent.";}};card.append(title,desc,btn);box.append(card);}
 }
 function openMeta(){refreshMeta();$("menuOverlay").hidden=true;$("metaOverlay").hidden=false;}
 function refreshOptions(){
- refreshPadEditor();
+ refreshPadEditor();refreshArcoEditor();
  const choices=$("themeChoices");choices.replaceChildren();
  let hint=$("themeModHint");if(!hint){hint=document.createElement("p");hint.id="themeModHint";choices.after(hint);}
  const mod=MODULATION_LABELS[options.values.theme];hint.textContent="Left stick ↕ "+mod.move+" · Right stick ↔ "+mod.aim;
@@ -315,3 +316,24 @@ for(let i=0;i<3;i++){const b=$("arcoPad"+i);let pointer=null;
  b.addEventListener("keydown",e=>{if((e.key===" "||e.key==="Enter")&&!e.repeat){e.preventDefault();game.setArcoString(i,true);}});b.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();game.setArcoString(i,false);}});b.addEventListener("blur",()=>{if(pointer===null)game.setArcoString(i,false);});
 }
 addEventListener("keydown",e=>{if(["1","2","3"].includes(e.key)&&canPlay()&&game.player?.weaponId==="arco")game.setArcoString(Number(e.key)-1,true);});addEventListener("keyup",e=>{if(["1","2","3"].includes(e.key))game.setArcoString(Number(e.key)-1,false);});
+
+ // Arco uses its own persistent layout, independent of Polyrhythm.
+ function persistArcoLayout(){if(!saveArcoLayout(storage,arcoLayouts))$("arcoLayoutStatus").textContent="Arco layout could not be saved.";else $("arcoLayoutStatus").textContent="";}
+ function refreshArcoEditor(){
+  const section=$("arcoLayoutSection");section.hidden=!hardModeUnlocked(meta.profile);if(section.hidden)return;
+  const orientation=$("arcoOrientation").value,layout=arcoLayouts[orientation],preview=$("arcoPreview");
+  preview.style.aspectRatio=orientation==="portrait"?"9 / 16":"16 / 9";preview.style.maxWidth=orientation==="portrait"?"180px":"100%";
+  $("arcoSize").value=layout.size;$("arcoOpacity").value=Math.round(layout.opacity*100);
+  requestAnimationFrame(()=>{const w=preview.clientWidth,h=preview.clientHeight;if(!w||!h)return;for(let i=0;i<3;i++)positionPad($("arcoPreview"+i),ARCO_PAD_IDS[i],layout,w,h,true);});
+ }
+ for(let i=0;i<3;i++){
+  const button=$("arcoPreview"+i),id=ARCO_PAD_IDS[i];let pointer=null,orientation=null,offsetX=0,offsetY=0;
+  button.addEventListener("pointerdown",e=>{if(pointer!==null)return;e.preventDefault();e.stopPropagation();pointer=e.pointerId;orientation=$("arcoOrientation").value;const r=button.getBoundingClientRect();offsetX=e.clientX-(r.left+r.width/2);offsetY=e.clientY-(r.top+r.height/2);try{button.setPointerCapture(pointer);}catch{}});
+  button.addEventListener("pointermove",e=>{if(pointer!==e.pointerId||orientation!==$("arcoOrientation").value)return;e.preventDefault();const box=$("arcoPreview").getBoundingClientRect();if(!box.width||!box.height)return;const layout=arcoLayouts[orientation];layout[id]={x:Math.max(0,Math.min(1,(e.clientX-box.left-offsetX)/box.width)),y:Math.max(0,Math.min(1,(e.clientY-box.top-offsetY)/box.height))};positionPad(button,id,layout,box.width,box.height,true);});
+  for(const event of ["pointerup","pointercancel","lostpointercapture"])button.addEventListener(event,e=>{if(pointer!==e.pointerId)return;pointer=null;orientation=null;persistArcoLayout();});
+ }
+ $("arcoOrientation").onchange=refreshArcoEditor;
+ $("arcoSize").oninput=()=>{arcoLayouts[$("arcoOrientation").value].size=Number($("arcoSize").value);persistArcoLayout();refreshArcoEditor();};
+ $("arcoOpacity").oninput=()=>{arcoLayouts[$("arcoOrientation").value].opacity=Number($("arcoOpacity").value)/100;persistArcoLayout();refreshArcoEditor();};
+ $("arcoReset").onclick=()=>{const o=$("arcoOrientation").value;arcoLayouts[o]=normalizeArcoLayout(null)[o];persistArcoLayout();refreshArcoEditor();};
+ addEventListener("resize",()=>{if(!$("optionsOverlay").hidden)refreshArcoEditor();});

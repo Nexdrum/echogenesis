@@ -2,6 +2,12 @@
 export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:85,interval:.18,range:650,speed:820,hue:165});
 export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
 export const ARCO_STROKE_DISTANCE=800;
+export const ARCO_LAYOUT_KEY="echogenesis.arcoPads.v1";
+export const DEFAULT_ARCO_LAYOUT={portrait:{low:{x:.56,y:.77},mid:{x:.73,y:.77},high:{x:.90,y:.77},size:56,opacity:1},landscape:{low:{x:.73,y:.72},mid:{x:.84,y:.72},high:{x:.94,y:.72},size:56,opacity:1}};
+export const ARCO_PAD_IDS=["low","mid","high"];
+export function normalizeArcoLayout(raw){const bounded=(v,a,b,d)=>typeof v==="number"&&Number.isFinite(v)?Math.max(a,Math.min(b,v)):d;return Object.fromEntries(Object.entries(DEFAULT_ARCO_LAYOUT).map(([orientation,d])=>{const r=raw?.[orientation];return [orientation,{...Object.fromEntries(ARCO_PAD_IDS.map(id=>[id,{x:bounded(r?.[id]?.x,0,1,d[id].x),y:bounded(r?.[id]?.y,0,1,d[id].y)}])),size:bounded(r?.size,42,110,d.size),opacity:bounded(r?.opacity,.3,1,d.opacity)}];}));}
+export function loadArcoLayout(storage){try{return normalizeArcoLayout(JSON.parse(storage?.getItem(ARCO_LAYOUT_KEY)||"null"));}catch{return normalizeArcoLayout(null);}}
+export function saveArcoLayout(storage,layout){try{if(!storage)return false;storage.setItem(ARCO_LAYOUT_KEY,JSON.stringify(normalizeArcoLayout(layout)));return true;}catch{return false;}}
 const TAU=Math.PI*2,clamp=(n,l,h)=>Math.max(l,Math.min(h,n)),diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,ticks:[0,0,0],waves:[]};}
 export function steerArco(s,x,y,dt){
