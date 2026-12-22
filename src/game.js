@@ -1,4 +1,4 @@
-import {ARCO_WEAPON,newArcoState,advanceArco,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
+import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
 import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,resonatorVolleyMode,resonatorImpact,resonatorDrain,drawResonatorPool,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
 /* FLUX game core — flow-like eat / evolve / dive. Canvas 2D, additive glow. */
@@ -544,7 +544,7 @@ export class Game {
     if(stats.resonance){const rad=55+stats.reach*.12;for(const other of this.critters)if(other!==e&&other.mass>0&&other.kind!=="grazer"&&dist2(e.x,e.y,other.x,other.y)<(rad+other.r*.5)**2&&this._lineClear(e.x,e.y,other.x,other.y))this._damageCritter(other,hit*stats.resonance,0,0,stats.bypass);if(this.rings.length<70)this.rings.push({x:e.x,y:e.y,r:12,grow:rad*3,life:.3,max:.3,color:"#c2a0ff"});}
     return dealt||0;
   }
-  setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||!this.arco||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.paused||this.pendingEvolve||this.over||this.won))return false;this.arco.held[i]=!!held;if(!held){this.arco.sounding[i]=false;this.music.updateArcoVoice?.(this.arco.sounding,this.arco.level);}return true;}
+  setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||!this.arco||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.paused||this.pendingEvolve||this.over||this.won))return false;setArcoHeld(this.arco,i,held);if(!held){this.music.updateArcoVoice?.(this.arco.sounding,this.arco.level);}return true;}
   releaseArcoStrings(){releaseArco(this.arco);this.music.stopArcoVoice?.();}
   drumTap(pad,at){if(!this.running||this.paused||this.pendingEvolve||this.over||this.won||this.player?.weaponId!=="polyrhythm"||!["kick","snare"].includes(pad))return false;return this.music.queuePolyDrum?.(pad,at)??false;}
   _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events){recordPolyHit(this.poly,entry,entry.pad,1);markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,st);}}

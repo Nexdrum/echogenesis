@@ -163,7 +163,7 @@ function resumeMutationControls(){
  resetSteering(false);
 }
 function renderSticks(){
- const arco=canPlay()&&game.player?.weaponId==="arco"&&!game.won; $("arcoPads").hidden=!arco;for(let i=0;i<3;i++){const b=$("arcoPad"+i),held=arco&&!!game.arco?.held[i];b.classList.toggle("held",held);b.classList.toggle("sounding",held&&!!game.arco?.sounding[i]);b.setAttribute("aria-pressed",String(held));if(arco)positionPad(b,ARCO_PAD_IDS[i],arcoLayouts[innerWidth>innerHeight?"landscape":"portrait"],innerWidth,innerHeight);}
+ const arco=canPlay()&&game.player?.weaponId==="arco"&&!game.won; $("arcoPads").hidden=!arco;for(let i=0;i<3;i++){const b=$("arcoPad"+i),held=arco&&!!game.arco?.held[i];b.classList.toggle("held",held);b.classList.toggle("sounding",arco&&(held&&!!game.arco?.sounding[i]||game.arco?.pluckFlash[i]>0));b.setAttribute("aria-pressed",String(held));if(arco)positionPad(b,ARCO_PAD_IDS[i],arcoLayouts[innerWidth>innerHeight?"landscape":"portrait"],innerWidth,innerHeight);}
 
  const show=canPlay()&&game.player?.weaponId==="polyrhythm";for(const pad of ["kick","snare"]){const el=$(pad+"Pad");el.hidden=!show;if(show)positionPad(el,pad,padLayouts[innerWidth>innerHeight?"landscape":"portrait"],innerWidth,innerHeight);}
  for(const [id,s] of [["moveStick",controls.moveStick],["aimStick",controls.aimStick]]){const el=$(id);el.hidden=!s||!game.running||game.paused||game.pendingEvolve||game.over||(game.won&&!game.postAscension);if(s){el.style.left=s.x+"px";el.style.top=s.y+"px";el.firstElementChild.style.transform="translate("+s.dx*38+"px,"+s.dy*38+"px)";}}
@@ -315,7 +315,7 @@ for(let i=0;i<3;i++){const b=$("arcoPad"+i);let pointer=null;
  for(const event of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(event,e=>{if(pointer===e.pointerId){pointer=null;game.setArcoString(i,false);}});
  b.addEventListener("keydown",e=>{if((e.key===" "||e.key==="Enter")&&!e.repeat){e.preventDefault();game.setArcoString(i,true);}});b.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();game.setArcoString(i,false);}});b.addEventListener("blur",()=>{if(pointer===null)game.setArcoString(i,false);});
 }
-addEventListener("keydown",e=>{if(["1","2","3"].includes(e.key)&&canPlay()&&game.player?.weaponId==="arco")game.setArcoString(Number(e.key)-1,true);});addEventListener("keyup",e=>{if(["1","2","3"].includes(e.key))game.setArcoString(Number(e.key)-1,false);});
+addEventListener("keydown",e=>{if(!e.repeat&&["1","2","3"].includes(e.key)&&canPlay()&&game.player?.weaponId==="arco")game.setArcoString(Number(e.key)-1,true);});addEventListener("keyup",e=>{if(["1","2","3"].includes(e.key))game.setArcoString(Number(e.key)-1,false);});
 
  // Arco uses its own persistent layout, independent of Polyrhythm.
  function persistArcoLayout(){if(!saveArcoLayout(storage,arcoLayouts))$("arcoLayoutStatus").textContent="Arco layout could not be saved.";else $("arcoLayoutStatus").textContent="";}

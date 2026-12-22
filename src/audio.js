@@ -1,4 +1,4 @@
-import {updateArcoAudio,stopArcoAudio} from "./arco.js";
+import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato} from "./arco.js";
 import {resonatorVolleyMode} from "./resonator.js";
 import {playResonatorPercussion} from "./resonator-audio.js";
 /* FLUX music engine — Everyday-Shooter-style: gameplay PLAYS the lead guitar.
@@ -197,7 +197,8 @@ export class FluxMusic {
   score(){return this.menuMode?this.scorePack.menu:this.labTheme===null?this.scorePack.zones[this.zone]:this.scorePack.labyrinth[this.labTheme];}
   setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
   updateArcoVoice(active,level){updateArcoAudio(this,active,level);}
-  stopArcoVoice(dispose=false){stopArcoAudio(this,dispose);}
+  arcoPizzicato(i){playArcoPizzicato(this,i);}
+  stopArcoVoice(dispose=false){stopArcoAudio(this,dispose);stopArcoPizzicato(this,dispose);}
   setMenu(){this.stopArcoVoice(true);this.setPolyrhythmMode(false);this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
   setLabyrinth(theme,level=0){this.menuMode=false;const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
   setZone(i) {

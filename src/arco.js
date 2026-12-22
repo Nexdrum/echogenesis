@@ -2,7 +2,7 @@ import {formLevels} from "./biology.js";
 // Arco: fixed-length sliding bow and bidirectional biological ray.
 export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:85,interval:.18,range:650,speed:820,hue:165});
 export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
-export const ARCO_STROKE_DISTANCE=800;
+export const ARCO_STROKE_DISTANCE=1600;
 export const ARCO_LAYOUT_KEY="echogenesis.arcoPads.v1";
 export const DEFAULT_ARCO_LAYOUT={portrait:{low:{x:.56,y:.77},mid:{x:.73,y:.77},high:{x:.90,y:.77},size:56,opacity:1},landscape:{low:{x:.73,y:.72},mid:{x:.84,y:.72},high:{x:.94,y:.72},size:56,opacity:1}};
 export const ARCO_PAD_IDS=["low","mid","high"];
@@ -10,7 +10,7 @@ export function normalizeArcoLayout(raw){const bounded=(v,a,b,d)=>typeof v==="nu
 export function loadArcoLayout(storage){try{return normalizeArcoLayout(JSON.parse(storage?.getItem(ARCO_LAYOUT_KEY)||"null"));}catch{return normalizeArcoLayout(null);}}
 export function saveArcoLayout(storage,layout){try{if(!storage)return false;storage.setItem(ARCO_LAYOUT_KEY,JSON.stringify(normalizeArcoLayout(layout)));return true;}catch{return false;}}
 const TAU=Math.PI*2,clamp=(n,l,h)=>Math.max(l,Math.min(h,n)),diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,ticks:[0,0,0],waves:[]};}
+export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,ticks:[0,0,0],waves:[],plucks:[],pluckFlash:[0,0,0]};}
 export function steerArco(s,x,y,dt){
  if(Math.hypot(x,y)<=.01)return s.lead;
  const desired=Math.atan2(y,x),dot=Math.cos(desired-s.axis);
@@ -29,16 +29,30 @@ export function advanceArco(s,x,y,dx,dy,dt){
  const speed=h>0?Math.hypot(dx,dy)/h:0,strokeSpeed=h>0?Math.abs(swept)/h:0;
  s.level=strokeSpeed>3?clamp(strokeSpeed/260,0,1):0;
  s.sounding=s.held.map(held=>held&&s.level>0);
+ for(let i=0;i<3;i++)s.pluckFlash[i]=Math.max(0,s.pluckFlash[i]-h);
  const accel=clamp((speed-s.speed)/Math.max(.001,h)/1000,0,1),moving=clamp(speed/90,0,1);
  s.wingRate+=(moving*(1.35+2.9*accel)-s.wingRate)*(1-Math.exp(-h*9));
  s.wingAmplitude+=(moving*(.105+.095*accel)-s.wingAmplitude)*(1-Math.exp(-h*8));
  s.wingFlow+=(s.lead-s.wingFlow)*(1-Math.exp(-h*6));
  s.wingPhase=(s.wingPhase+TAU*s.wingRate*h)%TAU;s.speed=speed;return swept;
 }
-export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.ticks.fill(0);}
+export function setArcoHeld(s,i,held){
+ const next=!!held;if(s.held[i]===next)return;
+ s.held[i]=next;
+ // Capture the rising edge at the actual press, even if released before the next frame.
+ // A held string reaching the end of its stroke never generates a pluck.
+ if(next&&Math.abs(s.bow)>=1-1e-8)s.plucks.push(i);
+ if(!next)s.sounding[i]=false;
+}
+export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.ticks.fill(0);s.plucks.length=0;s.pluckFlash.fill(0);}
 export function arcoCombat(g,s,st,dt){
  const p=g.player;
  g.music.updateArcoVoice?.(s.sounding,s.level);
+ // Each queued press emits exactly one short, weak, color-matched radial wave.
+ for(const i of s.plucks.splice(0)){
+  s.waves.push({string:i,pizzicato:true,x:p.x,y:p.y,r:0,max:st.reach*.20,speed:720,dmg:st.damage*.16*(1+.20*(st.count-1)),stats:{...st},hit:new Set()});
+  s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i);
+ }
  for(let i=0;i<3;i++){
   if(!s.sounding[i]){s.ticks[i]=0;continue;}
   s.ticks[i]-=dt;if(s.ticks[i]>0)continue;
@@ -54,7 +68,7 @@ export function arcoCombat(g,s,st,dt){
 export function updateArcoWaves(g,s,dt){for(let i=s.waves.length-1;i>=0;i--){const w=s.waves[i],prev=w.r;w.r=Math.min(w.max,w.r+w.speed*dt);
  for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
  if(w.r>=w.max)s.waves.splice(i,1);}}
-export function drawArcoWaves(c,s){if(!s)return;for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=ARCO_STRINGS[w.string===2?2:0].color;c.lineWidth=w.string===2?2.5:4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();c.restore();}}
+export function drawArcoWaves(c,s){if(!s)return;for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=(ARCO_STRINGS[w.string]||ARCO_STRINGS[0]).color;c.lineWidth=w.pizzicato?1.8:w.string===2?2.5:4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();c.restore();}}
 export function arcoGeometry(s,t=0,p={}){
  const forms=formLevels(p),span=1+.10*forms.medusoid,length=1+.065*forms.serpentine,wingSamples=24+4*forms.serpentine;
  const wings=[-1,1].map(side=>Array.from({length:wingSamples+1},(_,i)=>{const u=i/wingSamples,baseY=-1.16+2.32*u,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.25),y=baseY*(1+(length-1)*shape),wave=shape*(s.wingAmplitude*Math.sin(s.wingPhase-s.wingFlow*baseY*4.3)+.012*Math.sin(t*2-baseY*2));return {x:side*(.16+1.40*shape*span+wave),y};}));
@@ -64,7 +78,7 @@ export function arcoGeometry(s,t=0,p={}){
  const armorPlates=Array.from({length:forms.carapace},(_,level)=>mirror(.46+.065*level,.78+.033*level));
  const colonySacs=Array.from({length:forms.colonial},(_,level)=>mirror(1.20+.032*(level%3),.16+.085*Math.floor(level/3)));
  const jaws=Array.from({length:forms.raptorial},(_,level)=>mirror(.18+.047*level,1.07+.030*level));
- return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i]})),bowY:-s.bow*1.02,bowHalf:1.43};
+ return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i],pluck:s.pluckFlash[i]/.14})),bowY:-s.bow*1.02,bowHalf:1.43};
 }
 const PALETTE={original:[167,66,43],metal:[172,40,29],jazz:[160,54,41],alternative:[157,39,58],industrial:[175,30,38]};
 export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
@@ -95,13 +109,13 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  const top=bowY-bowHalf,bottom=bowY+bowHalf;
  c.beginPath();c.moveTo(0,top);c.bezierCurveTo(-.09,top+.30,-.075,bottom-.30,0,bottom);c.bezierCurveTo(.075,bottom-.30,.09,top+.30,0,top);c.closePath();c.fillStyle=col(50,84,.93,35);c.fill();c.strokeStyle=col(176,85,.82);c.lineWidth=.023;c.stroke();
  line(0,top+.08,0,bottom-.08,col(50,96,.78,25),.029);
- for(let i=0;i<3;i++){const q=strings[i],palette=ARCO_STRINGS[i],amplitude=q.sounding?.065*s.level:0;
+ for(let i=0;i<3;i++){const q=strings[i],palette=ARCO_STRINGS[i],amplitude=q.sounding?.065*s.level:.075*q.pluck;
   for(const side of [-1,1])disk(side*1.13,q.y,.085,col(h,24,.98),col(palette.hue,82,q.held?1:.85,85),.042);
   c.beginPath();c.moveTo(q.left,q.y);for(let j=1;j<=28;j++){const u=j/28;c.lineTo(q.left+(q.right-q.left)*u,q.y+amplitude*Math.sin(u*Math.PI)*Math.sin(u*TAU*3-time*(45+12*i)));}
   c.strokeStyle="#10242d";c.lineWidth=q.held?.20:.14;c.stroke();
   if(q.held){c.strokeStyle=col(palette.hue,74,.4,92);c.lineWidth=.18;c.stroke();}
-  c.strokeStyle=q.held?palette.color:col(palette.hue,69,.88,85);c.lineWidth=q.held?.105:.065;c.stroke();
-  if(q.held){c.strokeStyle=col(palette.hue,96,1,85);c.lineWidth=.036;c.stroke();disk(0,q.y,q.sounding?.105:.065,col(palette.hue,96,1,90));}
+  c.strokeStyle=q.held||q.pluck>0?palette.color:col(palette.hue,69,.88,85);c.lineWidth=q.held||q.pluck>0?.105:.065;c.stroke();
+  if(q.held||q.pluck>0){c.strokeStyle=col(palette.hue,96,1,85);c.lineWidth=.036;c.stroke();disk(0,q.y,q.sounding||q.pluck>0?.105:.065,col(palette.hue,96,1,90));}
  }
  if(st.reach>650){c.beginPath();c.ellipse(0,0,1.12,1.09,0,0,TAU);c.strokeStyle=col(h+12,79,.25);c.lineWidth=.023;c.stroke();}
  if(st.pierce>0){for(const side of [-1,1])line(0,side*.57,0,side*.88,col(306,84,.65,85),.027);}
@@ -150,3 +164,25 @@ export function updateArcoAudio(m,active,level){
   if(!m.arcoAudioError){m.arcoAudioError=String(error);globalThis.console?.warn?.("Arco audio unavailable",error);}
  }
 }
+
+ // Separate reusable plucked voices: brief resonant envelopes, independent of
+ // sustained bowed audio. At most one pluck oscillator per string.
+ export function playArcoPizzicato(m,i){
+  const c=m.ctx,out=m.weaponInstrumentBus||m.weaponOut;if(!c||!out||m.muted||i<0||i>2)return;
+  try{
+   const z=m.score(),grid=m.resonatorGridState?.(),chord=Array.isArray(grid?.chord)?grid.chord:z?.pad?.[0],root=Number.isFinite(grid?.root)?grid.root:z?.root;
+   if(!Number.isFinite(root)||!Array.isArray(chord))return;
+   const interval=Number.isFinite(chord[i])?chord[i]:0,note=clamp(root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),t=c.currentTime;
+   m.arcoPluckVoices=m.arcoPluckVoices||[null,null,null];let v=m.arcoPluckVoices[i];
+   if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();o.type="triangle";o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
+   const envelope=v.gain.gain,filter=v.f.frequency;
+   v.o.frequency.setValueAtTime(freq,t);envelope.cancelScheduledValues(t);envelope.setValueAtTime(.001,t);envelope.linearRampToValueAtTime(.26,t+.005);envelope.exponentialRampToValueAtTime(.001,t+.19);envelope.setValueAtTime(0,t+.20);
+   filter.cancelScheduledValues(t);filter.setValueAtTime(2000+i*600,t);filter.exponentialRampToValueAtTime(350+i*240,t+.13);
+  }catch(error){stopArcoPizzicato(m,true);if(!m.arcoPluckError){m.arcoPluckError=String(error);globalThis.console?.warn?.("Arco pizzicato unavailable",error);}}
+ }
+ export function stopArcoPizzicato(m,dispose=false){
+  if(!m.ctx||!m.arcoPluckVoices)return;
+  const t=m.ctx.currentTime;
+  for(const v of m.arcoPluckVoices)if(v){try{v.gain.gain.cancelScheduledValues(t);v.gain.gain.setTargetAtTime(0,t,.008);}catch{}if(dispose){try{v.o.stop(t+.03);}catch{}}}
+  if(dispose)m.arcoPluckVoices=[null,null,null];
+ }
