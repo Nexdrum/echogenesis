@@ -2,7 +2,7 @@ import test from "node:test";import assert from "node:assert/strict";
 import {newSequence,sequencePositions,newComponent,fuseComponents,describeComponent,placeComponent,swapNotes,noteAt,componentStats,componentForEntry,componentImpact,fireCornu} from "../src/sequence.js";
 import {instrumentUnlocked,normalizeProfile,META_CATALOG,SLOT_ACHIEVEMENTS,parseBackup} from "../src/meta.js";
 import {cornuApertures,drawCornuApertures} from "../src/biology.js";
-test("old progression remains valid and unlocked bonus modes remain playable",()=>{const old=META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.id!=="hemorrhage").map(x=>x.id),p=normalizeProfile({unlocked:old,superDNA:83,achievements:["flawless-0"]});assert.ok(instrumentUnlocked("arco",p)&&instrumentUnlocked("polyrhythm",p));assert.equal(p.superDNA,83);assert.deepEqual(parseBackup(JSON.stringify(p)),p);assert.ok(instrumentUnlocked("cornu",{}));assert.ok(!instrumentUnlocked("arco",{}));assert.ok(instrumentUnlocked("arco",{unlocked:["character-arco"]}));});
+test("old progression remains valid and unlocked bonus modes remain playable",()=>{const old=META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.id!=="hemorrhage").map(x=>x.id),p=normalizeProfile({unlocked:old,superDNA:83,achievements:["flawless-0"]});assert.ok(instrumentUnlocked("arco",p)&&instrumentUnlocked("polyrhythm",p));assert.equal(p.superDNA,83);assert.deepEqual(parseBackup(JSON.stringify(p)),p);assert.ok(instrumentUnlocked("cornu",{}));assert.ok(instrumentUnlocked("arco",{}));assert.ok(instrumentUnlocked("polyrhythm",{}));assert.ok(!instrumentUnlocked("unknown",{}));assert.ok(instrumentUnlocked("arco",{unlocked:["character-arco"]}));});
 test("all achievements expand one measure into two without losing previously available positions",()=>{let previous=[];for(let n=0;n<=12;n++){const slots=sequencePositions({achievements:SLOT_ACHIEVEMENTS.slice(0,n).map(a=>a.id)});assert.ok(previous.every(x=>slots.includes(x)));assert.equal(slots.length,new Set(slots).size);previous=slots;}assert.equal(previous.length,32);assert.deepEqual(sequencePositions({}),[0,4,8,12]);});
 test("one component per note with recursive fusion, reinforcement, moving and locked note rejection",()=>{const s=newSequence(),open=sequencePositions({});assert.equal(placeComponent(s,1,"acid",open),false);assert.ok(placeComponent(s,0,"mortar",open));assert.ok(placeComponent(s,0,"acid",open));assert.equal(describeComponent(s[0].component).name,"Toxic Flame");placeComponent(s,0,"acid",open);placeComponent(s,0,"chorusfan",open);assert.deepEqual(s[0].component,{venom:2,inferno:1,fission:1});assert.ok(swapNotes(s,0,4,open));assert.equal(s[0].component,null);assert.equal(s[4].component.venom,2);assert.deepEqual(fuseComponents(newComponent("acid"),newComponent("acid")),{venom:2});});
 test("two measures use actual music bar index, not a random clock",()=>{const s=newSequence(),positions=Array.from({length:32},(_,i)=>i);s[16].pitch=6;assert.equal(noteAt(s,{step:0,bar:1},positions).pitch,6);assert.equal(noteAt(s,{step:0,bar:2},positions).pitch,0);});
@@ -20,4 +20,16 @@ test("Cornu resting bell outlines are thin and translucent, with a separate firi
  const alpha=str=>Number(str.slice(str.lastIndexOf(",")+1,-1));
  drawCornuApertures(c,p,0,0,1,"original");assert.equal(strokes.length,18);assert.ok(strokes.every(([color,w])=>alpha(color)<=.19&&w<=p.r*.027));assert.ok(fills.every(color=>alpha(color)<=.12));
  p.cornuFlash={time:1,hue:43,ids:[0]};strokes.length=0;fills.length=0;drawCornuApertures(c,p,0,0,1,"original");assert.ok(strokes.some(([color])=>alpha(color)>.5));assert.ok(fills.some(color=>alpha(color)===1));
+});
+
+test("all starter instruments are free on a fresh save without granting archive completion",async()=>{
+ const {MetaProgress,hardModeUnlocked}=await import("../src/meta.js");
+ const meta=new MetaProgress();meta.profile.superDNA=50;
+ for(const id of ["cornu","arco","polyrhythm"])assert.equal(instrumentUnlocked(id,meta.profile),true);
+ assert.equal(hardModeUnlocked(meta.profile),false);
+ assert.equal(meta.purchase("character-arco"),false);assert.equal(meta.purchase("character-polyrhythm"),false);assert.equal(meta.profile.superDNA,50);
+ const legacy=normalizeProfile({superDNA:34,unlocked:["character-arco","character-polyrhythm","polyrhythm"]});
+ assert.deepEqual(parseBackup(JSON.stringify(legacy)),legacy);
+ const completed=normalizeProfile({unlocked:META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.id!=="hemorrhage").map(x=>x.id)});
+ assert.equal(hardModeUnlocked(completed),true);
 });
