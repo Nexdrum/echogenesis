@@ -239,7 +239,7 @@ export class Game {
   }
 
   start(zone = 0, tutorial=false, initialWeapon=null, hard=false) {
-    this.hard=!!(!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.music.stopArcoVoice?.();this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
+    this.hard=!!(!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
     this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
     this.zone = zone;
     this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
@@ -544,7 +544,7 @@ export class Game {
     if(stats.resonance){const rad=55+stats.reach*.12;for(const other of this.critters)if(other!==e&&other.mass>0&&other.kind!=="grazer"&&dist2(e.x,e.y,other.x,other.y)<(rad+other.r*.5)**2&&this._lineClear(e.x,e.y,other.x,other.y))this._damageCritter(other,hit*stats.resonance,0,0,stats.bypass);if(this.rings.length<70)this.rings.push({x:e.x,y:e.y,r:12,grow:rad*3,life:.3,max:.3,color:"#c2a0ff"});}
     return dealt||0;
   }
-  setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.paused||this.pendingEvolve||this.over||this.won))return false;this.arco.held[i]=!!held;if(!held){this.arco.sounding[i]=false;this.music.updateArcoVoice?.(this.arco.sounding,this.arco.level);}return true;}
+  setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||!this.arco||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.paused||this.pendingEvolve||this.over||this.won))return false;this.arco.held[i]=!!held;if(!held){this.arco.sounding[i]=false;this.music.updateArcoVoice?.(this.arco.sounding,this.arco.level);}return true;}
   releaseArcoStrings(){releaseArco(this.arco);this.music.stopArcoVoice?.();}
   drumTap(pad,at){if(!this.running||this.paused||this.pendingEvolve||this.over||this.won||this.player?.weaponId!=="polyrhythm"||!["kick","snare"].includes(pad))return false;return this.music.queuePolyDrum?.(pad,at)??false;}
   _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events){recordPolyHit(this.poly,entry,entry.pad,1);markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,st);}}

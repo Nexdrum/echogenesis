@@ -83,21 +83,45 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  if(st.poison>0||st.slow>0||st.drain>0){for(const sx of [-1,1])for(const sy of [-1,1])disk(sx*.58,sy*.45,.077,col(st.poison>0?115:st.slow>0?195:345,75,.65));}
  if(p.bioSignals?.hit>0){c.beginPath();c.ellipse(0,0,1.02,1.07,0,0,TAU);c.strokeStyle=col(350,80,p.bioSignals.hit*.7,90);c.lineWidth=.05;c.stroke();}c.restore();
 }
+// Keep at most three persistent voices. Reversals, button releases and
+// pauses only close gain envelopes; they never churn oscillator graphs.
+function silenceVoice(c,v){if(!v||!v.active)return;const t=c.currentTime;v.gain.gain.cancelScheduledValues?.(t);v.gain.gain.setTargetAtTime(0,t,.014);v.active=false;}
+function disposeVoice(c,v){if(!v)return;try{v.gain.gain.setTargetAtTime(0,c.currentTime,.008);}catch{}for(const o of [v.o,v.vibrato]){try{o?.stop(c.currentTime+.05);}catch{}}}
+export function stopArcoAudio(m,dispose=false){
+ if(!m.ctx||!m.arcoVoices)return;
+ for(const v of m.arcoVoices)if(v){try{if(dispose)disposeVoice(m.ctx,v);else silenceVoice(m.ctx,v);}catch{}}
+ if(dispose)m.arcoVoices=[null,null,null];
+}
 export function updateArcoAudio(m,active,level){
  const c=m.ctx,out=m.weaponInstrumentBus||m.weaponOut;if(!c||!out)return;
- if(m.muted||!active.some(Boolean)||level<=0){stopArcoAudio(m);return;}
- const z=m.score(),grid=m.resonatorGridState?.(),chord=grid?.chord||z.pad[0],root=grid?.root??z.root,t=c.currentTime;
- m.arcoVoices=m.arcoVoices||[null,null,null];
- for(let i=0;i<3;i++){
-  let v=m.arcoVoices[i];if(!active[i]){if(v)stopVoice(c,v);m.arcoVoices[i]=null;continue;}
-  const note=root+(chord[i]??chord[0])+[0,12,12][i],freq=440*Math.pow(2,(note-69)/12);
-  if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain(),vibrato=c.createOscillator(),depth=c.createGain();
-   o.type="sawtooth";o.frequency.value=freq;f.type="lowpass";f.Q.value=.8;f.frequency.value=900;gain.gain.value=0;
-   vibrato.type="sine";vibrato.frequency.value=4.8+i*.45;depth.gain.value=freq*.0025;vibrato.connect(depth);depth.connect(o.frequency);o.connect(f);f.connect(gain);gain.connect(out);o.start(t);vibrato.start(t);v={o,f,gain,vibrato,depth,note};m.arcoVoices[i]=v;}
-  if(v.note!==note){v.o.frequency.setTargetAtTime(freq,t,.035);v.depth.gain.setTargetAtTime(freq*.0025,t,.035);v.note=note;}
-  v.f.frequency.setTargetAtTime((i===0?650:i===1?1150:1850)+level*1400,t,.04);
-  v.gain.gain.setTargetAtTime((.08+.30*level)/Math.sqrt(active.filter(Boolean).length),t,.018);
+ if(m.muted||!Array.isArray(active)||!active.some(Boolean)||!Number.isFinite(level)||level<=0){stopArcoAudio(m);return;}
+ // A device-specific Web Audio failure must never stop simulation or combat.
+ try{
+  const z=m.score(),grid=m.resonatorGridState?.(),chord=Array.isArray(grid?.chord)?grid.chord:z?.pad?.[0],root=Number.isFinite(grid?.root)?grid.root:z?.root,t=c.currentTime;
+  if(!Number.isFinite(root)||!Array.isArray(chord)||!Number.isFinite(t)){stopArcoAudio(m);return;}
+  m.arcoVoices=m.arcoVoices||[null,null,null];
+  const count=active.filter(Boolean).length,pressure=clamp(level,0,1);
+  for(let i=0;i<3;i++){
+   let v=m.arcoVoices[i];
+   if(!active[i]){silenceVoice(c,v);continue;}
+   const interval=Number.isFinite(chord[i])?chord[i]:Number.isFinite(chord[0])?chord[0]:0,
+    note=clamp(root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),
+    cutoff=(i===0?650:i===1?1150:1850)+pressure*1400,volume=(.08+.30*pressure)/Math.sqrt(count);
+   if(!v){
+    const o=c.createOscillator(),filter=c.createBiquadFilter(),gain=c.createGain();
+    o.type="sawtooth";o.frequency.value=freq;filter.type="lowpass";filter.Q.value=.8;filter.frequency.value=cutoff;gain.gain.value=0;
+    // One oscillator per string; avoid an additional audio-rate modulation graph
+    // on mobile WebView. Bow pressure controls the continuous filter envelope.
+    o.connect(filter);filter.connect(gain);gain.connect(out);o.start(t);
+    v={o,f:filter,gain,note,active:false,cutoff,volume:0};m.arcoVoices[i]=v;
+   }
+   if(v.note!==note){v.o.frequency.setTargetAtTime(freq,t,.035);v.note=note;}
+   if(Math.abs(v.cutoff-cutoff)>12){v.f.frequency.setTargetAtTime(cutoff,t,.04);v.cutoff=cutoff;}
+   if(!v.active||Math.abs(v.volume-volume)>.008){v.gain.gain.setTargetAtTime(volume,t,.018);v.volume=volume;}
+   v.active=true;
+  }
+ }catch(error){
+  stopArcoAudio(m,true);
+  if(!m.arcoAudioError){m.arcoAudioError=String(error);globalThis.console?.warn?.("Arco audio unavailable",error);}
  }
 }
-function stopVoice(c,v){const t=c.currentTime;v.gain.gain.cancelScheduledValues?.(t);v.gain.gain.setTargetAtTime(0,t,.012);try{v.o.stop(t+.07);v.vibrato.stop(t+.07);}catch{}}
-export function stopArcoAudio(m){if(m.ctx&&m.arcoVoices)for(const v of m.arcoVoices)if(v)stopVoice(m.ctx,v);m.arcoVoices=[null,null,null];}
