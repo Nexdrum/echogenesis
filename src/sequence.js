@@ -28,7 +28,9 @@ export function fuseComponents(a,b){const result={};for(const k of Object.keys(b
 const names={"inferno+venom":"Toxic Flame","inferno+vortex":"Firestorm","frost+rupture":"Glacial Shatter","chain+fission":"Chain Storm","echo+rupture":"Aftershock","parasite+venom":"Infection","rupture+vortex":"Implosion","fission+refraction":"Prismatic Cascade"};
 export function describeComponent(c){const keys=Object.keys(c||{}).filter(k=>byKey[k]&&c[k]>0).sort();if(!keys.length)return {name:"Pure Tone",glyph:"●",hue:166,detail:"Unmodified sound"};const label=keys.map(k=>byKey[k].name+(c[k]>1?" "+c[k]:"")).join(" + "),named=names[keys.join("+")];return {name:named||(keys.length===1?label:keys.length===2?label:"Hybrid · "+keys.length+" traits"),glyph:keys.length===1?byKey[keys[0]].glyph:"✣",hue:Math.round(keys.reduce((n,k)=>n+byKey[k].hue,0)/keys.length),detail:label};}
 export function sequencePositions(profile){const n=cap(new Set(profile?.achievements||[]).size,0,12),out=[0,4,8,12];for(let j=0;j<Math.min(n,4);j++)out.push(2+j*4);for(let j=0;j<Math.min(Math.max(n-4,0)*2,8);j++)out.push(1+j*2);for(let j=0;j<Math.max(0,n-8)*4;j++)out.push(16+[0,4,8,12,2,6,10,14,1,3,5,7,9,11,13,15][j]);return out.sort((a,b)=>a-b);}
-export function newSequence(){return Array.from({length:32},(_,i)=>({enabled:i%4===0,pitch:[0,2,4,2][Math.floor(i/4)%4],component:null}));}
+export function newSequence(profile){const open=new Set(sequencePositions(profile));return Array.from({length:32},(_,i)=>({enabled:open.has(i),pitch:[0,2,4,2][Math.floor(i/4)%4],component:null}));}
+// Only newly unlocked slots are filled. Existing intentional rests and fusions survive.
+export function syncSequenceUnlocks(p,profile){if(!p?.sequence)return;const next=sequencePositions(profile),old=p.sequenceUnlocked||[];if(next.length===old.length&&next.every(i=>old.includes(i)))return;for(const i of next)if(!old.includes(i)&&!p.sequence[i].component)p.sequence[i].enabled=true;p.sequenceUnlocked=next;}
 export function placeComponent(sequence,index,id,positions){if(!positions.includes(index)||!sequence[index])return false;const part=newComponent(id);if(!part)return false;const note=sequence[index];note.component=fuseComponents(note.component,part);note.enabled=true;return true;}
 export function swapNotes(sequence,a,b,positions){if(a===b||!positions.includes(a)||!positions.includes(b))return false;[sequence[a],sequence[b]]=[sequence[b],sequence[a]];return true;}
 export function sequenceIndex(entry,positions){return (entry?.step??0)+(positions.some(i=>i>=16)?16*((entry?.bar??0)%2):0);}
@@ -63,3 +65,25 @@ export function fireCornu(g,entry,base,roots){const p=g.player,positions=sequenc
 // traits blend their audio signatures rather than adding unbounded voices.
 const TIMBRES={rupture:[.32,0,.14,.05],pierce:[.24,.04,.05,.04],chain:[.15,.52,.10,.04],venom:[-.32,.26,.10,.17],force:[.16,0,.34,.04],focus:[.38,0,.16,-.08],pull:[-.19,.30,.06,.10],parasite:[-.24,.38,.16,.18],resonance:[.04,.62,.04,.12],inferno:[.28,.12,.65,.06],refraction:[.32,.65,.03,.02],vortex:[-.38,.48,.18,.14],fission:[.10,.68,.10,.02],frost:[.38,.40,0,-.05],echo:[-.05,.46,.04,.28],harmonic:[.20,.34,.23,.12],drain:[-.22,.18,.18,.16]};
 export function componentTimbre(component){let sum=[0,0,0,0],weight=0;for(const [key,n] of Object.entries(component||{})){const v=TIMBRES[key];if(!v||!Number.isFinite(n)||n<=0)continue;const w=Math.log2(1+n);weight+=w;sum=sum.map((x,i)=>x+v[i]*w);}if(!weight)return {brightness:1,chorus:0,drive:0,tail:1};return {brightness:1+sum[0]/weight,chorus:sum[1]/weight,drive:sum[2]/weight,tail:1+sum[3]/weight};}
+
+const VISUALS={inferno:["#ff8036","flame"],venom:["#99ed63","bubble"],frost:["#a8edff","crystal"],chain:["#f6e66e","bolt"],rupture:["#ffbd80","spike"],echo:["#d3a2ff","echo"],fission:["#adf3d6","echo"],vortex:["#a98eff","swirl"],pull:["#e99ccc","swirl"],parasite:["#d4a3f2","bubble"],refraction:["#9cecff","crystal"],drain:["#ff83a8","bubble"],pierce:["#ffebad","spike"],focus:["#fff3bf","spike"],force:["#ffd081","bolt"],resonance:["#e3afff","echo"],harmonic:["#fff0a4","echo"]};
+export function drawComponentEffect(c,component,x,y,r,time=0,projectile=false){
+ if(!component||![x,y,r,time].every(Number.isFinite)||r<0)return;
+ const traits=Object.keys(component).filter(k=>VISUALS[k]&&component[k]>0);if(!traits.length)return;
+ const tau=Math.PI*2;
+ c.save();c.translate(x,y);
+ for(let j=0;j<traits.length;j++){
+  const [color,shape]=VISUALS[traits[j]],rr=Math.max(2,r)*(1+j*.035),size=projectile?Math.max(2,r*.44):Math.max(3,Math.min(15,rr*.10)),n=projectile?6:Math.max(8,Math.min(32,Math.ceil(rr/11)));
+  c.strokeStyle=color;c.fillStyle=color;c.lineWidth=projectile?1.4:2;c.beginPath();
+  if(shape==="echo"){c.arc(0,0,rr+size*.7,0,tau);c.stroke();c.beginPath();c.arc(0,0,Math.max(1,rr-size*.55),0,tau);c.stroke();continue;}
+  if(shape==="swirl"){for(let i=0;i<3;i++){c.beginPath();const a=time*2+i*tau/3;c.arc(0,0,rr+size*.5,a,a+tau*.22);c.stroke();}continue;}
+  for(let i=0;i<n;i++){const a=i*tau/n+j*.21,x=Math.cos(a)*rr,y=Math.sin(a)*rr,dx=Math.cos(a),dy=Math.sin(a),tx=-dy,ty=dx,w=size*(.75+.25*Math.sin(time*13+i*2.1));
+   c.beginPath();
+   if(shape==="bubble"){c.arc(x+dx*w*.35,y+dy*w*.35,w*.35,0,tau);c.stroke();}
+   else if(shape==="flame"){c.moveTo(x-tx*w*.5,y-ty*w*.5);c.quadraticCurveTo(x+dx*w*.45-tx*w*.65,y+dy*w*.45-ty*w*.65,x+dx*w*1.45+tx*w*.16,y+dy*w*1.45+ty*w*.16);c.quadraticCurveTo(x+dx*w*.35+tx*w*.8,y+dy*w*.35+ty*w*.8,x+tx*w*.5,y+ty*w*.5);c.closePath();c.fill();}
+   else if(shape==="bolt"){c.moveTo(x-tx*w*.7,y-ty*w*.7);c.lineTo(x+dx*w*.7,y+dy*w*.7);c.lineTo(x-dx*w*.2+tx*w*.25,y-dy*w*.2+ty*w*.25);c.lineTo(x+tx*w*.7+dx*w*.55,y+ty*w*.7+dy*w*.55);c.stroke();}
+   else{c.moveTo(x-tx*w*.4,y-ty*w*.4);c.lineTo(x+dx*w,y+dy*w);c.lineTo(x+tx*w*.4,y+ty*w*.4);if(shape==="crystal"){c.lineTo(x-dx*w*.38,y-dy*w*.38);c.closePath();}c.stroke();}
+  }
+ }
+ c.restore();
+}

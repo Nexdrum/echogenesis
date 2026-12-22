@@ -7,14 +7,15 @@ export const POLY_STYLES=Object.freeze({
  hybrid:{name:"Normal time",hue:165,speed:590,r:8,damage:1.1}
 });
 export function analyzePattern(kick,snare){
- const k=kick.filter(Boolean).length,s=snare.filter(Boolean).length,n=k+s;if(!n)return null;
- // Only the snare establishes the rhythmic feel. The kick is free to
- // embellish any groove, including simultaneous hits, without changing its type.
- // Recognize the full backbeat first, then permit a small number of ghost notes.
- const matches=(steps,ghosts)=>steps.every(i=>!!snare[i])&&s-steps.length<=ghosts;
- const style=matches([2,6,10,14],2)?"rapid":matches([4,12],1)?"hybrid":matches([8],1)?"heavy":null;
- if(!style)return null;
- return {style,kick:[...kick],snare:[...snare],density:n,power:Math.min(1.8,Math.sqrt(6/n))};
+ const k=kick.filter(Boolean).length,s=snare.filter(Boolean).length,n=k+s;
+ // A complete backbeat may be up to one sixteenth early/late; ghost
+ // notes are allowed, but each required beat needs a distinct snare hit.
+ const actual=snare.map((v,i)=>v?i:-1).filter(i=>i>=0);
+ const score=(steps,ghosts,tolerance)=>{if(actual.length<steps.length||actual.length>steps.length+ghosts)return false;const used=new Set();for(const target of steps){const best=actual.filter(i=>!used.has(i)&&Math.abs(i-target)<=tolerance).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0];if(best===undefined)return false;used.add(best);}return true;};
+ const patterns=[["rapid",[2,6,10,14],2],["hybrid",[4,12],1],["heavy",[8],1]];
+ const exact=patterns.find(([,beats,ghosts])=>score(beats,ghosts,0)),near=exact||patterns.find(([,beats,ghosts])=>score(beats,ghosts,1));
+ return {style:near?.[0]||"heavy",fallback:!near,kick:[...kick],snare:[...snare],density:n,power:near?1:.45,timing:exact?1:near?.85:1};
+
 }
 export const newPolyState=()=>({bars:new Map(),last:null,turrets:[],waves:[]});
 export function recordPolyHit(state,entry,pad,accuracy){
@@ -28,8 +29,8 @@ export function polyStep(g,entry,stats){
  const state=g.poly||(g.poly=newPolyState());if(state.last?.id===entry.id)return;
  const key=entry.id-entry.step,old=state.last&&state.last.id-state.last.step;
  if(old!==null&&old!==key){
-  const bar=state.bars.get(old),pattern=bar&&analyzePattern(bar.kick,bar.snare);
-  if(pattern&&g.player.weaponId==="polyrhythm"){const acc=[...bar.kick,...bar.snare].filter(Boolean);const colony={...pattern,x:g.player.x,y:g.player.y,age:0,accuracy:acc.reduce((a,b)=>a+b,0)/acc.length,stats:{...stats},phase:0};const existing=state.turrets.findIndex(q=>q.style===pattern.style);if(existing>=0)state.turrets[existing]=colony;else state.turrets.push(colony);}
+  const bar=state.bars.get(old)||{kick:Array(16).fill(0),snare:Array(16).fill(0)},pattern=analyzePattern(bar.kick,bar.snare);
+  if(pattern&&g.player.weaponId==="polyrhythm"){const acc=[...bar.kick,...bar.snare].filter(Boolean);const colony={...pattern,x:g.player.x,y:g.player.y,age:0,accuracy:acc.length?acc.reduce((a,b)=>a+b,0)/acc.length:1,stats:{...stats},phase:0};const existing=state.turrets.findIndex(q=>q.style===pattern.style);if(existing>=0)state.turrets[existing]=colony;else state.turrets.push(colony);}
   for(const k of state.bars.keys())if(k<key)state.bars.delete(k);
  }
  state.last=entry;
@@ -39,12 +40,12 @@ export function polyStep(g,entry,stats){
   q.age++;q.phase=step;if(rhythmLayer(step)!==layer)continue;
   const note=playableNote(g,entry);if(g.player.sequence&&!note?.enabled)continue;
   const st=componentStats(instrumentBeatStats(q.stats,entry),note?.component),targets=g.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
-  g.music.polyVoice?.(q.style,entry,note?.pitch,note?.component);
+  g.music.polyVoice?.(q.style,entry,note?.pitch,note?.component,q.fallback?.65:1);
   q.firedAt=Number.isFinite(g.time)?g.time:0;
   if(!targets.length)continue;
   for(let n=0;n<st.count;n++){
    const e=targets[n%targets.length],angle=Math.atan2(e.y-q.y,e.x-q.x),speed=style.speed*(st.propagation||1),range=st.reach;
-   g.shots.push({x:q.x,y:q.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:style.r,hue:note?.component?describeComponent(note.component).hue:style.hue,angle,organ:"polyrhythm",polyStyle:q.style,stats:st,dmg:st.damage*style.damage*(.55+.45*q.accuracy),pierceLeft:st.pierce+(q.style==="rapid"?1:0),hit:new Set(),remaining:range,life:range/speed});
+   g.shots.push({x:q.x,y:q.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:style.r,hue:note?.component?describeComponent(note.component).hue:style.hue,angle,organ:"polyrhythm",polyStyle:q.style,stats:st,dmg:st.damage*style.damage*(q.power??1)*(q.timing??1)*(.55+.45*q.accuracy),pierceLeft:st.pierce+(q.style==="rapid"?1:0),hit:new Set(),remaining:range,life:range/speed});
   }
  }
 }
@@ -88,7 +89,7 @@ export function drawPoly(c,state,time=0){
   const col=(l,a=1,hue=h)=>"hsla("+hue+" 78% "+l+"% / "+a+")";
   const disk=(r,fill)=>{c.beginPath();c.arc(0,0,r,0,tau);c.fillStyle=fill;c.fill();};
   const ring=(r,stroke,width)=>{c.beginPath();c.arc(0,0,r,0,tau);c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};
-  c.save();c.translate(q.x,q.y);c.globalAlpha=fade;
+  c.save();c.translate(q.x,q.y);c.globalAlpha=fade*(q.fallback?.62:1);
   // A translucent round pool with perfectly concentric membranes.
   const fluid=c.createRadialGradient(0,0,0,0,0,pool);
   fluid.addColorStop(0,col(48,.25));fluid.addColorStop(.65,col(42,.17));fluid.addColorStop(.9,col(55,.10));fluid.addColorStop(1,col(65,.035));

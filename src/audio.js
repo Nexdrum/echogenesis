@@ -197,8 +197,8 @@ export class FluxMusic {
   }
   score(){return this.menuMode?this.scorePack.menu:this.labTheme===null?this.scorePack.zones[this.zone]:this.scorePack.labyrinth[this.labTheme];}
   setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
-  updateArcoVoice(active,level){updateArcoAudio(this,active,level);}
-  arcoPizzicato(i){playArcoPizzicato(this,i);}
+  updateArcoVoice(active,level,components){updateArcoAudio(this,active,level,components);}
+  arcoPizzicato(i,component){playArcoPizzicato(this,i,component);}
   stopArcoVoice(dispose=false){stopArcoAudio(this,dispose);stopArcoPizzicato(this,dispose);}
   setMenu(){this.stopArcoVoice(true);this.setPolyrhythmMode(false);this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
   setLabyrinth(theme,level=0){this.menuMode=false;const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
@@ -437,7 +437,7 @@ export class FluxMusic {
     const c=this.ctx,g=c.createGain(),f=c.createBiquadFilter();
     f.type="lowpass";f.Q.value=1.15;f.frequency.setValueAtTime(1300+color*2700,t);f.frequency.exponentialRampToValueAtTime(450+color*600,t+dur);
     const peak=.038+this.intensity*.018;
-    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(peak,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur+.045);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(peak*volume,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur+.045);
     f.connect(g);g.connect(this.stabBus||this.pumpBus||this.musicBus);
     for(const fr of freqs){for(const detune of [-.004,.004]){const o=c.createOscillator();o.type="sawtooth";o.frequency.value=fr*(1+detune);o.connect(f);o.start(t);o.stop(t+dur+.06);}}
   }
@@ -637,7 +637,7 @@ export class FluxMusic {
   }
   polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/(best.period/8))}:null;}
   polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,out=this.weaponInstrumentBus||this.weaponOut;if(pad==="kick"){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.70,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.31,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
-  polyVoice(style,entry,pitch=0,component=null){const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);this.sequenceVoice(entry,pitch,component,style);}
+  polyVoice(style,entry,pitch=0,component=null,volume=1){const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);this.sequenceVoice(entry,pitch,component,style,volume);}
   // Judge against the audible clock, including onsets already rendered.
   // Keep the musical cell even when a live sound must start ASAP rather than
   // in the past. This avoids an entire sixteenth of extra input latency.
@@ -709,7 +709,7 @@ export class FluxMusic {
   }
   cornuNote(entry,pitch,component=null){this.sequenceVoice(entry,pitch,component,"cornu");}
   arcoAccent(entry,pitch,component,string){this.sequenceVoice(entry,pitch,component,["arcoLow","arcoMid","arcoHigh"][string]);}
-  sequenceVoice(entry,pitch,component,kind){
+  sequenceVoice(entry,pitch,component,kind,volume=1){
     if(!this.ctx||this.muted)return;
     try{
       const c=this.ctx,t=c.currentTime+.004,z=this.score(),scale=z.scale,degree=Math.max(0,Math.min(scale.length-1,pitch|0)),mod=componentTimbre(component),

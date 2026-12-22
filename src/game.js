@@ -1,4 +1,4 @@
-import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats} from "./sequence.js";
+import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
 import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,resonatorVolleyMode,resonatorImpact,resonatorDrain,drawResonatorPool,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
@@ -266,7 +266,7 @@ export class Game {
       dashing: 0,
       arsenal: {}, coolMul: 1, weaponId:this.instrumentRun||this.hard?this.mode:startingWeapon(this.meta?.profile,initialWeapon,Math.random,tutorial), weaponCd:0, aimFace:0, attackT:0,
     };
-    if(this.instrumentRun){this.player.sequence=newSequence();this.player.componentHistory=[];this.cornuLastGrid=null;}
+    if(this.instrumentRun){this.player.sequence=newSequence(this.meta?.profile);this.player.sequenceUnlocked=sequencePositions(this.meta?.profile);this.player.componentHistory=[];this.cornuLastGrid=null;}
     this.player.weaponSlots=[this.player.weaponId];this.player.weaponHistory=[this.player.weaponId];
     initWeaponVisual(this.player,true);this.releaseSteering(true);this.releaseAim();
     this._syncR(this.player);resetBodyRig(this.player);
@@ -498,7 +498,7 @@ export class Game {
   needsReplacement(id){const slots=this.loadout();return !this.tutorial&&!slots.includes(id)&&slots.length>=this.slotCapacity();}
   _awardSlot(id){
     if(this.tutorial||!this.meta?.achievement?.(id))return false;
-    this.ui.metaChanged?.();const name=SLOT_ACHIEVEMENTS.find(a=>a.id===id)?.name||id;
+    syncSequenceUnlocks(this.player,this.meta?.profile);this.ui.metaChanged?.();const name=SLOT_ACHIEVEMENTS.find(a=>a.id===id)?.name||id;
     if(!this.hard)this.ui.slotUnlocked?.(name,this.slotCapacity());return true;
   }
   _checkCollection(){
@@ -1129,6 +1129,7 @@ export class Game {
     if(p.weaponId==="arco"&&this.arco){advanceArco(this.arco,x,y,p.x-prevX,p.y-prevY,dt);if(!this.won&&!this.over&&!this.pendingEvolve){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;arcoCombat(this,this.arco,st,dt,this.music.resonatorGridState?.());updateArcoWaves(this,this.arco,moveDt);}else this.releaseArcoStrings();}
   }
   _step(dt) {
+    syncSequenceUnlocks(this.player,this.meta?.profile);
     this.time += dt;
     const p = this.player;
     if (!p || this.over) return;
@@ -1692,11 +1693,12 @@ export class Game {
     ctx.globalCompositeOperation = "lighter";
     this.arcoRenderStage="food";for (const f of this.foods) this._drawFood(ctx, f);
     this.arcoRenderStage="hazards";for(const h of this.hazards||[]){if(h.kind==="resonator"){if(h.mode==="venom"||h.mode==="hemorrhage"){drawResonatorPool(ctx,h);continue;}ctx.save();ctx.globalCompositeOperation="source-over";ctx.globalAlpha=.16*Math.min(1,h.life);ctx.strokeStyle=resonatorMode(h.mode).color;ctx.lineWidth=2;ctx.beginPath();ctx.arc(h.x,h.y,h.r||Math.max(8,(h.target?.r||15)*.8),0,TAU);ctx.stroke();ctx.restore();continue;}ctx.save();ctx.globalCompositeOperation="source-over";const acid=h.kind==="acid",r=acid?h.r:12,fade=Math.min(1,h.life*.8);const gr=ctx.createRadialGradient(h.x,h.y,0,h.x,h.y,r);gr.addColorStop(0,acid?"rgba(81,126,50,.15)":"rgba(147,93,210,.26)");gr.addColorStop(.7,acid?"rgba(73,112,45,.09)":"rgba(147,93,210,.14)");gr.addColorStop(1,"transparent");ctx.globalAlpha=fade;ctx.fillStyle=gr;ctx.beginPath();ctx.arc(h.x,h.y,r,0,TAU);ctx.fill();ctx.strokeStyle=acid?"rgba(135,175,86,.17)":"rgba(174,143,235,.35)";ctx.lineWidth=1;ctx.stroke();ctx.restore();}
-    this.arcoRenderStage="waves";drawPoly(ctx,this.poly,this.time);if(this.mode==="arco"&&!this.arcoRenderFaults?.has("waves"))drawArcoWaves(ctx,this.arco);
+    this.arcoRenderStage="waves";drawPoly(ctx,this.poly,this.time);if(this.mode==="arco"&&!this.arcoRenderFaults?.has("waves"))drawArcoWaves(ctx,this.arco,this.time);
     // Distinct organic projectile silhouettes, not generic luminous dots.
     this.arcoRenderStage="projectiles";for(const s of this.shots){
       if(![s.x,s.y,s.r,s.angle??0].every(Number.isFinite)||s.r<0)continue;
       if(s.organ==="resonator"){drawResonatorProjectile(ctx,s);continue;}
+      if(s.stats?.component)drawComponentEffect(ctx,s.stats.component,s.x,s.y,s.r+3,this.time,true);
       const hue=themedHue(s.hue??45,theme),a=s.angle??0;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(a);
       const radius=s.acid?17:s.organ==="cornu"?22:13,grd=ctx.createRadialGradient(0,0,0,0,0,radius);
       grd.addColorStop(0,"hsla("+hue+" 80% 68% / .28)");grd.addColorStop(1,"hsla("+hue+" 76% 55% / 0)");ctx.fillStyle=grd;ctx.beginPath();ctx.arc(0,0,radius,0,TAU);ctx.fill();
@@ -1723,6 +1725,7 @@ export class Game {
       ctx.globalAlpha = clamp(r.life / r.max, 0, 1) * 0.4;
       ctx.lineWidth = 14;
       ctx.beginPath(); ctx.arc(r.x, r.y, r.r * 0.85, 0, TAU); ctx.stroke();
+      if(r.component){ctx.globalAlpha=clamp(r.life/r.max,0,1)*.95;drawComponentEffect(ctx,r.component,r.x,r.y,r.r,this.time);}
     }
     ctx.globalAlpha = 1;
     for (const b of this.beams) {
