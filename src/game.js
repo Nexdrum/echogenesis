@@ -556,7 +556,7 @@ export class Game {
   setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||!this.arco||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.paused||this.pendingEvolve||this.over||this.won))return false;setArcoHeld(this.arco,i,held);if(!held){this.music.updateArcoVoice?.(this.arco.sounding,this.arco.level);}return true;}
   releaseArcoStrings(){releaseArco(this.arco);this.music.stopArcoVoice?.();}
   drumTap(pad,at){if(!this.running||this.paused||this.pendingEvolve||this.over||this.won||this.player?.weaponId!=="polyrhythm"||!["kick","snare"].includes(pad))return false;return this.music.queuePolyDrum?.(pad,at)??false;}
-  _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events){recordPolyHit(this.poly,entry,entry.pad,1);markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,this.player.sequence?instrumentBeatStats(st,entry):componentForEntry(this,st,entry));}}
+  _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events)recordPolyHit(this.poly,entry,entry.pad,1);polyStep(this,this.music.resonatorGridState?.(),st);for(const entry of events){markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,this.player.sequence?instrumentBeatStats(st,entry):componentForEntry(this,st,entry));}}
   _attackWeapon(dt){
     if(this.pendingEvolve||this.mutationAimSuspended||["polyrhythm","arco"].includes(this.player?.weaponId))return;
     const p=this.player;if(p.weaponId==="cornu"){const entry=this.music.resonatorGridState?.()||{id:Math.floor(this.time/.125),step:Math.floor(this.time/.125)%16,bar:Math.floor(this.time/2)%2};if(this.cornuLastGrid===entry.id)return;this.cornuLastGrid=entry.id;if(!this.aim.active)return;const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;const aim=Math.atan2(this.aim.y,this.aim.x);p.aimFace=aim;fireCornu(this,entry,st,cornuApertures(p,this.motionTime,this.beatPulse,aim));return;}
@@ -1173,7 +1173,7 @@ export class Game {
     const profile=difficultyPressure(this.pressure,this.zone,this.hard);
     if(!this.tutorial&&!this.labyrinth)this._maintainEnemyDensity(dt,profile);
     this.frenzy=profile.frenzy*(this.hard?1.18:1);
-    advanceWeaponVisual(p,dt);this._updateEffects(dt);if(p.weaponId==="polyrhythm"||this.poly?.turrets.length){this._playPolyDrums();const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;polyStep(this,this.music.resonatorGridState?.(),st);}updatePolyWaves(this,moveDt);this._attackWeapon(dt);
+    advanceWeaponVisual(p,dt);this._updateEffects(dt);if(p.weaponId==="polyrhythm"||this.poly?.turrets.length){this._playPolyDrums();}updatePolyWaves(this,moveDt);this._attackWeapon(dt);
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // Touch target is active only while the primary finger is held.

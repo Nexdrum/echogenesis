@@ -14,13 +14,14 @@ export function analyzePattern(kick,snare){
  const score=(steps,ghosts,tolerance)=>{if(actual.length<steps.length||actual.length>steps.length+ghosts)return false;const used=new Set();for(const target of steps){const best=actual.filter(i=>!used.has(i)&&Math.abs(i-target)<=tolerance).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0];if(best===undefined)return false;used.add(best);}return true;};
  const patterns=[["rapid",[2,6,10,14],2],["hybrid",[4,12],1],["heavy",[8],1]];
  const exact=patterns.find(([,beats,ghosts])=>score(beats,ghosts,0)),near=exact||patterns.find(([,beats,ghosts])=>score(beats,ghosts,1));
- return {style:near?.[0]||"heavy",fallback:!near,kick:[...kick],snare:[...snare],density:n,power:near?1:.45,timing:exact?1:near?.85:1};
+ if(!near)return null;
+ return {style:near[0],kick:[...kick],snare:[...snare],density:n,power:1,timing:exact?1:.85};
 
 }
-export const newPolyState=()=>({bars:new Map(),last:null,turrets:[],waves:[]});
+export const newPolyState=()=>({bars:new Map(),last:null,turrets:[],waves:[],amp:null});
 // The three earned colonies follow the swimmer into a new arena or chamber;
 // only the local position, old attacks and incomplete drum bar reset.
-export function carryPolyState(previous,player){const next=newPolyState();if(player?.weaponId==="polyrhythm")next.turrets=(previous?.turrets||[]).map(q=>({...q,x:player.x,y:player.y,phase:0,firedAt:undefined}));return next;}
+export function carryPolyState(previous,player){const next=newPolyState();if(player?.weaponId==="polyrhythm"){next.turrets=(previous?.turrets||[]).filter(q=>!q.fallback).map(q=>({...q,x:player.x,y:player.y,phase:0,firedAt:undefined}));if(previous?.amp)next.amp={x:player.x,y:player.y,firedAt:undefined,pad:null};}return next;}
 export function polyProximityVolume(player,colony){const d=Math.hypot(player.x-colony.x,player.y-colony.y);return Number.isFinite(d)?1/(1+(d/400)**2):0;}
 export function recordPolyHit(state,entry,pad,accuracy){
  if(!entry||!Number.isFinite(entry.id)||accuracy<.45)return false;
@@ -32,6 +33,8 @@ export function polyStep(g,entry,stats){
  if(!entry||!Number.isFinite(entry.id))return;
  const state=g.poly||(g.poly=newPolyState());if(state.last?.id===entry.id)return;
  const key=entry.id-entry.step,old=state.last&&state.last.id-state.last.step;
+ // A single stationary amplifier is planted on each downbeat, independently of rhythm grading.
+ if(g.player.weaponId==="polyrhythm"&&((old===null&&entry.step===0)||(old!==null&&old!==key))){state.amp={x:g.player.x,y:g.player.y,firedAt:undefined,pad:null};}
  if(old!==null&&old!==key){
   const bar=state.bars.get(old)||{kick:Array(16).fill(0),snare:Array(16).fill(0)},pattern=analyzePattern(bar.kick,bar.snare);
   if(pattern&&g.player.weaponId==="polyrhythm"){const acc=[...bar.kick,...bar.snare].filter(Boolean);const colony={...pattern,x:g.player.x,y:g.player.y,age:0,accuracy:acc.length?acc.reduce((a,b)=>a+b,0)/acc.length:1,stats:{...stats},phase:0};const existing=state.turrets.findIndex(q=>q.style===pattern.style);if(existing>=0)state.turrets[existing]=colony;else state.turrets.push(colony);}
@@ -44,7 +47,7 @@ export function polyStep(g,entry,stats){
   q.age=(q.age||0)+1;q.phase=step;if(rhythmLayer(step)!==layer)continue;
   const note=playableNote(g,entry);if(g.player.sequence&&!note?.enabled)continue;
   q.stats={...stats};const st=componentStats(instrumentBeatStats(q.stats,entry),note?.component),targets=g.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
-  g.music.polyVoice?.(q.style,entry,note?.pitch,note?.component,polyProximityVolume(g.player,q)*(q.fallback?.65:1));
+  g.music.polyVoice?.(q.style,entry,note?.pitch,note?.component,polyProximityVolume(g.player,q));
   q.firedAt=Number.isFinite(g.time)?g.time:0;
   if(!targets.length)continue;
   for(let n=0;n<st.count;n++){
@@ -55,7 +58,11 @@ export function polyStep(g,entry,stats){
 }
 export function polyWave(g,pad,st){
  const p=g.player,state=g.poly||(g.poly=newPolyState());
- state.waves.push({x:p.x,y:p.y,r:0,max:st.reach*(pad==="kick"?.58:.43),speed:(pad==="kick"?360:820)*(st.propagation||1),dmg:st.damage*(pad==="kick"?.8:.5),stats:st,pad,hit:new Set()});
+ const wave={x:p.x,y:p.y,r:0,max:st.reach*(pad==="kick"?.58:.43),speed:(pad==="kick"?360:820)*(st.propagation||1),dmg:st.damage*(pad==="kick"?.8:.5),stats:st,pad,hit:new Set()};
+ state.waves.push(wave);
+ // Mirror each actual pad attack, not the sequencer or the previous measure.
+ // Independent hit sets let both waves damage the same enemy if they overlap.
+ if(state.amp){const a=state.amp;state.waves.push({...wave,x:a.x,y:a.y,max:wave.max*.5,dmg:wave.dmg*.5,hit:new Set(),amp:true});a.firedAt=Number.isFinite(g.time)?g.time:0;a.pad=pad;}
 }
 export function updatePolyWaves(g,dt){
  const state=g.poly;if(!state)return;
@@ -87,13 +94,14 @@ export function polyOrganGeometry(q,time=0){
 export function drawPoly(c,state,time=0){
  if(!state)return;
  const tau=Math.PI*2;
- for(const w of state.waves){c.save();c.strokeStyle=w.pad==="kick"?"#ffd052":"#f563cd";c.globalAlpha=.85*(1-w.r/w.max*.75);c.lineWidth=w.pad==="kick"?5:2;c.beginPath();c.arc(w.x,w.y,w.r,0,tau);c.stroke();c.restore();}
+ for(const w of state.waves){c.save();c.strokeStyle=w.pad==="kick"?"#ffd052":"#f563cd";c.globalAlpha=(w.amp?.62:.85)*(1-w.r/w.max*.75);c.lineWidth=(w.pad==="kick"?5:2)*(w.amp?.65:1);c.beginPath();c.arc(w.x,w.y,w.r,0,tau);c.stroke();c.restore();}
+ if(state.amp){const a=state.amp,flash=Number.isFinite(a.firedAt)?Math.max(0,1-Math.max(0,time-a.firedAt)/.19):0;const color=a.pad==="kick"?"#ffd052":"#f563cd";c.save();c.translate(a.x,a.y);const disk=(r,fill)=>{c.beginPath();c.arc(0,0,r,0,tau);c.fillStyle=fill;c.fill();},ring=(r,stroke,width)=>{c.beginPath();c.arc(0,0,r,0,tau);c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};disk(28,"rgba(100,215,196,.12)");ring(28,"rgba(139,239,220,.6)",1.4);disk(16,"rgba(28,80,77,.8)");ring(16,"#8de4d3",1.5);ring(11,"#87cfc3",1.4);disk(6+3*flash,"#b8f1e5");if(flash){c.globalAlpha=flash;ring(21,color,2.5);disk(6+3*flash,color);}c.restore();}
  for(const q of state.turrets){
   const st=q.stats||{},h=POLY_STYLES[q.style].hue,{core,pool,pores,flash,damage,rate,reach,pierce,fade}=polyOrganGeometry(q,time);
   const col=(l,a=1,hue=h)=>"hsla("+hue+" 78% "+l+"% / "+a+")";
   const disk=(r,fill)=>{c.beginPath();c.arc(0,0,r,0,tau);c.fillStyle=fill;c.fill();};
   const ring=(r,stroke,width)=>{c.beginPath();c.arc(0,0,r,0,tau);c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};
-  c.save();c.translate(q.x,q.y);c.globalAlpha=fade*(q.fallback?.62:1);
+  c.save();c.translate(q.x,q.y);c.globalAlpha=fade;
   // A translucent round pool with perfectly concentric membranes.
   const fluid=c.createRadialGradient(0,0,0,0,0,pool);
   fluid.addColorStop(0,col(48,.25));fluid.addColorStop(.65,col(42,.17));fluid.addColorStop(.9,col(55,.10));fluid.addColorStop(1,col(65,.035));
