@@ -637,7 +637,47 @@ export class FluxMusic {
   }
   polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/(best.period/8))}:null;}
   polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,out=this.weaponInstrumentBus||this.weaponOut;if(pad==="kick"){const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.70,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.31,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
-  polyVoice(style,entry,pitch=0,component=null,volume=1){const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);this.sequenceVoice(entry,pitch,component,style,volume);}
+  polyVoice(style,entry,pitch=0,component=null,volume=1){
+    if(!this.ctx||this.muted||!Number.isFinite(volume)||volume<.002)return;
+    const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);
+    this.polyCymbal(style,component,Math.min(1,volume));
+  }
+  // Inharmonic metal/noise samples cached once per cymbal and sample rate.
+  // Scale degree is intentionally ignored: the sequence is percussion.
+  _polyCymbalBuffer(style){
+    const c=this.ctx,bank=this.noiseBank||(this.noiseBank=new Map()),key="polyCymbal:"+style+":"+c.sampleRate;
+    if(bank.has(key))return bank.get(key);
+    const spec={heavy:[1.05,.82,[331,487,731,1093,1669,2519,3761,5477,7817]],hybrid:[.115,.75,[593,887,1349,2017,3079,4637,6917,9323]],rapid:[.55,.46,[937,1439,2189,3323,4973,7481]]}[style];
+    if(!spec)return null;
+    const [duration,noiseMix,modes]=spec,len=Math.max(1,Math.floor(c.sampleRate*duration)),b=c.createBuffer(1,len,c.sampleRate),data=b.getChannelData(0);
+    let seed=17329,previous=0;
+    for(let i=0;i<len;i++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;const noise=seed/2147483648-1,t=i/c.sampleRate;
+      const highNoise=(noise-.72*previous)*.58;previous=noise;
+      let metal=0;for(let j=0;j<modes.length;j++){const hz=modes[j];if(hz>=c.sampleRate*.45)continue;metal+=Math.sin(2*Math.PI*hz*t+j*.79)*Math.exp(-t*(j*.55+(style==="hybrid"?18:style==="rapid"?4:2.5)));}
+      const wash=highNoise*Math.exp(-t*(style==="hybrid"?24:style==="rapid"?7:3.8));
+      const ping=metal/modes.length,attack=Math.min(1,t/.0015);
+      data[i]=Math.max(-1,Math.min(1,attack*(noiseMix*wash+(1-noiseMix)*ping)*1.7));
+    }
+    bank.set(key,b);return b;
+  }
+  polyCymbal(style,component=null,volume=1){
+    if(!this.ctx||this.muted||!Number.isFinite(volume)||volume<.002)return;
+    try{
+      const c=this.ctx,t=c.currentTime+.004,buffer=this._polyCymbalBuffer(style);if(!buffer)return;
+      const mod=componentTimbre(component),out=this.weaponInstrumentBus||this.weaponOut,
+        spec={heavy:[.32,1.05,2800,11500],hybrid:[.24,.115,6500,14500],rapid:[.30,.55,3900,12500]}[style],
+        [peak,length,low,high]=spec,duration=length*mod.tail,nyquist=c.sampleRate*.45,
+        hp=c.createBiquadFilter(),lp=c.createBiquadFilter(),gain=c.createGain();
+      hp.type="highpass";hp.frequency.value=Math.min(nyquist,low*Math.sqrt(mod.brightness));
+      lp.type="lowpass";lp.frequency.value=Math.min(nyquist,high*mod.brightness);lp.Q.value=.55+mod.drive*.5;
+      hp.connect(lp);
+      if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper(),k=1+mod.drive*3;sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(k*(i/64-1))/Math.tanh(k));lp.connect(sh);sh.connect(gain);}else lp.connect(gain);
+      gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(Math.max(.0002,peak*volume),t+.002);gain.gain.exponentialRampToValueAtTime(.0001,t+duration);gain.connect(out);
+      const source=(rate,mix,delay)=>{const src=c.createBufferSource(),level=c.createGain();src.buffer=buffer;src.playbackRate.value=rate;level.gain.value=mix;src.connect(level);level.connect(hp);src.start(t+delay);src.stop(t+duration+.025);};
+      const chorus=mod.chorus*.28;source(1/mod.tail,1-chorus,0);if(chorus>.005)source(1.008/mod.tail,chorus,.009);
+    }catch(error){if(!this.polyCymbalError){this.polyCymbalError=String(error);console.warn("Polyrhythm cymbal",error);}}
+  }
   // Judge against the audible clock, including onsets already rendered.
   // Keep the musical cell even when a live sound must start ASAP rather than
   // in the past. This avoids an entire sixteenth of extra input latency.

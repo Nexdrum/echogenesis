@@ -1,6 +1,6 @@
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats} from "./sequence.js";
 import {formLevels} from "./biology.js";
-// Audible bar recorder and autonomous four-measure colonies.
+// Audible bar recorder and persistent rhythmic colonies.
 export const POLY_STYLES=Object.freeze({
  heavy:{name:"Half-time",hue:46,speed:360,r:12,damage:1.55},
  rapid:{name:"Double-time",hue:320,speed:820,r:5,damage:.85},
@@ -18,6 +18,10 @@ export function analyzePattern(kick,snare){
 
 }
 export const newPolyState=()=>({bars:new Map(),last:null,turrets:[],waves:[]});
+// The three earned colonies follow the swimmer into a new arena or chamber;
+// only the local position, old attacks and incomplete drum bar reset.
+export function carryPolyState(previous,player){const next=newPolyState();if(player?.weaponId==="polyrhythm")next.turrets=(previous?.turrets||[]).map(q=>({...q,x:player.x,y:player.y,phase:0,firedAt:undefined}));return next;}
+export function polyProximityVolume(player,colony){const d=Math.hypot(player.x-colony.x,player.y-colony.y);return Number.isFinite(d)?1/(1+(d/400)**2):0;}
 export function recordPolyHit(state,entry,pad,accuracy){
  if(!entry||!Number.isFinite(entry.id)||accuracy<.45)return false;
  const key=entry.id-entry.step;let bar=state.bars.get(key);
@@ -35,12 +39,12 @@ export function polyStep(g,entry,stats){
  }
  state.last=entry;
  for(let i=state.turrets.length-1;i>=0;i--){
-  const q=state.turrets[i];if(q.age>=64){state.turrets.splice(i,1);continue;}
+  const q=state.turrets[i];
   const step=entry.step,style=POLY_STYLES[q.style],layer={heavy:0,hybrid:1,rapid:2}[q.style];
-  q.age++;q.phase=step;if(rhythmLayer(step)!==layer)continue;
+  q.age=(q.age||0)+1;q.phase=step;if(rhythmLayer(step)!==layer)continue;
   const note=playableNote(g,entry);if(g.player.sequence&&!note?.enabled)continue;
-  const st=componentStats(instrumentBeatStats(q.stats,entry),note?.component),targets=g.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
-  g.music.polyVoice?.(q.style,entry,note?.pitch,note?.component,q.fallback?.65:1);
+  q.stats={...stats};const st=componentStats(instrumentBeatStats(q.stats,entry),note?.component),targets=g.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
+  g.music.polyVoice?.(q.style,entry,note?.pitch,note?.component,polyProximityVolume(g.player,q)*(q.fallback?.65:1));
   q.firedAt=Number.isFinite(g.time)?g.time:0;
   if(!targets.length)continue;
   for(let n=0;n<st.count;n++){
@@ -78,7 +82,7 @@ export function polyOrganGeometry(q,time=0){
  core=(17+damage*1.15)*breath*(1-.12*flash),pool=43+reach*8,
  poreRadius=count===1?core*.14:Math.min(core*.11,core*.55*Math.sin(Math.PI/count)*.45);
  const pores=Array.from({length:count},(_,i)=>{const a=-Math.PI/2+i*Math.PI*2/count,orbit=count===1?0:core*.55;return {x:Math.cos(a)*orbit,y:Math.sin(a)*orbit,r:poreRadius};});
- return {core,pool,pores,flash,damage,rate,reach,pierce,fade:cap((64-finite(q.age,0))/8,0,1)};
+ return {core,pool,pores,flash,damage,rate,reach,pierce,fade:1};
 }
 export function drawPoly(c,state,time=0){
  if(!state)return;
