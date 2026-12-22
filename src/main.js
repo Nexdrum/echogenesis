@@ -261,7 +261,7 @@ function beginGame(tutorial=false,initialWeapon=null,confirmed=false) {
   game.paused = false;
   replacement=null;$("replacementActions").hidden=true;$("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
   game.start(0,tutorial,initialWeapon,hardSelected);renderWeaponSlots(game._hudState().weaponSlots);
-  if(!tutorial)ui.toast(game.player.weaponId==="arco"?"Hold a string · swim back and forth to bow":game.player.weaponId==="polyrhythm"?"Swim anywhere · tap Kick and Snare to grow colonies":"Left stick: swim · Right stick: aim and attack");
+  if(!tutorial)ui.toast(game.player.weaponId==="arco"?"Swim and hold to bow · tap at rest or when the bow runs out":game.player.weaponId==="polyrhythm"?"Swim anywhere · tap Kick and Snare to grow colonies":"Left stick: swim · Right stick: aim and attack");
 }
 
 bindChoiceButton($("skipMutationBtn"),()=>{if(game.pendingSecret?game.declineSecret():game.skipMutation())finishChoice();});

@@ -40,8 +40,9 @@ export function setArcoHeld(s,i,held){
  const next=!!held;if(s.held[i]===next)return;
  s.held[i]=next;
  // Capture the rising edge at the actual press, even if released before the next frame.
- // A held string reaching the end of its stroke never generates a pluck.
- if(next&&Math.abs(s.bow)>=1-1e-8)s.plucks.push(i);
+ // Pluck at rest or at either exhausted endpoint. A held string never
+ // generates a new pluck merely because movement stops or the bow runs out.
+ if(next&&(s.speed<=3||Math.abs(s.bow)>=1-1e-8))s.plucks.push(i);
  if(!next)s.sounding[i]=false;
 }
 export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.ticks.fill(0);s.plucks.length=0;s.pluckFlash.fill(0);}

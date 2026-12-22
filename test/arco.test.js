@@ -30,9 +30,9 @@ test("Arco layout persists independent positions, size and opacity for each orie
 
 test("Arco guardian anatomy stacks, mirrors both axes and never changes bow or string geometry",()=>{const s=newArcoState();s.bow=.8;s.held=[true,false,true];const p={forms:[]};const base=arcoGeometry(s,1,p);p.forms=["serpentine","carapace","medusoid","raptorial","colonial"];const one=arcoGeometry(s,1,p);p.forms.push(...p.forms);const two=arcoGeometry(s,1,p);for(const q of [one,two]){assert.deepEqual(q.strings,base.strings);assert.equal(q.bowY,base.bowY);assert.equal(q.bowHalf,base.bowHalf);for(let i=0;i<q.wings[0].length;i++){assert.equal(q.wings[0][i].x,-q.wings[1][i].x);assert.equal(q.wings[0][i].y,q.wings[1][i].y);}}assert.ok(two.wingRibs.length>one.wingRibs.length&&one.wingRibs.length>base.wingRibs.length);assert.ok(Math.max(...two.wings[1].map(q=>q.x))>Math.max(...one.wings[1].map(q=>q.x)));for(const k of ["armorPlates","colonySacs","jaws"]){assert.equal(base[k].length,0);assert.equal(one[k].length,1);assert.equal(two[k].length,2);for(const layer of two[k]){assert.equal(layer.length,4);assert.equal(layer.reduce((n,q)=>n+q.x,0),0);assert.equal(layer.reduce((n,q)=>n+q.y,0),0);}}});
 
-test("pizzicato is one weak wave per new press only at either exhausted endpoint",()=>{
+test("pizzicato is one weak wave per new press at either exhausted endpoint, not during moving mid-stroke",()=>{
  const s=newArcoState(),notes=[],g={player:{x:0,y:0},music:{arcoPizzicato:i=>notes.push(i)},critters:[],waves:[],rings:[],shots:[]},st={damage:85,reach:650,count:1,effectRate:1};
- setArcoHeld(s,0,true);setArcoHeld(s,0,false);arcoCombat(g,s,st,.01);assert.equal(s.waves.length,0);
+ advanceArco(s,0,-1,0,-20,.1);setArcoHeld(s,0,true);setArcoHeld(s,0,false);arcoCombat(g,s,st,.01);assert.equal(s.waves.length,0);
  s.bow=-1;setArcoHeld(s,0,true);setArcoHeld(s,0,true);setArcoHeld(s,1,true);setArcoHeld(s,1,false);arcoCombat(g,s,st,.01);
  assert.deepEqual(notes,[0,1]);assert.equal(s.waves.length,2);assert.ok(s.waves.every(w=>w.pizzicato&&w.dmg===85*.16&&w.max===130));
  for(let n=0;n<60;n++){advanceArco(s,0,-1,0,-4,.016);arcoCombat(g,s,st,.016);}assert.deepEqual(notes,[0,1]);
@@ -40,5 +40,20 @@ test("pizzicato is one weak wave per new press only at either exhausted endpoint
  advanceArco(s,0,1,0,20,.1);arcoCombat(g,s,st,.1);assert.ok(s.sounding[0]);assert.ok(s.waves.some(w=>!w.pizzicato));
  releaseArco(s);s.bow=1;setArcoHeld(s,2,true);arcoCombat(g,s,st,.01);assert.deepEqual(notes,[0,1,0,2]);setArcoHeld(s,1,true);releaseArco(s);arcoCombat(g,s,st,.01);assert.deepEqual(notes,[0,1,0,2]);
 });
-test("a held string that runs out of bow never automatically plucks",()=>{const s=newArcoState();setArcoHeld(s,2,true);advanceArco(s,0,-1,0,-800,4);advanceArco(s,0,-1,0,-10,.05);assert.equal(s.bow,-1);assert.deepEqual(s.plucks,[]);assert.equal(s.level,0);});
+test("a held string that runs out of bow never automatically plucks",()=>{const s=newArcoState();advanceArco(s,0,-1,0,-20,.1);setArcoHeld(s,2,true);advanceArco(s,0,-1,0,-800,4);advanceArco(s,0,-1,0,-10,.05);assert.equal(s.bow,-1);assert.deepEqual(s.plucks,[]);assert.equal(s.level,0);});
 test("plucked audio voices are reused and stop separately from bowed audio",async()=>{const {playArcoPizzicato,stopArcoPizzicato}=await import("../src/arco.js");const param=()=>({value:0,cancelScheduledValues(){},setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){this.value=v;},setTargetAtTime(v){this.value=v;}}),node=()=>({frequency:param(),gain:param(),Q:param(),connect(){},start(){},stop(){this.stopped=true;}});let count=0;const m={ctx:{currentTime:1,createOscillator(){count++;return node();},createBiquadFilter:node,createGain:node},weaponInstrumentBus:node(),score:()=>({root:48,pad:[[0,4,7]]})};for(let n=0;n<120;n++){m.ctx.currentTime+=.05;playArcoPizzicato(m,n%3);}assert.equal(count,3);const v=m.arcoPluckVoices[0];stopArcoAudio(m);assert.equal(m.arcoPluckVoices[0],v);stopArcoPizzicato(m,true);assert.ok(v.o.stopped);assert.deepEqual(m.arcoPluckVoices,[null,null,null]);});
+
+test("stationary pizzicato works anywhere on the bow, once per press, without moving the shaft",()=>{
+ const s=newArcoState(),notes=[],g={player:{x:0,y:0},music:{arcoPizzicato:i=>notes.push(i)},critters:[],rings:[],shots:[]},st={damage:85,reach:650,count:1,effectRate:1};
+ for(const bow of [-.65,0,.7]){
+  releaseArco(s);s.bow=bow;advanceArco(s,0,0,0,0,.016);
+  for(let i=0;i<3;i++){setArcoHeld(s,i,true);setArcoHeld(s,i,true);}
+  const before=notes.length;arcoCombat(g,s,st,.016);assert.equal(notes.length,before+3);
+  for(let i=0;i<60;i++){advanceArco(s,0,0,0,0,.016);arcoCombat(g,s,st,.016);}
+  assert.equal(notes.length,before+3);assert.equal(s.bow,bow);assert.ok(s.sounding.every(x=>!x));
+  setArcoHeld(s,1,false);setArcoHeld(s,1,true);arcoCombat(g,s,st,.016);assert.equal(notes.length,before+4);
+  advanceArco(s,0,-1,0,-10,.05);arcoCombat(g,s,st,.05);assert.ok(s.sounding.every(Boolean));assert.equal(notes.length,before+4);
+  advanceArco(s,0,0,0,0,.016);arcoCombat(g,s,st,.016);assert.equal(notes.length,before+4);
+ }
+ assert.ok(g.shots.length===0);
+});
