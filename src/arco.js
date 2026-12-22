@@ -177,7 +177,7 @@ export function updateArcoAudio(m,active,level){
    m.arcoPluckVoices=m.arcoPluckVoices||[null,null,null];let v=m.arcoPluckVoices[i];
    if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();o.type="triangle";o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
    const envelope=v.gain.gain,filter=v.f.frequency;
-   v.o.frequency.setValueAtTime(freq,t);envelope.cancelScheduledValues(t);envelope.setValueAtTime(.001,t);envelope.linearRampToValueAtTime(.26,t+.005);envelope.exponentialRampToValueAtTime(.001,t+.19);envelope.setValueAtTime(0,t+.20);
+   v.o.frequency.setValueAtTime(freq,t);envelope.cancelScheduledValues(t);envelope.setValueAtTime(.001,t);envelope.linearRampToValueAtTime(.85,t+.005);envelope.exponentialRampToValueAtTime(.001,t+.19);envelope.setValueAtTime(0,t+.20);
    filter.cancelScheduledValues(t);filter.setValueAtTime(2000+i*600,t);filter.exponentialRampToValueAtTime(350+i*240,t+.13);
   }catch(error){stopArcoPizzicato(m,true);if(!m.arcoPluckError){m.arcoPluckError=String(error);globalThis.console?.warn?.("Arco pizzicato unavailable",error);}}
  }
