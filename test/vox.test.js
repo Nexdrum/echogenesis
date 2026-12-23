@@ -16,8 +16,12 @@ test("Vox turning is responsive but continuous and the visible jaw eases",()=>{c
 
 test("Vox tail stays behind the old heading during a fast turn and gradually follows without stretching",()=>{
  const p={x:0,y:0,r:25,face:0,vx:0,vy:0,forms:[],vox:newVoxState()},rig=resetVoxTail(p);
- const old={...rig.nodes.at(-1)};p.face=Math.PI/2;advanceVoxTail(p,.016);
- assert.ok(rig.nodes.at(-1).x< -55);assert.ok(Math.hypot(rig.nodes.at(-1).x-old.x,rig.nodes.at(-1).y-old.y)<25);
+ const old={...rig.nodes.at(-1)},oldRoot={...rig.root};p.face=Math.PI/2;advanceVoxTail(p,.016);
+ // Moving the attachment rearward increases its translation during a turn.
+ // Subtract that translation to measure actual trailing-link rotation.
+ const end=rig.nodes.at(-1),dx=(end.x-rig.root.x)-(old.x-oldRoot.x),dy=(end.y-rig.root.y)-(old.y-oldRoot.y);
+ assert.ok(end.x< -55);assert.ok(Math.hypot(dx,dy)<.15*p.r);
+ assert.ok(Math.abs(end.heading-Math.PI)<.01);
  // The old direction is also preserved when converted into head-local drawing coordinates.
  const tip=voxTailPoints(p).at(-1);assert.ok(Math.abs(tip.y)>2);
  for(let i=0;i<240;i++)advanceVoxTail(p,.016);
