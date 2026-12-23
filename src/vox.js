@@ -3,7 +3,7 @@ import {formLevels} from "./biology.js";
 import {themedHue} from "./metal.js";
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:76,range:470,interval:.25,speed:610};
-export function newVoxState(){return {open:0,front:0,active:false,waves:[],prey:[],jaw:0,flashAt:-100,swallowAt:-100};}
+export function newVoxState(){return {open:0,front:0,active:false,waves:[],prey:[],jaw:0,finPhase:0,finDrive:0,finTurn:0,flashAt:-100,swallowAt:-100};}
 export function voxShape(x=0,y=0,active=true){x=clamp(Number(x)||0,-1,1);y=clamp(Number(y)||0,-1,1);const open=active?.28+.72*(y+1)/2:0,front=-x;return {open,front,active,halfAngle:.52+open*.72,rangeMul:1.10-.47*open,damageMul:1.13-.23*open,formants:[190+open*720,1440+front*(930-210*open)+open*100,2750+front*520],cutoff:420+4800*Math.pow(open,1.65)};}
 export function setVoxShape(p,x,y,active=true){const s=p.vox||(p.vox=newVoxState());Object.assign(s,voxShape(x,y,active));return s;}
 export function voxCanSwallow(p,e,lineClear=()=>true){
@@ -11,7 +11,7 @@ export function voxCanSwallow(p,e,lineClear=()=>true){
  const a=p.face||0,dx=e.x-p.x,dy=e.y-p.y,forward=dx*Math.cos(a)+dy*Math.sin(a),side=Math.abs(-dx*Math.sin(a)+dy*Math.cos(a)),maw=p.mawMul||1,opening=p.r*(.28+.70*s.open)*Math.sqrt(maw);
  return forward>p.r*.35&&forward<p.r*1.30+e.r*.48&&side+e.r*.45<=opening&&e.mass<=p.mass*(.48+1.24*s.open)*maw&&lineClear(p.x,p.y,e.x,e.y);
 }
-export const VOX_PREY_LINGER=4;
+export const VOX_PREY_LINGER=2;
 export function leaveVoxPrey(g,e){
  const p=g.player,s=p?.vox;if(!s||e.boss||e.ancient||e.training||e.guardianBrood||e.kind==="grazer"||["organ","mine","splitter"].includes(e.labKind))return false;
  (s.prey||(s.prey=[])).push({...e,mass:Math.min(Math.max(5,e.mass),p.mass*.62),r:Math.min(e.r,p.r*.76),vx:(e.vx||0)*.28,vy:(e.vy||0)*.28,flash:0,tell:0,labTell:0,life:VOX_PREY_LINGER,bodyRig:null,defeated:true});
@@ -63,6 +63,30 @@ export function advanceVoxTail(p,dt){
 }
 // Render the swim stroke on top of the physical chain, without feeding the
 // visual offsets back into the solver. Both coordinates remain world-based.
+// The lateral fins are the primary propulsors; the rope tail is passive
+// apart from its existing gentle travelling wave. Drive responds to actual
+// motion and initial acceleration, while differential strokes assist turns.
+export function advanceVoxFins(p,dt){
+ const s=p.vox;if(!s)return;const h=clamp(dt||0,0,.08),speed=Math.hypot(p.vx||0,p.vy||0),
+ moving=clamp((speed-3)/95,0,1),burst=clamp(p.bodyRig?.swimBurst||0,0,1),
+ turn=Number.isFinite(s.finHeading)?angleDelta(p.face||0,s.finHeading):0;
+ s.finHeading=p.face||0;
+ s.finTurn=(s.finTurn||0)+(clamp(turn/Math.max(.001,h)*.16,-1,1)-(s.finTurn||0))*(1-Math.exp(-h*12));
+ const drive=Math.max(moving,Math.abs(s.finTurn)*.65),rate=drive*(1.65+2.1*burst);
+ s.finDrive=(s.finDrive||0)+(drive-(s.finDrive||0))*(1-Math.exp(-h*(drive>(s.finDrive||0)?18:7)));
+ s.finPhase=((s.finPhase||0)+TAU*rate*h)%TAU;
+}
+export function voxFinGeometry(p,side){
+ const s=p.vox||{},drive=clamp(s.finDrive||0,0,1),phase=s.finPhase||0,turn=clamp(s.finTurn||0,-1,1),
+ span=1.18+Math.min(3,formLevels(p).medusoid)*.15,
+ power=clamp(drive*(1+side*turn*.32),0,1.25),shift=side*turn*.16*drive;
+ // Sweep backwards on the power stroke, fold inward on recovery, with
+ // a phase delay toward the trailing edge to make a travelling membrane wave.
+ const deform=(x,y)=>{const u=clamp((y-.44)/Math.max(.1,span-.44),0,1),phi=phase+1.7*x;
+  return {x:x+u*power*(.39*Math.sin(phi)-shift),y:side*(y+u*power*(.30*Math.cos(phi)+.13*Math.sin(phi-.9)))};
+ };
+ return {deform,span,side};
+}
 export function voxTailPoints(p){
  const a=p.face||0,ca=Math.cos(a),sa=Math.sin(a),r=p.r,rig=p.vox?.tailRig,
  length=2.7+Math.min(4,formLevels(p).serpentine)*.38,phase=p.bodyRig?.swimPhase||0,amplitude=p.bodyRig?.swimAmplitude??0;
@@ -126,7 +150,14 @@ export function drawVoxPlayer(c,p,st,time,theme){
  function smoothEdge(edge){for(let i=1;i<edge.length-1;i++){const q=edge[i],next=edge[i+1];c.quadraticCurveTo(q.x,q.y,(q.x+next.x)/2,(q.y+next.y)/2);}const q=edge.at(-1);c.lineTo(q.x,q.y);}
  c.beginPath();c.moveTo(edges[0][0].x,edges[0][0].y);smoothEdge(edges[0]);c.quadraticCurveTo(tip.x,tip.y,edges[1].at(-1).x,edges[1].at(-1).y);smoothEdge([...edges[1]].reverse());membrane(col(48,.20),col(80,.30),.025);
  for(let i=1;i<points.length;i++){const q=points[i],prev=points[i-1],n=normals[i],w=widthAt(i/segments)*.82;line(prev.x,prev.y,q.x,q.y,col(76,.22),.026);if(forms.serpentine&&i%2===0)line(q.x-n.x*w,q.y-n.y*w,q.x+n.x*w,q.y+n.y*w,col(83,.42),.035);}
- for(const side of [-1,1]){const sway=.13*Math.sin(phase-side*.2)*speed,span=1.18+Math.min(3,forms.medusoid)*.15;c.beginPath();c.moveTo(.08,side*.52);c.bezierCurveTo(-.14,side*(span+sway),-.58,side*(span+.22),-1.04,side*(span-.1));c.quadraticCurveTo(-.90,side*.72,-1.26,side*(.83+sway));c.quadraticCurveTo(-.86,side*.50,-.61,side*.35);membrane(col(50,.19),col(82,.32));for(let j=0;j<3;j++){c.beginPath();c.moveTo(-.23-j*.18,side*.48);c.quadraticCurveTo(-.35-j*.24,side*.85,-.50-j*.22,side*(span-.04));c.strokeStyle=col(82,.23);c.lineWidth=.022;c.stroke();}}
+ for(const side of [-1,1]){
+  const {deform,span}=voxFinGeometry(p,side),xy=(x,y)=>{const q=deform(x,y);return [q.x,q.y];};
+  c.beginPath();c.moveTo(...xy(.08,.52));c.bezierCurveTo(...xy(-.14,span),...xy(-.58,span+.22),...xy(-1.04,span-.1));
+  c.quadraticCurveTo(...xy(-.90,.72),...xy(-1.26,.83));c.quadraticCurveTo(...xy(-.86,.50),...xy(-.61,.35));membrane(col(50,.19),col(82,.32));
+  // Internal membrane ribs bend with the same stroke instead of sliding
+  // independently of the skin.
+  for(let j=0;j<3;j++){c.beginPath();c.moveTo(...xy(-.23-j*.18,.48));c.quadraticCurveTo(...xy(-.35-j*.24,.85),...xy(-.50-j*.22,span-.04));c.strokeStyle=col(82,.23);c.lineWidth=.022;c.stroke();}
+ }
  const gr=c.createLinearGradient(-1,0,1.15,0);gr.addColorStop(0,col(38,.18));gr.addColorStop(.55,col(57,.32));gr.addColorStop(1,col(65,.23));
  c.beginPath();c.moveTo(1.10,-wide);c.bezierCurveTo(.50,-.88,-.52,-.79,-1.35,-.17);c.quadraticCurveTo(-1.53,0,-1.35,.17);c.bezierCurveTo(-.52,.79,.50,.88,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane(gr,col(80,.48));
  // Visible inner vocal chambers and gill rakers.

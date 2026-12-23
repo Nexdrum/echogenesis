@@ -1,4 +1,4 @@
-import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,advanceVoxTail,resetVoxTail,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
+import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,advanceVoxTail,advanceVoxFins,resetVoxTail,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
 import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,carryPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
@@ -1127,7 +1127,7 @@ export class Game {
     if(length<.01&&Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
     if(p.weaponId==="vox"){advanceVoxMotion(p,x,y,dt);}else if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
     p.iframes=Math.max(0,p.iframes-dt);
-    p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();advanceBodyRig(p,moveDt);if(p.vox)advanceVoxTail(p,moveDt);
+    p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();advanceBodyRig(p,moveDt);if(p.vox){advanceVoxTail(p,moveDt);advanceVoxFins(p,moveDt);}
     if(p.weaponId==="arco"&&this.arco){advanceArco(this.arco,x,y,p.x-prevX,p.y-prevY,dt);if(!this.won&&!this.over&&!this.pendingEvolve){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;arcoCombat(this,this.arco,st,dt,this.music.resonatorGridState?.());updateArcoWaves(this,this.arco,moveDt);}else this.releaseArcoStrings();}
   }
   _step(dt) {
