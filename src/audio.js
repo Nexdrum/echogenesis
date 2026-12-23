@@ -360,7 +360,7 @@ export class FluxMusic {
 
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
-    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root,scale:z.scale};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);this._scheduleSequencePreview(entry);
+    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root,scale:z.scale};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);this._scheduleSequencePreview(entry);this._scheduleCornu(entry);
     const bar = Math.floor(s / 16) % 4;
     if (this.onBeat) {
       const delayMs = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -739,7 +739,7 @@ export class FluxMusic {
   _queuePendingPolyDrums(e){if(!this.polyrhythmMode||!this.polyPendingPads.size||e.t<this.ctx.currentTime+.003)return;for(const pad of this.polyPendingPads)this._schedulePolyDrum(pad,e);this.polyPendingPads.clear();}
   takePolyDrums(now=this.resonatorAudibleTime()){if(!Number.isFinite(now))return [];const due=[];while(this.polyDrumQueue.length&&this.polyDrumQueue[0].t<=now){const e=this.polyDrumQueue.shift();if(now-e.t<.25)due.push(e);}return due;}
   clearPolyDrums(){const now=this.ctx?.currentTime;for(const e of this.polyDrumQueue||[])if(e.playTime>now)e.cancel?.();this.polyDrumQueue=[];this.polyPendingPads?.clear();this.polyPlayedPads?.clear();}
-  _resetResonatorGrid(){this.clearPolyDrums();this.setResonatorMode(null);this.resonatorGrid=[];}
+  _resetResonatorGrid(){this.stopCornuHold();this.cornuPlayed=new Map();this.clearPolyDrums();this.setResonatorMode(null);this.resonatorGrid=[];}
   setResonatorMode(mode,initial=true){
     if(mode&&mode===this.resonatorMode)return;
     const now=this.ctx?.currentTime;
@@ -817,6 +817,42 @@ export class FluxMusic {
     for(let i=history.length-1;i>=0;i--)if(history[i].t<=now)return history[i].index;
     return null;
   }
+  // Combat and preview share the lookahead transport. Only the first attack
+  // can be late; all following notes use the backing track's exact onset.
+  startCornuHold(player,profile){
+    if(!this.ctx||!player?.sequence)return false;
+    if(this.cornuHold?.player===player)return true;
+    this.stopCornuHold();const now=this.ctx.currentTime,heard=this.resonatorAudibleTime()??now;
+    this.cornuPlayed=this.cornuPlayed||new Map();
+    this.cornuHold={player,profile,queue:[]};
+    const latest=this.resonatorGrid.filter(e=>e.t<now+.006).at(-1);
+    if(latest&&heard-latest.t<=Math.min(.045,this._gridTapWindow(latest,heard))&&latest.t>=heard-.045)this._scheduleCornu(latest,true);
+    for(const e of this.resonatorGrid)if(e.t>=now+.006)this._scheduleCornu(e);
+    return true;
+  }
+  stopCornuHold(){
+    const hold=this.cornuHold;this.cornuHold=null;if(!hold)return;
+    const now=this.ctx?.currentTime??Infinity;
+    for(const e of hold.queue)if(e.playTime>now){e.cancel?.();this.cornuPlayed?.delete(e.id);}
+  }
+  _scheduleCornu(entry,initialLate=false){
+    const hold=this.cornuHold;if(!hold||!this.ctx)return;
+    const now=this.ctx.currentTime;
+    if(!initialLate&&entry.t<now+.006)return;
+    const played=this.cornuPlayed||(this.cornuPlayed=new Map());
+    for(const [id,t] of played)if(t<now-3)played.delete(id);
+    if(played.has(entry.id))return;
+    const positions=activeSequencePositions(hold.player,hold.profile),index=sequenceIndex(entry,positions),note=hold.player.sequence[index];
+    if(!positions.includes(index)||!note?.enabled)return;
+    const playTime=initialLate?Math.max(entry.t,now+.004):entry.t;
+    const cancel=this.sequenceVoice(entry,note.pitch,note.component,"cornu",1,playTime);
+    played.set(entry.id,playTime);
+    hold.queue.push({...entry,playTime,audioScheduled:true,cancel});hold.queue.sort((a,b)=>a.t-b.t);
+  }
+  takeCornuShots(now=this.resonatorAudibleTime()){
+    const q=this.cornuHold?.queue;if(!q||!Number.isFinite(now))return [];
+    const due=[];while(q.length&&q[0].t<=now){const e=q.shift();if(now-e.t<.25)due.push(e);}return due;
+  }
   cornuNote(entry,pitch,component=null){this.sequenceVoice(entry,pitch,component,"cornu");}
   arcoAccent(entry,pitch,component,string){this.sequenceVoice(entry,pitch,component,["arcoLow","arcoMid","arcoHigh"][string]);}
   sequenceVoice(entry,pitch,component,kind,volume=1,at=null,output=null){
@@ -828,9 +864,10 @@ export class FluxMusic {
       f.type="lowpass";f.Q.value=1.1+mod.drive*.8;f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+.025);f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
       g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(peak*volume,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+duration);
       if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper(),k=1+mod.drive*2.5;sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(k*(i/64-1))/Math.tanh(k));f.connect(sh);sh.connect(g);}else f.connect(g);g.connect(out);
-      const make=(wave,hz,mix)=>{const o=c.createOscillator(),level=c.createGain();o.type=wave;o.frequency.value=hz;level.gain.value=mix;o.connect(level);level.connect(f);o.start(t);o.stop(t+duration+.02);};
+      const voices=[];const make=(wave,hz,mix)=>{const o=c.createOscillator(),level=c.createGain();o.type=wave;o.frequency.value=hz;level.gain.value=mix;o.connect(level);level.connect(f);o.start(t);o.stop(t+duration+.02);voices.push(o);};
       const waveform=this.theme.audio==="metal"&&kind==="hybrid"?"sawtooth":type,chorus=mod.chorus*.25;
       make(waveform,freq,1-chorus);if(chorus>.005)make(waveform,freq*Math.pow(2,9/1200),chorus);
+      return ()=>{for(const o of voices)try{o.stop(c.currentTime);}catch{}};
     }catch(error){console.warn("Sequence voice",error);}
   }
   weaponNote(id){

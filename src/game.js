@@ -1,4 +1,4 @@
-import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect} from "./sequence.js";
+import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,carryPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
 import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,resonatorVolleyMode,resonatorImpact,resonatorDrain,drawResonatorPool,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
@@ -489,10 +489,10 @@ export class Game {
   // Resolve the actual touch timestamp against the same centered selection
   // clock as the outline, never an earlier frame or previous locked color.
   beginAim(at){const p=this.player;if(!p||p.weaponId!=="resonator"||this.aim.active)return;lockResonator(p,resonatorRhythm(this.music,this.rhythm,at));this.aim.active=true;this.music.setResonatorMode?.(p.resonatorMode);}
-  setAim(x,y){const d=Math.hypot(x,y);if(d>.01){const start=!this.aim.active;this.aim={x:x/d,y:y/d,active:true};if(this.player){this.player.aimFace=Math.atan2(y,x);if(start&&this.player.weaponId==="resonator"){lockResonator(this.player,resonatorRhythm(this.music,this.rhythm));this.music.setResonatorMode?.(this.player.resonatorMode);}}}/* Neutral stick retains the last valid direction and active trigger. Only releaseAim ends the hold. */}
+  setAim(x,y){const d=Math.hypot(x,y);if(d>.01){const start=!this.aim.active;this.aim={x:x/d,y:y/d,active:true};if(this.player){this.player.aimFace=Math.atan2(y,x);if(start&&this.player.weaponId==="cornu")this.music.startCornuHold?.(this.player,this.meta?.profile);if(start&&this.player.weaponId==="resonator"){lockResonator(this.player,resonatorRhythm(this.music,this.rhythm));this.music.setResonatorMode?.(this.player.resonatorMode);}}}/* Neutral stick retains the last valid direction and active trigger. Only releaseAim ends the hold. */}
   suspendMutationAim(){const p=this.player;if(!this.aim.active||p?.weaponId!=="resonator"||!p.resonatorMode)return false;if(!this.mutationAimSuspended){this.mutationAimSuspended=true;this.music.setResonatorMode?.(null);releaseWeaponVisual(p);}return true;}
   resumeMutationAim(){if(!this.mutationAimSuspended)return false;this.mutationAimSuspended=false;const p=this.player;if(!this.aim.active||p?.weaponId!=="resonator"||!p.resonatorMode)return false;this.music.setResonatorMode?.(p.resonatorMode,false);p.resonatorFallbackStep=resonatorRhythm(this.music,this.rhythm).step;p.resonatorFallbackFirst=false;p.weaponCd=0;return true;}
-  releaseAim(commit=false){this.mutationAimSuspended=false;if(commit&&this.aim.active&&this.player?.weaponId==="resonator"&&this.music.endResonatorHold)this.music.endResonatorHold(Math.atan2(this.aim.y,this.aim.x));else this.music.setResonatorMode?.(null);this.aim.active=false;releaseResonator(this.player);releaseWeaponVisual(this.player);}
+  releaseAim(commit=false){this.music.stopCornuHold?.();this.mutationAimSuspended=false;if(commit&&this.aim.active&&this.player?.weaponId==="resonator"&&this.music.endResonatorHold)this.music.endResonatorHold(Math.atan2(this.aim.y,this.aim.x));else this.music.setResonatorMode?.(null);this.aim.active=false;releaseResonator(this.player);releaseWeaponVisual(this.player);}
   slotCapacity(){return this.tutorial||this.hard?1:weaponSlotCapacity(this.meta?.profile);}
   loadout(){const p=this.player;if(!p)return [];if(!Array.isArray(p.weaponSlots))p.weaponSlots=p.weaponId?[p.weaponId]:[];return p.weaponSlots;}
   needsReplacement(id){const slots=this.loadout();return !this.tutorial&&!slots.includes(id)&&slots.length>=this.slotCapacity();}
@@ -559,7 +559,7 @@ export class Game {
   _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events)recordPolyHit(this.poly,entry,entry.pad,1);polyStep(this,this.music.resonatorGridState?.(),st);for(const entry of events){markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,this.player.sequence?instrumentBeatStats(st,entry):componentForEntry(this,st,entry));}}
   _attackWeapon(dt){
     if(this.pendingEvolve||this.mutationAimSuspended||["polyrhythm","arco"].includes(this.player?.weaponId))return;
-    const p=this.player;if(p.weaponId==="cornu"){const entry=this.music.resonatorGridState?.()||{id:Math.floor(this.time/.125),step:Math.floor(this.time/.125)%16,bar:Math.floor(this.time/2)%2};if(this.cornuLastGrid===entry.id)return;this.cornuLastGrid=entry.id;if(!this.aim.active)return;const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;const aim=Math.atan2(this.aim.y,this.aim.x);p.aimFace=aim;fireCornu(this,entry,st,cornuApertures(p,this.motionTime,this.beatPulse,aim));return;}
+    const p=this.player;if(p.weaponId==="cornu"){if(!this.aim.active)return;let entries;if(this.music.ctx&&this.music.takeCornuShots){this.music.startCornuHold(p,this.meta?.profile);entries=this.music.takeCornuShots();}else{const entry=this.music.resonatorGridState?.()||{id:Math.floor(this.time/.125),step:Math.floor(this.time/.125)%16,bar:Math.floor(this.time/2)%2};if(this.cornuLastGrid===entry.id)return;this.cornuLastGrid=entry.id;entries=[entry];}if(!entries.length)return;const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;const aim=Math.atan2(this.aim.y,this.aim.x);p.aimFace=aim;for(const entry of entries)fireCornu(this,entry,st,cornuApertures(p,this.motionTime,this.beatPulse,aim));return;}
     p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
     const resonating=p.weaponId==="resonator",rr=resonating?resonatorRhythm(this.music,this.rhythm):null;let volley=null;
     if(!this.aim.active){releaseWeaponVisual(p);releaseResonator(p);p.prismTarget=null;p.prismCharge=0;p.prismNodes={};if(resonating&&rr.clocked)volley=this.music.takeResonatorShot();if(!volley)return;}
@@ -865,7 +865,7 @@ export class Game {
     if(this.won||this.over)return;
     if(!this.tutorial&&this.runRecord?.startedAtZero&&this.runRecord.peakPressure<2)this._awardSlot('low-pressure-victory');
     if(!this.tutorial&&this.meta){this.meta.victory();this.ui.metaChanged?.();}
-    this.won=true;this.postAscension=false;this.ascendT=0;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
+    this.won=true;this.releaseAim();this.postAscension=false;this.ascendT=0;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
     this.music.setBoss(false);this.music.setPressure(0);this.music.chime("win");
     this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];
     this.player.vx=this.player.vy=0;
@@ -1628,7 +1628,7 @@ export class Game {
 
   _die() {
     if(this.over)return;
-    this.over = true;this.releaseArcoStrings();this.ui.hud(this._hudState());
+    this.over = true;this.releaseAim();this.releaseArcoStrings();this.ui.hud(this._hudState());
     this.music.setBoss(false);this.music.gameover();
     this._burst(this.player.x, this.player.y, "#ff6b81", 60, 500);
     setTimeout(() => this.ui.over(this._scoreTotal(), this.maxCombo, this.zone,this.runSuperDNA,!!this.labyrinth), 900);
@@ -1698,6 +1698,7 @@ export class Game {
     this.arcoRenderStage="projectiles";for(const s of this.shots){
       if(![s.x,s.y,s.r,s.angle??0].every(Number.isFinite)||s.r<0)continue;
       if(s.organ==="resonator"){drawResonatorProjectile(ctx,s);continue;}
+      if(s.organ==="cornu"||s.organ==="polyrhythm"){drawDirectionalWave(ctx,s,themedHue(s.hue??45,theme),this.time);continue;}
       if(s.stats?.component)drawComponentEffect(ctx,s.stats.component,s.x,s.y,s.r+3,this.time,true);
       const hue=themedHue(s.hue??45,theme),a=s.angle??0;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(a);
       const radius=s.acid?17:s.organ==="cornu"?22:13,grd=ctx.createRadialGradient(0,0,0,0,0,radius);

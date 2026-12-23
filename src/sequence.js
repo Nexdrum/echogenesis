@@ -60,7 +60,7 @@ export function componentImpact(g,e,hit,st,angle){const c=st.component;if(!c)ret
 }
 export function fireCornu(g,entry,base,roots){const p=g.player,positions=activeSequencePositions(p,g.meta?.profile),note=noteAt(p.sequence,entry,positions);if(!note?.enabled)return false;const st=componentStats(instrumentBeatStats(base,entry),note.component),appearance=describeComponent(note.component),aim=Math.atan2(g.aim.y,g.aim.x),active=positions.filter(i=>p.sequence[i]?.enabled).length,barCount=positions.some(i=>i>=16)?2:1,energy=Math.pow(4*barCount/Math.max(1,active),.55),split=Math.min(7,1+2*Math.ceil(strength(note.component?.fission))),speed=700*(base.propagation||1);
  for(const root of roots.slice(0,st.count)){if(!g._lineClear(p.x,p.y,root.x,root.y))continue;for(let j=0;j<split;j++){const angle=aim+(j-(split-1)/2)*.14,range=st.reach;g.shots.push({x:root.x,y:root.y,launchX:p.x,launchY:p.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,angle,r:10,hue:appearance.hue,organ:"cornu",dmg:st.damage*energy/Math.sqrt(split),stats:st,pierceLeft:st.pierce,hit:new Set(),remaining:range,life:range/speed});}}
- p.cornuFlash={time:g.time,hue:appearance.hue,ids:roots.slice(0,st.count).map(q=>q.id)};g.music.cornuNote?.(entry,note.pitch,note.component);return true;
+ p.cornuFlash={time:g.time,hue:appearance.hue,ids:roots.slice(0,st.count).map(q=>q.id)};if(!entry.audioScheduled)g.music.cornuNote?.(entry,note.pitch,note.component);return true;
 }
 
 // Small deterministic timbre offsets retain the instrument's identity. Fused
@@ -85,6 +85,44 @@ export function drawComponentEffect(c,component,x,y,r,time=0,projectile=false){
    else if(shape==="flame"){c.moveTo(x-tx*w*.5,y-ty*w*.5);c.quadraticCurveTo(x+dx*w*.45-tx*w*.65,y+dy*w*.45-ty*w*.65,x+dx*w*1.45+tx*w*.16,y+dy*w*1.45+ty*w*.16);c.quadraticCurveTo(x+dx*w*.35+tx*w*.8,y+dy*w*.35+ty*w*.8,x+tx*w*.5,y+ty*w*.5);c.closePath();c.fill();}
    else if(shape==="bolt"){c.moveTo(x-tx*w*.7,y-ty*w*.7);c.lineTo(x+dx*w*.7,y+dy*w*.7);c.lineTo(x-dx*w*.2+tx*w*.25,y-dy*w*.2+ty*w*.25);c.lineTo(x+tx*w*.7+dx*w*.55,y+ty*w*.7+dy*w*.55);c.stroke();}
    else{c.moveTo(x-tx*w*.4,y-ty*w*.4);c.lineTo(x+dx*w,y+dy*w);c.lineTo(x+tx*w*.4,y+ty*w*.4);if(shape==="crystal"){c.lineTo(x-dx*w*.38,y-dy*w*.38);c.closePath();}c.stroke();}
+  }
+ }
+ c.restore();
+}
+
+
+// Directional pressure front: every moving instrument shot has the same
+// open wave silhouette. Elemental effects trace its edge or trail behind it,
+// never surround it with a closed ring. Radial Arco/Pad waves are unaffected.
+export function drawDirectionalWave(c,shot,hue,time=0){
+ const {x,y,r}=shot;if(![x,y,r,hue,time,shot.angle??0].every(Number.isFinite)||r<=0)return;
+ const style=shot.polyStyle,depth=Math.max(2.5,r*(style==="heavy"?.62:.5)),width=style==="heavy"?3.0:style==="rapid"?1.45:2.3,
+ component=shot.stats?.component,traits=Object.keys(component||{}).filter(k=>VISUALS[k]&&component[k]>0),
+ color=traits.length===1?VISUALS[traits[0]][0]:"hsl("+hue+",82%,70%)";
+ const point=(a,offset=0,scale=1)=>[Math.cos(a)*depth+offset,Math.sin(a)*r*scale];
+ const trace=(offset,scale,stroke,w,alpha)=>{c.globalAlpha=alpha;c.strokeStyle=stroke;c.lineWidth=w;c.beginPath();c.ellipse(offset,0,depth,r*scale,0,-Math.PI/2,Math.PI/2);c.stroke();};
+ c.save();c.translate(x,y);c.rotate(shot.angle??0);c.lineCap="round";c.lineJoin="round";
+ trace(-depth*1.25,.82,color,width*.75,.18);trace(-depth*.63,.92,color,width*.85,.32);
+ trace(0,1,color,width*2.5,.12);trace(0,1,color,width,.77);
+ trace(.5,.97,"#fff5e0",Math.max(.55,width*.36),.34);
+ for(let j=0;j<traits.length;j++){
+  const [tint,shape]=VISUALS[traits[j]],shift=-j*Math.min(1.5,depth*.15),n=Math.max(3,Math.min(9,Math.ceil(r/2))),size=Math.max(1.5,r*.27);
+  c.strokeStyle=tint;c.fillStyle=tint;c.globalAlpha=.82;c.lineWidth=Math.max(.8,width*.5);
+  if(shape==="echo"){trace(-depth*(1.4+j*.24),.87,tint,width*.7,.55);continue;}
+  if(shape==="swirl"){c.beginPath();for(let k=0;k<=12;k++){const a=-Math.PI/2+k*Math.PI/12,[px,py]=point(a,shift-depth*.55);const dx=Math.sin(a*5-time*12+j)*size*.5;if(k===0)c.moveTo(px+dx,py);else c.lineTo(px+dx,py);}c.stroke();continue;}
+  for(let i=0;i<n;i++){
+   const a=-Math.PI*.46+Math.PI*.92*(i+.5)/n,[px,py]=point(a,shift),w=size*(.8+.2*Math.sin(time*19+i*2.7+j)),side=Math.sin(a);
+   c.beginPath();
+   if(shape==="flame"){
+    c.moveTo(px,py-w*.45);c.quadraticCurveTo(px-w*.65,py-w*.7,px-w*2.1,py+side*w*.42);c.quadraticCurveTo(px-w*.35,py+w*.8,px,py+w*.45);c.closePath();c.fill();
+   }else if(shape==="bubble"){
+    // Fine trailing droplets, not a circular projectile outline.
+    c.moveTo(px-w*.2,py);c.quadraticCurveTo(px-w*.8,py-w*.5,px-w*1.8,py+side*w*.45);c.stroke();
+   }else if(shape==="bolt"){
+    c.moveTo(px,py-w*.35);c.lineTo(px-w*.7,py+w*.4);c.lineTo(px-w*.95,py-w*.25);c.lineTo(px-w*1.7,py+w*.2);c.stroke();
+   }else{
+    c.moveTo(px,py-w*.45);c.lineTo(px-w*1.3,py+side*w*.25);c.lineTo(px,py+w*.45);c.stroke();
+   }
   }
  }
  c.restore();

@@ -53,3 +53,22 @@ test("preview uses actual transport, loops, preserves rests, and stops without f
  m.stopSequencePreview();assert.equal(bus.gain.value,0);assert.equal(m.sequencePreviewIndex(5),null);const n=calls.length;m._scheduleSequencePreview(entry(50,1,3));assert.equal(calls.length,n);
 });
 test("preview dispatches percussion layers and bowed layer auditions",async()=>{const {FluxMusic}=await import("../src/audio.js"),m=new FluxMusic(),profile={achievements:SLOT_ACHIEVEMENTS.map(a=>a.id)},p={weaponId:"polyrhythm",sequence:newSequence(profile)},calls=[];m.ctx={currentTime:0,createGain:()=>({gain:{value:1},connect(){}})};m.weaponInstrumentBus={};m.polyCymbal=(style,c,v,t)=>calls.push(style);m.sequenceVoice=(e,p,c,kind)=>calls.push(kind);m.startSequencePreview(p,profile);for(let i=0;i<4;i++)m._scheduleSequencePreview({id:i+1,step:i,bar:0,t:1+i*.1});assert.deepEqual(calls,["heavy","rapid","hybrid","rapid"]);p.weaponId="arco";for(let i=4;i<8;i++)m._scheduleSequencePreview({id:i+1,step:i,bar:0,t:1+i*.1});assert.deepEqual(calls.slice(4),["previewLow","previewHigh","previewMid","previewHigh"]);});
+
+test("Cornu hold schedules subsequent audio exactly on grid, only first late note is forgiven, and release cancels unheard future notes",async()=>{
+ const {FluxMusic}=await import("../src/audio.js"),m=new FluxMusic(),profile={achievements:SLOT_ACHIEVEMENTS.map(a=>a.id)},p={weaponId:"cornu",sequence:newSequence(profile)},calls=[],cancelled=[];
+ m.ctx={currentTime:1.03};m.resonatorAudibleTime=()=>m.ctx.currentTime-.02;m.sequenceVoice=(e,p,c,k,v,at)=>{calls.push({id:e.id,at,p});return ()=>cancelled.push(e.id);};
+ const e=(id,step,t)=>({id,step,t,bar:0,period:.5,swing:0,root:48,chord:[0,4,7]});
+ m.resonatorGrid=[e(1,0,1),e(2,1,1.125),e(3,2,1.25)];p.sequence[2].enabled=false;
+ assert.ok(m.startCornuHold(p,profile));assert.deepEqual(calls.map(x=>x.id),[1,2]);assert.ok(Math.abs(calls[0].at-1.034)<1e-9);assert.equal(calls[1].at,1.125);
+ assert.equal(m.takeCornuShots().length,1);assert.equal(m.takeCornuShots().length,0);m._scheduleCornu(e(2,1,1.125));assert.equal(calls.length,2);
+ m.ctx.currentTime=1.15;assert.equal(m.takeCornuShots()[0].id,2);m._scheduleCornu(e(4,3,1.375));assert.equal(calls.at(-1).at,1.375);m.stopCornuHold();assert.deepEqual(cancelled,[4]);assert.deepEqual(m.takeCornuShots(),[]);
+ m.ctx.currentTime=1.16;assert.ok(m.startCornuHold(p,profile));assert.equal(calls.filter(c=>c.id===2).length,1);m.stopCornuHold();
+});
+test("scheduled Cornu projectiles do not retrigger audio on simulation frames",()=>{
+ const p={x:0,y:0,sequence:newSequence()},notes=[],g={player:p,aim:{x:1,y:0},music:{cornuNote:()=>notes.push(1)},shots:[],time:1,_lineClear:()=>true};
+ assert.ok(fireCornu(g,{id:1,step:0,bar:0,audioScheduled:true},{count:1,damage:85,reach:650,pierce:0},[{x:10,y:0,id:0}]));assert.equal(g.shots.length,1);assert.equal(notes.length,0);
+});
+test("Cornu and all three colony projectile styles keep open directional wave fronts even with fused traits",async()=>{
+ const {drawDirectionalWave}=await import("../src/sequence.js");let ellipses=[],paths=0;const c={save(){},restore(){},translate(){},rotate(){},beginPath(){},ellipse(...args){assert.ok(args.every(Number.isFinite));ellipses.push(args);},moveTo(...v){assert.ok(v.every(Number.isFinite));},lineTo(...v){assert.ok(v.every(Number.isFinite));},quadraticCurveTo(...v){assert.ok(v.every(Number.isFinite));paths++;},stroke(){},fill(){},closePath(){},arc(){throw Error("directional wave must not use circles");}};
+ for(const [style,r] of [[undefined,10],["heavy",12],["hybrid",8],["rapid",5]]){ellipses=[];drawDirectionalWave(c,{x:2,y:3,r,angle:1,polyStyle:style,stats:{component:{inferno:1,venom:1,frost:1,echo:1,vortex:1,chain:1}}},32,1);assert.ok(ellipses.length>=5);assert.ok(ellipses.every(e=>Math.abs(e[6]-e[5]-Math.PI)<1e-9));}assert.ok(paths>0);
+});
