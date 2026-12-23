@@ -1,4 +1,4 @@
-import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
+import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
 import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,carryPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
@@ -360,7 +360,7 @@ export class Game {
   }
 
   _buildWorld() {
-    if(this.player?.vox)this.player.vox.waves=[];
+    if(this.player?.vox){this.player.vox.waves=[];this.player.vox.prey=[];}
     this.poly=carryPolyState(this.poly,this.player);
     if(this.runRecord)this.runRecord.maxPressureSeconds=0;
     const z = this.zone;
@@ -486,7 +486,7 @@ export class Game {
   }
 
   setSteering(x,y){this.pointer.x=x;this.pointer.y=y;this.pointer.down=true;this.moveVector=null;}
-  setMoveVector(x,y){this.moveVector={x,y};this.pointer.down=true;if(this.player?.weaponId==="vox"&&Math.hypot(x,y)>.01)this.player.face=Math.atan2(y,x);}
+  setMoveVector(x,y){this.moveVector={x,y};this.pointer.down=true;}
   releaseSteering(hard=false){this.pointer.down=false;this.moveVector=null;if(hard&&this.player){this.player.vx=0;this.player.vy=0;}}
   // Resolve the actual touch timestamp against the same centered selection
   // clock as the outline, never an earlier frame or previous locked color.
@@ -748,7 +748,7 @@ export class Game {
     if(this.player.choirUntil>this.time)dmg*=mastery(this.player,'choir')?2:1+.12*(this.player.choir||0);
     if(e.kind==='bulwark')dmg*=.68+.32*bypass;if(e.kind==='prismback'&&e.tell<=0)dmg*=.64+.36*bypass;if(e.labKind==='carapace')dmg*=.48+.52*bypass;
     if(e.boss){if(e.architect&&this.critters.some(c=>c.labKind==="organ"&&c.mass>0))dmg*=.24+.12*bypass;if(e.shellT>0)dmg*=.22+.78*bypass;if(e.recovery>0)dmg*=1.35;const dealt=Math.min(e.hp,dmg);e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0){if(e.architect&&e.labPhase<2)this._nextArchitectPhase(e);else this._killCritter(e,true);}return dealt;}
-    if(e.mass-dmg<=4){const dealt=Math.min(e.mass,dmg);this._killCritter(e,true);return dealt;}
+    if(e.mass-dmg<=4){const dealt=Math.min(e.mass,dmg);if(this.player.weaponId!=="vox"||!leaveVoxPrey(this,e))this._killCritter(e,true);return dealt;}
     e.mass -= dmg;
     e.flash = 1;
     const kbScale = 1 / (1 + e.mass / 120);
@@ -897,7 +897,7 @@ export class Game {
     const lab=this.labyrinth,old=this._room();if(old&&old.visited)old.food=this.foods.filter(f=>!f.ambient).map(f=>({...f}));
     const room=lab.rooms[id],fresh=!room.visited;lab.current=id;room.visited=true;lab.transition=.65;
     this.music.clearPolyDrums?.();this.releaseArcoStrings();if(this.arco)this.arco.waves=[];this.critters=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.particles=[];this.floaters=[];this.gates=[];this.foods=room.food.map(f=>({...f}));this.boss=null;
-    const p=this.player;if(p.vox)p.vox.waves=[];const door=room.links.find(l=>l.to===from),spawn=door?roomPoint(room,door.x-door.nx*105,door.y-door.ny*105,60):room.center;
+    const p=this.player;if(p.vox){p.vox.waves=[];p.vox.prey=[];}const door=room.links.find(l=>l.to===from),spawn=door?roomPoint(room,door.x-door.nx*105,door.y-door.ny*105,60):room.center;
     Object.assign(p,spawn,{vx:0,vy:0,iframes:Math.max(p.iframes||0,1.25),trail:[],prismTarget:null,prismCharge:0,prismNodes:{}});this.poly=carryPolyState(this.poly,p);initWeaponVisual(p);resetBodyRig(p);this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.05;
     const rng=seededRoomRandom(room.seed);this.habitat=[];this.motes=[];
     for(let i=0;i<room.cells.length*12;i++){const q=randomRoomPoint(room,rng,60);this.habitat.push({...q,s:24+rng()*75,kind:[["rib","flesh","pods","bloom","kelp"],["crystal","arch","coral","rock","pods"],["vent","shelf","rock","grass","flesh"]][room.theme][i%5],hue:[290,178,28][room.theme]+rng()*35,seed:rng()*TAU,angle:rng()*TAU,layer:i%3===0?.68:1});}
@@ -1125,7 +1125,7 @@ export class Game {
     p.x=nx;p.y=ny;p.vx=tx+(oldX-tx)*decay;p.vy=ty+(oldY-ty)*decay;
     this._contain(p,Math.max(this.labyrinth?24:40,p.r+8));
     if(length<.01&&Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
-    if(p.weaponId==="vox"){if(length>.01)p.face=Math.atan2(y,x);}else if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
+    if(p.weaponId==="vox"){advanceVoxMotion(p,x,y,dt);}else if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
     p.iframes=Math.max(0,p.iframes-dt);
     p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();advanceBodyRig(p,moveDt);
     if(p.weaponId==="arco"&&this.arco){advanceArco(this.arco,x,y,p.x-prevX,p.y-prevY,dt);if(!this.won&&!this.over&&!this.pendingEvolve){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;arcoCombat(this,this.arco,st,dt,this.music.resonatorGridState?.());updateArcoWaves(this,this.arco,moveDt);}else this.releaseArcoStrings();}
@@ -1179,7 +1179,7 @@ export class Game {
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // Touch target is active only while the primary finger is held.
-    this._movePlayer(dt);if(p.weaponId==="vox")updateVoxWaves(this,moveDt);
+    this._movePlayer(dt);if(p.weaponId==="vox"){updateVoxWaves(this,moveDt);updateVoxPrey(this,dt,moveDt);}
 
     // lure: gentle attract
     if (p.lure > 0) {
@@ -1715,7 +1715,7 @@ export class Game {
     // hostile projectiles
     this.arcoRenderStage="enemy projectiles";for(const s of this.enemyShots||[]){if(![s.x,s.y,s.r].every(Number.isFinite)||s.r<0)continue;ctx.fillStyle="#ff668b";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();ctx.strokeStyle="#ffd4e0";ctx.lineWidth=1.5;ctx.stroke();}
     // cull offscreen anatomy
-    this.arcoRenderStage="enemies";for (const e of this.critters) if([e.x,e.y,e.r].every(Number.isFinite)&&e.r>0&&Math.abs(e.x-this.cam.x)<w/zx/2+e.r*5 && Math.abs(e.y-this.cam.y)<h/zx/2+e.r*5)this._drawCritter(ctx, e, false);
+    this.arcoRenderStage="enemies";for(const e of this.player?.vox?.prey||[]){ctx.save();ctx.globalAlpha=Math.min(.58,.12+e.life*.2);drawOrganism(ctx,e,this.motionTime*.35,0,this.theme?.visual);ctx.restore();}for (const e of this.critters) if([e.x,e.y,e.r].every(Number.isFinite)&&e.r>0&&Math.abs(e.x-this.cam.x)<w/zx/2+e.r*5 && Math.abs(e.y-this.cam.y)<h/zx/2+e.r*5)this._drawCritter(ctx, e, false);
     if(this.boss){if(this.boss.architect)this._drawArchitectWarning(ctx,this.boss);else if(this.boss.ancient)this._drawAncientWarning(ctx,this.boss);else this._drawBossWarning(ctx,this.boss);}
     if(this.labyrinth)this._drawLabReward(ctx);
     // player trail + body

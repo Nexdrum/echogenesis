@@ -3,13 +3,31 @@ import {formLevels} from "./biology.js";
 import {themedHue} from "./metal.js";
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:76,range:470,interval:.25,speed:610};
-export function newVoxState(){return {open:0,front:0,active:false,waves:[],flashAt:-100,swallowAt:-100};}
-export function voxShape(x=0,y=0,active=true){x=clamp(Number(x)||0,-1,1);y=clamp(Number(y)||0,-1,1);const open=active?.28+.72*(y+1)/2:0,front=-x;return {open,front,active,halfAngle:.52+open*.72,rangeMul:1.10-.47*open,damageMul:1.13-.23*open,formants:[260+open*590,1200+front*650+open*180,2650+front*330]};}
+export function newVoxState(){return {open:0,front:0,active:false,waves:[],prey:[],jaw:0,flashAt:-100,swallowAt:-100};}
+export function voxShape(x=0,y=0,active=true){x=clamp(Number(x)||0,-1,1);y=clamp(Number(y)||0,-1,1);const open=active?.28+.72*(y+1)/2:0,front=-x;return {open,front,active,halfAngle:.52+open*.72,rangeMul:1.10-.47*open,damageMul:1.13-.23*open,formants:[190+open*720,1440+front*(930-210*open)+open*100,2750+front*520],cutoff:420+4800*Math.pow(open,1.65)};}
 export function setVoxShape(p,x,y,active=true){const s=p.vox||(p.vox=newVoxState());Object.assign(s,voxShape(x,y,active));return s;}
 export function voxCanSwallow(p,e,lineClear=()=>true){
- const s=p.vox;if(!s?.active||s.open<.32||!e||e.mass<=0||e.boss||e.ancient||e.training||e.guardianBrood||e.labKind==="organ"||e.labKind==="mine"||e.labKind==="splitter"||(e.kind==="urchin"&&e.mass>=12))return false;
+ const s=p.vox;if(!s?.active||s.open<.32||!e||e.mass<=0||e.boss||e.ancient||e.training||e.guardianBrood||e.labKind==="organ"||e.labKind==="mine"||e.labKind==="splitter"||(e.kind==="urchin"&&!e.defeated&&e.mass>=12))return false;
  const a=p.face||0,dx=e.x-p.x,dy=e.y-p.y,forward=dx*Math.cos(a)+dy*Math.sin(a),side=Math.abs(-dx*Math.sin(a)+dy*Math.cos(a)),maw=p.mawMul||1,opening=p.r*(.28+.70*s.open)*Math.sqrt(maw);
  return forward>p.r*.35&&forward<p.r*1.30+e.r*.48&&side+e.r*.45<=opening&&e.mass<=p.mass*(.48+1.24*s.open)*maw&&lineClear(p.x,p.y,e.x,e.y);
+}
+export const VOX_PREY_LINGER=4;
+export function leaveVoxPrey(g,e){
+ const p=g.player,s=p?.vox;if(!s||e.boss||e.ancient||e.training||e.guardianBrood||e.kind==="grazer"||["organ","mine","splitter"].includes(e.labKind))return false;
+ (s.prey||(s.prey=[])).push({...e,mass:Math.min(Math.max(5,e.mass),p.mass*.62),r:Math.min(e.r,p.r*.76),vx:(e.vx||0)*.28,vy:(e.vy||0)*.28,flash:0,tell:0,labTell:0,life:VOX_PREY_LINGER,bodyRig:null,defeated:true});
+ e.mass=0;return true;
+}
+export function updateVoxPrey(g,dt,moveDt=dt){
+ const p=g.player,list=p?.vox?.prey;if(!list)return;
+ for(let i=list.length-1;i>=0;i--){const e=list[i];e.life-=dt;const decay=Math.exp(-moveDt*2.8);e.x+=e.vx*moveDt;e.y+=e.vy*moveDt;e.vx*=decay;e.vy*=decay;g._contain?.(e,Math.max(12,e.r));
+  if(e.life>0&&voxCanSwallow(p,e,(...args)=>g._lineClear(...args))){const hp=p.hp;g._eatCritter(e);voxHeal(p,hp);p.bioHealAt=g.time;p.vox.swallowAt=g.time;list.splice(i,1);}
+  else if(e.life<=0){list.splice(i,1);g._killCritter(e,true);}
+ }
+}
+export function advanceVoxMotion(p,x,y,dt){
+ const s=p.vox;if(!s)return;const h=Math.max(0,Math.min(.08,dt)),a=p.face||0;
+ if(Math.hypot(x,y)>.01){const target=Math.atan2(y,x),diff=Math.atan2(Math.sin(target-a),Math.cos(target-a));p.face=a+diff*(1-Math.exp(-h*22));}
+ s.jaw=(s.jaw||0)+((s.open||0)-(s.jaw||0))*(1-Math.exp(-h*26));
 }
 export function voxHeal(p,preHp){p.hp=Math.min(p.maxHp,Math.max(p.hp,preHp+p.maxHp*.12));}
 export function fireVox(g,entry,base){
@@ -44,49 +62,83 @@ export function drawVoxWaves(c,p,time,theme){
 // Top-down filter-feeding shark: translucent cartilage, paired gills, broad jaw,
 // flexible swimming tail. The same opening variable drives the swallow geometry.
 export function drawVoxPlayer(c,p,st,time,theme){
- const s=p.vox||newVoxState(),r=p.r,forms=formLevels(p),h=themedHue(322,theme),open=s.open||0,wide=.28+.70*open,
+ const s=p.vox||newVoxState(),r=p.r,forms=formLevels(p),h=themedHue(322,theme),open=s.jaw??s.open??0,wide=.12+.86*open,
  speed=Math.min(1,Math.hypot(p.vx||0,p.vy||0)/180),phase=p.bodyRig?.swimPhase??time*5,tail=Math.sin(phase)*.30*speed,
  flash=clamp(1-(time-s.flashAt)/.18,0,1),eat=clamp(1-(time-s.swallowAt)/.32,0,1),col=(l,alpha)=>"hsla("+h+",64%,"+l+"%,"+alpha+")";
  c.save();c.translate(p.x,p.y);c.rotate(p.face||0);c.scale(r,r);c.lineJoin="round";c.lineCap="round";c.globalAlpha=p.iframes>0?.72:1;
  const membrane=(fill,stroke,width=.035)=>{c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
  const ellipse=(x,y,rx,ry,fill,stroke,width=.025)=>{c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
- // Tail and fins flex independently of the head.
- c.beginPath();c.moveTo(-.58,-.45);c.bezierCurveTo(-1.35,-.32,-1.7,tail-.22,-2.16,tail);c.quadraticCurveTo(-2.55,tail-.68,-2.88,tail-.62);c.quadraticCurveTo(-2.55,tail,-2.86,tail+.58);c.quadraticCurveTo(-2.48,tail+.61,-2.16,tail);c.bezierCurveTo(-1.70,tail+.22,-1.35,.32,-.58,.45);membrane(col(46,.19),col(78,.30));
- for(const side of [-1,1]){c.beginPath();c.moveTo(.05,side*.55);c.quadraticCurveTo(-.58,side*(1.35+.08*Math.sin(phase)), -1.17,side*1.36);c.quadraticCurveTo(-.86,side*.72,-.67,side*.39);membrane(col(48,.20),col(80,.33));}
+ // A flexible tapering membrane following the inertial swimming spine.
+ const ca=Math.cos(p.face||0),sa=Math.sin(p.face||0),nodes=p.bodyRig?.nodes||[],points=[{x:-.57,y:0}],segments=12,tailLength=2.7+Math.min(4,forms.serpentine)*.38;
+ for(let i=1;i<=segments;i++){const u=i/segments,q=nodes[Math.min(nodes.length-1,Math.floor(u*Math.max(0,nodes.length-1)))],dx=q?((q.drawX??q.x)-p.x)/r:0,dy=q?((q.drawY??q.y)-p.y)/r:0,lag=(-dx*sa+dy*ca)*.72;
+  points.push({x:-.57-tailLength*u,y:lag*u+(.08+.48*u)*Math.sin(phase-u*5.8)*speed});}
+ const widthAt=u=>(.40*Math.pow(1-u,.8)+.055+.16*Math.sin(u*Math.PI*3)**2*(1-u))*(1+.08*forms.serpentine);
+ for(const side of [-1,1]){
+  c.beginPath();c.moveTo(points[0].x,0);
+  for(let i=0;i<points.length;i++){const q=points[i],w=widthAt(i/segments);if(i===0)c.lineTo(q.x,q.y+side*w);else{const prev=points[i-1],pw=widthAt((i-1)/segments);c.quadraticCurveTo(prev.x,prev.y+side*pw,(prev.x+q.x)/2,(prev.y+side*pw+q.y+side*w)/2);}}
+  const last=points.at(-1);c.lineTo(last.x-.25,last.y);for(let i=points.length-1;i>=0;i--)c.lineTo(points[i].x,points[i].y);membrane(col(48,.20),col(80,.30),.025);
+ }
+ for(let i=1;i<points.length;i++){const q=points[i],prev=points[i-1];line(prev.x,prev.y,q.x,q.y,col(76,.22),.026);if(forms.serpentine&&i%2===0)line(q.x,q.y-widthAt(i/segments)*.82,q.x,q.y+widthAt(i/segments)*.82,col(83,.42),.035);}
+ for(const side of [-1,1]){const sway=.13*Math.sin(phase-side*.2)*speed,span=1.18+Math.min(3,forms.medusoid)*.15;c.beginPath();c.moveTo(.08,side*.52);c.bezierCurveTo(-.14,side*(span+sway),-.58,side*(span+.22),-1.04,side*(span-.1));c.quadraticCurveTo(-.90,side*.72,-1.26,side*(.83+sway));c.quadraticCurveTo(-.86,side*.50,-.61,side*.35);membrane(col(50,.19),col(82,.32));for(let j=0;j<3;j++){c.beginPath();c.moveTo(-.23-j*.18,side*.48);c.quadraticCurveTo(-.35-j*.24,side*.85,-.50-j*.22,side*(span-.04));c.strokeStyle=col(82,.23);c.lineWidth=.022;c.stroke();}}
  const gr=c.createLinearGradient(-1,0,1.15,0);gr.addColorStop(0,col(38,.18));gr.addColorStop(.55,col(57,.32));gr.addColorStop(1,col(65,.23));
  c.beginPath();c.moveTo(1.10,-wide);c.bezierCurveTo(.50,-.88,-.52,-.79,-1.35,-.17);c.quadraticCurveTo(-1.53,0,-1.35,.17);c.bezierCurveTo(-.52,.79,.50,.88,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane(gr,col(80,.48));
  // Visible inner vocal chambers and gill rakers.
  for(const side of [-1,1]){
   ellipse(-.22,side*.29,.42,.20,col(60,.17+flash*.17),col(80,.25));
   for(let j=0;j<5;j++){const x=.42-j*.16;c.beginPath();c.moveTo(x,side*.34);c.quadraticCurveTo(x-.12,side*.52,x-.08,side*.68);c.strokeStyle=col(78,.28+flash*.26);c.lineWidth=.032;c.stroke();}
-  ellipse(.65,side*(.55+.10*open),.08,.055,col(90,.68),col(90,.38));
+  for(let j=0;j<3;j++){const x=.62-j*.095;c.beginPath();c.moveTo(x,side*(.51+.1*open));c.quadraticCurveTo(x-.08,side*.66,x-.20,side*.68);c.strokeStyle=col(85,.22+flash*.15);c.lineWidth=.022;c.stroke();}
  }
  // The wide frontal intake is an open bowl, not a circular ornament.
  c.beginPath();c.moveTo(1.12,-wide);c.quadraticCurveTo(.15,-wide*.74,.12,0);c.quadraticCurveTo(.15,wide*.74,1.12,wide);c.quadraticCurveTo(.83,0,1.12,-wide);membrane("rgba(9,18,30,.27)",col(78,.48+flash*.24),.055);
  ellipse(.39,0,.16,.15+.26*open,col(55,.30+flash*.40+eat*.15),col(88,.38));
  for(const side of [-1,1])for(let j=0;j<5;j++){const y=side*wide*(.20+j*.14),x=.69+.30*Math.abs(y)/Math.max(.15,wide);line(x,y,x-.18, y*.72,col(85,.35+flash*.14),.023);}
  // Guardian metamorphoses visibly add tissue without obscuring the mouth.
- if(forms.carapace)for(const side of [-1,1])for(let i=0;i<Math.min(4,forms.carapace+1);i++)ellipse(-.18-i*.19,side*.56,.13,.10,col(31,.48),col(81,.50));
- if(forms.serpentine)for(let j=0;j<Math.min(8,3+forms.serpentine);j++)line(-1.2-j*.12,tail*.3-.13,-1.2-j*.12,tail*.3+.13,col(82,.32),.03);
+ if(forms.carapace)for(const side of [-1,1])for(let i=0;i<Math.min(6,forms.carapace+2);i++){const x=.42-i*.25;c.beginPath();c.moveTo(x+.13,side*.30);c.quadraticCurveTo(x+.30,side*.74,x-.05,side*.83);c.quadraticCurveTo(x-.23,side*.68,x-.12,side*.33);membrane(col(30,.40),col(85,.55),.042);}
+ 
  if(forms.raptorial)for(const side of [-1,1]){c.beginPath();c.moveTo(1.1,side*wide);c.lineTo(1.24,side*wide*.85);c.lineTo(.94,side*wide*.73);membrane(col(73,.42),col(87,.55));}
  if(forms.colonial)for(const side of [-1,1])for(let j=0;j<Math.min(6,forms.colonial+1);j++)ellipse(-.35+j*.13,side*.73,.065,.065,col(75,.34),col(90,.44));
- if(forms.medusoid)for(const side of [-1,1]){c.beginPath();c.moveTo(-.58,side*.57);c.quadraticCurveTo(-1.1,side*1.12,-1.5,side*(.9+tail*.2));c.strokeStyle=col(83,.40);c.lineWidth=.04;c.stroke();}
+ if(forms.medusoid)for(const side of [-1,1])for(let j=0;j<Math.min(5,2+forms.medusoid);j++){c.beginPath();c.moveTo(-.38-j*.14,side*.62);c.bezierCurveTo(-1.1-j*.13,side*(1.05+tail*.3),-1.9-j*.18,side*(.9+tail*.5),-2.2-j*.25,side*(.7+tail*.7));c.strokeStyle=col(83,.38);c.lineWidth=.04;c.stroke();}
  for(let j=0;j<Math.min(9,st.count||1);j++)ellipse(-.48+(j%3)*.24,(Math.floor(j/3)-1)*.18,.046,.046,col(86,.25+flash*.4));
  c.restore();
 }
-// Parallel vocal formants are applied to a harmonic-rich glottal source.
-// Parameters can move during a held note, without changing its musical pitch.
-export function playVoxVoice(m,entry,midi,component,shape,at,output){
- if(!m.ctx||m.muted)return;const c=m.ctx,t=at??c.currentTime+.004,mod=componentTimbre(component),v=shape?.formants?shape:voxShape(0,0),freq=440*2**((midi-69)/12),
- duration=Math.max(.075,Math.min(.65,(entry.period||.5)*.84*mod.tail)),out=output||m.weaponInstrumentBus||m.weaponOut;
- const o=c.createOscillator(),g=c.createGain(),mix=c.createGain(),glottal=c.createBiquadFilter();o.type="sawtooth";o.frequency.value=freq;glottal.type="lowpass";glottal.frequency.value=3200*mod.brightness;o.connect(glottal);const voices=[o],filters=[];
- if(mod.chorus>.02){const twin=c.createOscillator(),level=c.createGain();twin.type="sawtooth";twin.frequency.value=freq*2**(9/1200);level.gain.value=mod.chorus*.25;twin.connect(level);level.connect(glottal);voices.push(twin);}
- for(let i=0;i<3;i++){const f=c.createBiquadFilter(),level=c.createGain();f.type="bandpass";f.frequency.value=v.formants[i]*mod.brightness;f.Q.value=[4.5,7,9][i];level.gain.value=[1,.65,.35][i];glottal.connect(f);f.connect(level);level.connect(mix);filters.push(f);}
- if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper(),k=1+mod.drive*3;sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(k*(i/64-1))/Math.tanh(k));mix.connect(sh);sh.connect(g);}else mix.connect(g);
- g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.65,t+.018);g.gain.exponentialRampToValueAtTime(.001,t+duration);g.connect(out);
- for(const voice of voices){voice.start(t);voice.stop(t+duration+.025);}
- const live={filters,brightness:mod.brightness,end:t+duration+.025};if(!output){m.voxVoices=(m.voxVoices||[]).filter(v=>v.end>c.currentTime);m.voxVoices.push(live);}
- return ()=>{for(const voice of voices)try{voice.stop(c.currentTime);}catch{}live.end=c.currentTime;};
+// Continuous glottal source per held phrase, with a separate preview voice.
+const OPEN_SWEEP=.085;
+function target(param,value,t,tau=.018){if(param.setTargetAtTime)param.setTargetAtTime(value,t,tau);else param.value=value;}
+function at(param,value,t){if(param.setValueAtTime)param.setValueAtTime(value,t);else param.value=value;}
+function sweep(param,from,to,t){at(param,from,t);if(param.exponentialRampToValueAtTime)param.exponentialRampToValueAtTime(Math.max(1,to),t+OPEN_SWEEP);else target(param,to,t,.025);}
+function voiceShape(v,shape,now,opening=false){
+ const s=shape?.formants?shape:voxShape(0,0),closed=voxShape(0,0,false),t=opening?v.start:Math.max(now,v.sweepEnd);
+ for(let i=0;i<3;i++){if(opening)sweep(v.filters[i].frequency,closed.formants[i],s.formants[i],t);else{v.filters[i].frequency.cancelScheduledValues?.(t);target(v.filters[i].frequency,s.formants[i],t,.024);}}
+ if(opening)sweep(v.mouth.frequency,170,s.cutoff,t);else{v.mouth.frequency.cancelScheduledValues?.(t);target(v.mouth.frequency,s.cutoff,t,.024);}
 }
-export function retargetVoxVoice(m,shape){if(!m.ctx||!shape?.formants)return;const now=m.ctx.currentTime;m.voxVoices=(m.voxVoices||[]).filter(v=>v.end>now);for(const v of m.voxVoices)for(let i=0;i<3;i++)v.filters[i].frequency.setTargetAtTime(shape.formants[i]*v.brightness,now,.025);}
+export function playVoxVoice(m,entry,midi,component,shape,when,output){
+ if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),mod=componentTimbre(component),freq=440*2**((midi-69)/12),out=output||m.weaponInstrumentBus||m.weaponOut;
+ if(!out)return;const key=output||"combat",voices=m.voxSustains||(m.voxSustains=new Map());let v=voices.get(key);
+ if(!v){
+  const o=c.createOscillator(),twin=c.createOscillator(),blend=c.createGain(),g=c.createGain(),mix=c.createGain(),mouth=c.createBiquadFilter(),tone=c.createBiquadFilter(),dry=c.createGain(),wet=c.createGain(),filters=[];
+  o.type="sawtooth";twin.type="sawtooth";o.frequency.value=freq;twin.frequency.value=freq*2**(8/1200);blend.gain.value=0;
+  mouth.type="lowpass";mouth.Q.value=.8;o.connect(mouth);twin.connect(blend);blend.connect(mouth);
+  for(let j=0;j<3;j++){const filter=c.createBiquadFilter(),level=c.createGain();filter.type="bandpass";filter.Q.value=[7.5,10,13][j];level.gain.value=[1.35,.95,.58][j];mouth.connect(filter);filter.connect(level);level.connect(mix);filters.push(filter);}
+  tone.type="lowpass";tone.frequency.value=5200;mix.connect(tone);tone.connect(dry);dry.connect(g);dry.gain.value=1;wet.gain.value=0;
+  if(c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(3*(i/64-1))/Math.tanh(3));tone.connect(sh);sh.connect(wet);wet.connect(g);}
+  g.connect(out);g.gain.value=0;at(g.gain,.001,t);g.gain.linearRampToValueAtTime(.82,t+.045);
+  const oscillators=[o,twin];
+  if(o.detune&&twin.detune){const lfo=c.createOscillator(),depth=c.createGain();lfo.type="sine";lfo.frequency.value=4.8;depth.gain.value=9;lfo.connect(depth);depth.connect(o.detune);depth.connect(twin.detune);oscillators.push(lfo);}
+  v={o,twin,blend,g,mouth,tone,dry,wet,filters,oscillators,start:t,sweepEnd:t+OPEN_SWEEP};voices.set(key,v);voiceShape(v,shape,t,true);
+  for(const osc of oscillators)osc.start(t);
+ }
+ if(v.freq!==freq){target(v.o.frequency,freq,t,.012);target(v.twin.frequency,freq*2**(8/1200),t,.012);v.freq=freq;}
+ target(v.tone.frequency,clamp(5200*mod.brightness,500,9500),t,.016);target(v.blend.gain,mod.chorus*.26,t,.016);
+ const drive=clamp(mod.drive*.65,0,.85);target(v.wet.gain,drive,t,.016);target(v.dry.gain,1-drive*.6,t,.016);
+ return ()=>{}; // Stop the phrase, not individual notes.
+}
+export function stopVoxVoice(m,output){
+ const key=output||"combat",v=m.voxSustains?.get(key);if(!v||!m.ctx)return;
+ m.voxSustains.delete(key);const t=m.ctx.currentTime;
+ v.g.gain.cancelScheduledValues?.(t);target(v.g.gain,0,t,.023);
+ v.mouth.frequency.cancelScheduledValues?.(t);target(v.mouth.frequency,170,t,.026);
+ v.o.onended=()=>{try{v.g.disconnect?.();}catch{}};
+ for(const o of v.oscillators)try{o.stop(v.start>t?t:t+.13);}catch{}
+}
+export function retargetVoxVoice(m,shape){const v=m.voxSustains?.get("combat");if(v&&m.ctx&&shape?.formants)voiceShape(v,shape,m.ctx.currentTime);}

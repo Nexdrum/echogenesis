@@ -1,4 +1,4 @@
-import {playVoxVoice,retargetVoxVoice,voxShape} from "./vox.js";
+import {playVoxVoice,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
 import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer} from "./sequence.js";
 import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato} from "./arco.js";
 import {resonatorVolleyMode} from "./resonator.js";
@@ -796,7 +796,7 @@ export class FluxMusic {
   }
   stopSequencePreview(){
     const p=this.sequencePreview;this.sequencePreview=null;if(!p)return;
-    const t=this.ctx?.currentTime||0;p.bus.gain.cancelScheduledValues?.(t);
+    stopVoxVoice(this,p.bus);const t=this.ctx?.currentTime||0;p.bus.gain.cancelScheduledValues?.(t);
     p.bus.gain.setTargetAtTime?.(0,t,.006);
     setTimeout(()=>p.bus.disconnect?.(),35);
   }
@@ -833,7 +833,7 @@ export class FluxMusic {
     return true;
   }
   stopCornuHold(){
-    const hold=this.cornuHold;this.cornuHold=null;if(!hold)return;
+    const hold=this.cornuHold;this.cornuHold=null;stopVoxVoice(this);if(!hold)return;
     const now=this.ctx?.currentTime??Infinity;
     for(const e of hold.queue)if(e.playTime>now){e.cancel?.();this.cornuPlayed?.delete(e.id);}
   }
