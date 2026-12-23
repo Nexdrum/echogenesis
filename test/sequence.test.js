@@ -33,3 +33,23 @@ test("all starter instruments are free on a fresh save without granting archive 
  const completed=normalizeProfile({unlocked:META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.id!=="hemorrhage").map(x=>x.id)});
  assert.equal(hardModeUnlocked(completed),true);
 });
+
+test("second measure toggle repeats the first measure without deleting notes or diluting Cornu damage",async()=>{
+ const {activeSequencePositions,playableNote}=await import("../src/sequence.js"),profile={achievements:SLOT_ACHIEVEMENTS.map(a=>a.id)},p={weaponId:"cornu",x:0,y:0,sequence:newSequence(profile)},g={player:p,meta:{profile},aim:{x:1,y:0},music:{},shots:[],time:1,_lineClear:()=>true},st={damage:85,count:1,reach:650,pierce:0};
+ placeComponent(p.sequence,16,"acid",sequencePositions(profile));p.sequence[16].pitch=6;const original=JSON.stringify(p.sequence);
+ const e={id:17,step:0,bar:1};assert.equal(playableNote(g,e).component.venom,1);p.secondMeasureEnabled=false;assert.equal(activeSequencePositions(p,profile).length,16);assert.equal(playableNote(g,e),p.sequence[0]);
+ assert.ok(fireCornu(g,e,st,[{x:10,y:0,id:0}]));const single=g.shots.at(-1).dmg;assert.equal(g.shots.at(-1).stats.component,undefined);
+ p.secondMeasureEnabled=true;assert.equal(activeSequencePositions(p,profile).length,32);assert.ok(fireCornu(g,e,st,[{x:10,y:0,id:0}]));assert.equal(g.shots.at(-1).dmg,single);assert.equal(g.shots.at(-1).stats.component.venom,1);assert.equal(JSON.stringify(p.sequence),original);
+});
+test("preview uses actual transport, loops, preserves rests, and stops without firing combat",async()=>{
+ const {FluxMusic}=await import("../src/audio.js"),m=new FluxMusic(),profile={achievements:SLOT_ACHIEVEMENTS.map(a=>a.id)},p={weaponId:"cornu",sequence:newSequence(profile)},calls=[];
+ const bus={gain:{value:0,setTargetAtTime(v){this.value=v;}},connect(){},disconnect(){}};m.ctx={currentTime:0,createGain:()=>bus};m.weaponInstrumentBus={};m.sequenceVoice=(entry,pitch,component,kind,volume,at,out)=>calls.push({entry,pitch,component,kind,at,out});
+ p.sequence[0].pitch=3;p.sequence[1].enabled=false;placeComponent(p.sequence,16,"acid",sequencePositions(profile));p.sequence[16].pitch=6;
+ assert.ok(m.startSequencePreview(p,profile));const entry=(id,step,bar)=>({id,step,bar,t:id*.1,root:48,chord:[0,4,7],period:.4});
+ m._scheduleSequencePreview(entry(10,9,0));assert.equal(calls.length,0);
+ for(let i=0;i<32;i++)m._scheduleSequencePreview(entry(17+i,i%16,1+Math.floor(i/16)));
+ assert.equal(calls.length,31);assert.equal(calls[0].pitch,3);assert.equal(calls[0].at,1.7000000000000002);assert.equal(calls[0].out,bus);assert.equal(calls.find(c=>c.entry.id===33).component.venom,1);assert.equal(m.sequencePreviewIndex(3.35),16);
+ p.secondMeasureEnabled=false;m._scheduleSequencePreview(entry(49,0,3));assert.equal(calls.at(-1).pitch,3);assert.equal(m.sequencePreviewIndex(4.95),0);
+ m.stopSequencePreview();assert.equal(bus.gain.value,0);assert.equal(m.sequencePreviewIndex(5),null);const n=calls.length;m._scheduleSequencePreview(entry(50,1,3));assert.equal(calls.length,n);
+});
+test("preview dispatches percussion layers and bowed layer auditions",async()=>{const {FluxMusic}=await import("../src/audio.js"),m=new FluxMusic(),profile={achievements:SLOT_ACHIEVEMENTS.map(a=>a.id)},p={weaponId:"polyrhythm",sequence:newSequence(profile)},calls=[];m.ctx={currentTime:0,createGain:()=>({gain:{value:1},connect(){}})};m.weaponInstrumentBus={};m.polyCymbal=(style,c,v,t)=>calls.push(style);m.sequenceVoice=(e,p,c,kind)=>calls.push(kind);m.startSequencePreview(p,profile);for(let i=0;i<4;i++)m._scheduleSequencePreview({id:i+1,step:i,bar:0,t:1+i*.1});assert.deepEqual(calls,["heavy","rapid","hybrid","rapid"]);p.weaponId="arco";for(let i=4;i<8;i++)m._scheduleSequencePreview({id:i+1,step:i,bar:0,t:1+i*.1});assert.deepEqual(calls.slice(4),["previewLow","previewHigh","previewMid","previewHigh"]);});

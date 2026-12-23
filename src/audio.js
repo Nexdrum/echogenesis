@@ -1,4 +1,4 @@
-import {componentTimbre} from "./sequence.js";
+import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer} from "./sequence.js";
 import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato} from "./arco.js";
 import {resonatorVolleyMode} from "./resonator.js";
 import {playResonatorPercussion} from "./resonator-audio.js";
@@ -216,7 +216,7 @@ export class FluxMusic {
     return buf;
   }
 
-  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this._resetResonatorGrid();this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);}return this.theme;}
+  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this.stopSequencePreview();this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this._resetResonatorGrid();this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);}return this.theme;}
   setVolumes(music,sfx){
     this.musicVolume=volumeLevel(music);this.sfxVolume=volumeLevel(sfx);
     if(this.ctx){this.musicOutput?.gain.setTargetAtTime(this.musicVolume,this.ctx.currentTime,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume,this.ctx.currentTime,.025);}
@@ -226,7 +226,7 @@ export class FluxMusic {
   updateArcoVoice(active,level,components){updateArcoAudio(this,active,level,components);}
   arcoPizzicato(i,component){playArcoPizzicato(this,i,component);}
   stopArcoVoice(dispose=false){stopArcoAudio(this,dispose);stopArcoPizzicato(this,dispose);}
-  setMenu(){this.stopArcoVoice(true);this.setPolyrhythmMode(false);this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
+  setMenu(){this.stopSequencePreview();this.stopArcoVoice(true);this.setPolyrhythmMode(false);this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
   setLabyrinth(theme,level=0){this.menuMode=false;const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
   setZone(i) {
     this.menuMode=false;this.labTheme=null;this.labIntensity=0;this.zone = Math.max(0, Math.min(this.scorePack.zones.length - 1, i));
@@ -360,7 +360,7 @@ export class FluxMusic {
 
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
-    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root,scale:z.scale};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);
+    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root,scale:z.scale};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);this._scheduleSequencePreview(entry);
     const bar = Math.floor(s / 16) % 4;
     if (this.onBeat) {
       const delayMs = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -696,11 +696,11 @@ export class FluxMusic {
     }
     bank.set(key,b);return b;
   }
-  polyCymbal(style,component=null,volume=1){
+  polyCymbal(style,component=null,volume=1,at=null,output=null){
     if(!this.ctx||this.muted||!Number.isFinite(volume)||volume<.002)return;
     try{
-      const c=this.ctx,t=c.currentTime+.004,buffer=this._polyCymbalBuffer(style);if(!buffer)return;
-      const mod=componentTimbre(component),out=this.weaponInstrumentBus||this.weaponOut,
+      const c=this.ctx,t=at??c.currentTime+.004,buffer=this._polyCymbalBuffer(style);if(!buffer)return;
+      const mod=componentTimbre(component),out=output||this.weaponInstrumentBus||this.weaponOut,
         spec={heavy:[.32,1.05,2800,11500],hybrid:[.24,.115,6500,14500],rapid:[.30,.55,3900,12500]}[style],
         [peak,length,low,high]=spec,duration=length*mod.tail,nyquist=c.sampleRate*.45,
         hp=c.createBiquadFilter(),lp=c.createBiquadFilter(),gain=c.createGain();
@@ -782,16 +782,51 @@ export class FluxMusic {
     if(!this.ctx||this.muted)return;
     return playResonatorPercussion(this,mode,t);
   }
+  // Preview shares the backing transport, never calls combat or creates attacks.
+  // Its private output can be silenced immediately, including scheduled tails.
+  startSequencePreview(player,profile){
+    this.stopSequencePreview();if(!this.ctx||!player?.sequence)return false;
+    const out=this.weaponInstrumentBus||this.weaponOut;if(!out)return false;
+    const bus=this.ctx.createGain();bus.gain.value=1;bus.connect(out);
+    this.sequencePreview={player,profile,bus,startId:null,history:[]};
+    // If the upcoming downbeat is already inside lookahead, include it.
+    for(const entry of this.resonatorGrid)if(entry.t>=this.ctx.currentTime+.006)this._scheduleSequencePreview(entry);
+    return true;
+  }
+  stopSequencePreview(){
+    const p=this.sequencePreview;this.sequencePreview=null;if(!p)return;
+    const t=this.ctx?.currentTime||0;p.bus.gain.cancelScheduledValues?.(t);
+    p.bus.gain.setTargetAtTime?.(0,t,.006);
+    setTimeout(()=>p.bus.disconnect?.(),35);
+  }
+  _scheduleSequencePreview(entry){
+    const p=this.sequencePreview;if(!p)return;
+    if(p.startId===null){if(entry.step!==0)return;p.startId=entry.id;}
+    if(p.history.at(-1)?.id===entry.id)return;
+    const positions=activeSequencePositions(p.player,p.profile),
+      local={...entry,bar:Math.floor((entry.id-p.startId)/16)},
+      index=sequenceIndex(local,positions),note=p.player.sequence[index],layer=rhythmLayer(entry.step);
+    p.history.push({id:entry.id,t:entry.t,index});if(p.history.length>64)p.history.shift();
+    if(!positions.includes(index)||!note?.enabled||this.muted)return;
+    if(p.player.weaponId==="polyrhythm")this.polyCymbal(["heavy","hybrid","rapid"][layer],note.component,1,entry.t,p.bus);
+    else if(p.player.weaponId==="arco")this.sequenceVoice(entry,note.pitch,note.component,["previewLow","previewMid","previewHigh"][layer],1,entry.t,p.bus);
+    else this.sequenceVoice(entry,note.pitch,note.component,"cornu",1,entry.t,p.bus);
+  }
+  sequencePreviewIndex(now=this.resonatorAudibleTime()){
+    const history=this.sequencePreview?.history;if(!history||!Number.isFinite(now))return null;
+    for(let i=history.length-1;i>=0;i--)if(history[i].t<=now)return history[i].index;
+    return null;
+  }
   cornuNote(entry,pitch,component=null){this.sequenceVoice(entry,pitch,component,"cornu");}
   arcoAccent(entry,pitch,component,string){this.sequenceVoice(entry,pitch,component,["arcoLow","arcoMid","arcoHigh"][string]);}
-  sequenceVoice(entry,pitch,component,kind,volume=1){
+  sequenceVoice(entry,pitch,component,kind,volume=1,at=null,output=null){
     if(!this.ctx||this.muted)return;
     try{
-      const c=this.ctx,t=c.currentTime+.004,z=this.score(),mod=componentTimbre(component),
-      settings={cornu:["sawtooth",12,.50,.52,2200],heavy:["sine",-12,.16,.50,1100],hybrid:["triangle",12,.18,.38,1850],rapid:["triangle",24,.15,.24,2650],arcoLow:["triangle",0,.095,.32,1100],arcoMid:["triangle",12,.095,.28,1600],arcoHigh:["triangle",12,.095,.24,2400]},
-      [type,oct,peak,portion,cutoff]=settings[kind]||settings.cornu,midi=sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=this.weaponInstrumentBus||this.weaponOut;
+      const c=this.ctx,t=at??c.currentTime+.004,z=this.score(),mod=componentTimbre(component),
+      settings={cornu:["sawtooth",12,.50,.52,2200],heavy:["sine",-12,.16,.50,1100],hybrid:["triangle",12,.18,.38,1850],rapid:["triangle",24,.15,.24,2650],arcoLow:["triangle",0,.095,.32,1100],arcoMid:["triangle",12,.095,.28,1600],arcoHigh:["triangle",12,.095,.24,2400],previewLow:["sawtooth",0,.16,.55,1100],previewMid:["sawtooth",12,.16,.36,1600],previewHigh:["sawtooth",12,.16,.25,2400]},
+      [type,oct,peak,portion,cutoff]=settings[kind]||settings.cornu,midi=kind.startsWith("preview")?(entry.root??z.root)+(entry.chord?.[["previewLow","previewMid","previewHigh"].indexOf(kind)]??0)+oct:sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=output||this.weaponInstrumentBus||this.weaponOut;
       f.type="lowpass";f.Q.value=1.1+mod.drive*.8;f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+.025);f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
-      g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(peak,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+duration);
+      g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(peak*volume,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+duration);
       if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper(),k=1+mod.drive*2.5;sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(k*(i/64-1))/Math.tanh(k));f.connect(sh);sh.connect(g);}else f.connect(g);g.connect(out);
       const make=(wave,hz,mix)=>{const o=c.createOscillator(),level=c.createGain();o.type=wave;o.frequency.value=hz;level.gain.value=mix;o.connect(level);level.connect(f);o.start(t);o.stop(t+duration+.02);};
       const waveform=this.theme.audio==="metal"&&kind==="hybrid"?"sawtooth":type,chorus=mod.chorus*.25;
