@@ -82,6 +82,32 @@ export const WEAPON_VOICES={
 };
 export function outputCeilingCurve(){const curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1,m=Math.abs(x);curve[i]=Math.sign(x)*(m<=.65?m:.65+.24*Math.tanh((m-.65)/.24));}return curve;}
 const SCORE_PACKS={original:{menu:MENU_SCORE,zones:ZONE_SCORES,labyrinth:LAB_SCORES},metal:{menu:METAL_MENU,zones:METAL_SCORES,labyrinth:METAL_LAB},jazz:{menu:JAZZ_MENU,zones:JAZZ_SCORES,labyrinth:JAZZ_LAB},alternative:{menu:ALT_MENU,zones:ALT_SCORES,labyrinth:ALT_LAB},industrial:{menu:IND_MENU,zones:IND_SCORES,labyrinth:IND_LAB}};
+// Sequence degrees are relative to the sounding chord, not a transposed
+// copy of the tonic mode. Rotate the parent collection around the chord root,
+// then respect explicit thirds, fifths and sevenths (including borrowed chords).
+export function sequencePitch(entry,score,pitch,octave=12){
+ const pc=n=>((n%12)+12)%12,scale=entry?.scale||score.scale,chord=entry?.chord||score.pad?.[0]||[0],root=chord[0]||0;
+ const relative=[...new Set(scale.map(n=>pc(n-root)))].sort((a,b)=>a-b);
+ const tones=[...new Set(chord.map(n=>pc(n-root)))];
+ // For a borrowed root, use the existing mode as a starting shape. Explicit
+ // chord tones below still determine its quality.
+ const degrees=relative.includes(0)&&relative.length===scale.length?[...relative]:[...scale];
+ const choose=(choices,current)=>choices.includes(current)&&tones.includes(current)?current:choices.find(n=>tones.includes(n));
+ if(degrees.length===7){
+  for(const [index,choices] of [[2,[3,4]],[4,[7,6,8]],[6,[10,11]]]){
+   const tone=choose(choices,degrees[index]);if(tone!==undefined)degrees[index]=tone;
+  }
+ }else{
+  // Preserve the short collections used by Original/Metal instead of
+  // silently interpreting pentatonic indices as seven-note scale degrees.
+  for(const choices of [[3,4],[7,6,8],[10,11]]){
+   const indices=degrees.map((n,i)=>choices.includes(n)?i:-1).filter(i=>i>=0);
+   if(indices.length!==1)continue;const i=indices[0],tone=choose(choices,degrees[i]);if(tone!==undefined)degrees[i]=tone;
+  }
+ }
+ const degree=Math.max(0,Math.min(degrees.length-1,pitch|0));
+ return (entry?.root??score.root)+root+octave+degrees[degree];
+}
 export class FluxMusic {
   constructor() {
     this.ctx = null;
@@ -334,7 +360,7 @@ export class FluxMusic {
 
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
-    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);
+    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root,scale:z.scale};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);
     const bar = Math.floor(s / 16) % 4;
     if (this.onBeat) {
       const delayMs = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -761,9 +787,9 @@ export class FluxMusic {
   sequenceVoice(entry,pitch,component,kind,volume=1){
     if(!this.ctx||this.muted)return;
     try{
-      const c=this.ctx,t=c.currentTime+.004,z=this.score(),scale=z.scale,degree=Math.max(0,Math.min(scale.length-1,pitch|0)),mod=componentTimbre(component),
+      const c=this.ctx,t=c.currentTime+.004,z=this.score(),mod=componentTimbre(component),
       settings={cornu:["sawtooth",12,.50,.52,2200],heavy:["sine",-12,.16,.50,1100],hybrid:["triangle",12,.18,.38,1850],rapid:["triangle",24,.15,.24,2650],arcoLow:["triangle",0,.095,.32,1100],arcoMid:["triangle",12,.095,.28,1600],arcoHigh:["triangle",12,.095,.24,2400]},
-      [type,oct,peak,portion,cutoff]=settings[kind]||settings.cornu,midi=(entry.root??z.root)+oct+(entry.chord?.[0]||0)+scale[degree],freq=midiToFreq(midi),duration=Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=this.weaponInstrumentBus||this.weaponOut;
+      [type,oct,peak,portion,cutoff]=settings[kind]||settings.cornu,midi=sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=this.weaponInstrumentBus||this.weaponOut;
       f.type="lowpass";f.Q.value=1.1+mod.drive*.8;f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+.025);f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
       g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(peak,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+duration);
       if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper(),k=1+mod.drive*2.5;sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(k*(i/64-1))/Math.tanh(k));f.connect(sh);sh.connect(g);}else f.connect(g);g.connect(out);
