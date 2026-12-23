@@ -16,7 +16,7 @@ test("Jazz offers eight unique extended-chord arrangements, menu and labyrinth a
 test("Jazz leaves one logical heartbeat per quarter, even muted",()=>{const m=new FluxMusic();m.setTheme("jazz");m.setZone(0);m.ctx={currentTime:0};m.muted=true;const z=m.score();for(let s=0;s<16;s++)m._scheduleStep(s,s*60/z.bpm/4,z);assert.equal(m.kickClock.length,4);});
 function fixture(){
  const routes=[],starts=[];
- const param=()=>({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){assert.ok(v>0);this.value=v;}});
+ const param=()=>({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){assert.ok(v>0);this.value=v;},setTargetAtTime(v){this.value=v;},cancelScheduledValues(){}});
  const node=()=>({gain:param(),frequency:param(),Q:param(),connect(n){routes.push(n);},start(t){starts.push(t);},stop(){}});
  const m=new FluxMusic();m.setTheme("jazz");m.ctx={currentTime:0,sampleRate:8000,createGain:node,createOscillator:node,createBiquadFilter:node,createBufferSource:node,createBuffer(ch,n){const data=new Float32Array(n);return {getChannelData(){return data;}};}};
  m.musicBus=node();m.drumBus=node();m.weaponInstrumentBus=node();return {m,routes,starts};
