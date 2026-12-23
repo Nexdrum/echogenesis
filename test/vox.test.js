@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER} from "../src/vox.js";
+import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,voxTailRibbon,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER} from "../src/vox.js";
 import {newSequence,placeComponent,sequencePositions} from "../src/sequence.js";
 import {instrumentUnlocked,META_CATALOG} from "../src/meta.js";
 import {weaponStats} from "../src/game.js";
@@ -42,4 +42,21 @@ test("Vox fins visibly row while swimming, flex asymmetrically in turns and rela
  assert.ok(Math.abs(a.x-b.x)+Math.abs(a.y+b.y)>.01);
  p.vx=0;p.bodyRig.swimBurst=0;for(let i=0;i<150;i++)advanceVoxFins(p,.016);
  assert.ok(p.vox.finDrive<.001);const still=voxFinGeometry(p,1).deform(-.8,1.18);assert.ok(Math.hypot(still.x-rest.x,still.y-rest.y)<.001);
+});
+
+test("Vox body and tail meet at one fixed tapered cross-section during turns",()=>{
+ const p={x:0,y:0,r:25,face:0,vx:0,vy:0,forms:[],vox:newVoxState()};
+ resetVoxTail(p);
+ for(const angle of [0,Math.PI/2,Math.PI,-Math.PI/2,0]){
+  p.face=angle;
+  for(let i=0;i<15;i++){
+   advanceVoxTail(p,.016);
+   const {points,edges}=voxTailRibbon(p);
+   assert.deepEqual(points[0],{x:-.98,y:0});
+   assert.deepEqual(edges[0][0],{x:-.98,y:-.28});
+   assert.deepEqual(edges[1][0],{x:-.98,y:.28});
+   assert.ok(points[1].x<points[0].x&&points[2].x<points[1].x);
+   for(const edge of edges){assert.ok(edge[1].x<=-.98&&edge[2].x<=-.98);assert.ok(edge.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));}
+  }
+ }
 });

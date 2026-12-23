@@ -31,18 +31,18 @@ export function advanceVoxMotion(p,x,y,dt){
 }
 // An independent world-space chain. Never reconstruct the tail on the
 // current head axis: each link follows the previous link with inertia.
-const TAIL_LINKS=12;
+const TAIL_LINKS=12,TAIL_ROOT=.98,TAIL_JOINT_WIDTH=.28;
 const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 export function resetVoxTail(p){
  if(!p.vox||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.r>0))return;
- const a=(p.face||0)+Math.PI,root={x:p.x+Math.cos(a)*p.r*.57,y:p.y+Math.sin(a)*p.r*.57},
+ const a=(p.face||0)+Math.PI,root={x:p.x+Math.cos(a)*p.r*TAIL_ROOT,y:p.y+Math.sin(a)*p.r*TAIL_ROOT},
  length=p.r*(2.7+Math.min(4,formLevels(p).serpentine)*.38)/TAIL_LINKS;
  const nodes=Array.from({length:TAIL_LINKS},(_,i)=>({x:root.x+Math.cos(a)*length*(i+1),y:root.y+Math.sin(a)*length*(i+1),heading:a}));
  return p.vox.tailRig={x:p.x,y:p.y,root,nodes,length};
 }
 export function advanceVoxTail(p,dt){
  if(!p.vox||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.r>0))return;
- const h=clamp(dt||0,0,.08),a=(p.face||0)+Math.PI,root={x:p.x+Math.cos(a)*p.r*.57,y:p.y+Math.sin(a)*p.r*.57},
+ const h=clamp(dt||0,0,.08),a=(p.face||0)+Math.PI,root={x:p.x+Math.cos(a)*p.r*TAIL_ROOT,y:p.y+Math.sin(a)*p.r*TAIL_ROOT},
  length=p.r*(2.7+Math.min(4,formLevels(p).serpentine)*.38)/TAIL_LINKS;
  let rig=p.vox.tailRig;if(!rig||Math.hypot(p.x-rig.x,p.y-rig.y)>Math.max(120,p.r*7))rig=resetVoxTail(p);
  const speed=Math.hypot(p.vx||0,p.vy||0),moving=clamp(speed/150,0,1);
@@ -90,15 +90,32 @@ export function voxFinGeometry(p,side){
 export function voxTailPoints(p){
  const a=p.face||0,ca=Math.cos(a),sa=Math.sin(a),r=p.r,rig=p.vox?.tailRig,
  length=2.7+Math.min(4,formLevels(p).serpentine)*.38,phase=p.bodyRig?.swimPhase||0,amplitude=p.bodyRig?.swimAmplitude??0;
- const pts=[{x:-.57,y:0}];
- if(!rig){for(let i=1;i<=TAIL_LINKS;i++)pts.push({x:-.57-length*i/TAIL_LINKS,y:0});return pts;}
+ const pts=[{x:-TAIL_ROOT,y:0}];
+ if(!rig){for(let i=1;i<=TAIL_LINKS;i++)pts.push({x:-TAIL_ROOT-length*i/TAIL_LINKS,y:0});return pts;}
  let wx=rig.root.x,wy=rig.root.y;
  for(let i=0;i<rig.nodes.length;i++){
-  const q=rig.nodes[i],u=(i+1)/rig.nodes.length,wave=amplitude*(.35+.85*u)*Math.sin(phase-i*.70),heading=q.heading+wave;
+  const q=rig.nodes[i],u=(i+1)/rig.nodes.length,wave=amplitude*(.35+.85*u)*Math.sin(phase-i*.70),desired=q.heading+wave;
+  // Keep only the two visible attachment links rear-facing. Distal links
+  // retain the freely trailing world-space headings and swim stroke.
+  const rear=a+Math.PI,limit=i===0?.86:i===1?1.22:Math.PI;
+  const heading=rear+clamp(angleDelta(desired,rear),-limit,limit);
   wx+=Math.cos(heading)*rig.length;wy+=Math.sin(heading)*rig.length;
   const dx=(wx-p.x)/r,dy=(wy-p.y)/r;pts.push({x:dx*ca+dy*sa,y:-dx*sa+dy*ca});
  }
  return pts;
+}
+// Shared seam-free body/tail outline. The attachment cross-section is
+// fixed in head space; the remaining cross-sections follow local tangents.
+export function voxTailRibbon(p){
+ const points=voxTailPoints(p),segments=points.length-1,forms=formLevels(p);
+ const widthAt=u=>{const width=(.32*Math.pow(1-u,.8)+.055+.13*Math.sin(u*Math.PI*3)**2*(1-u))*(1+.08*forms.serpentine),blend=clamp(u*4,0,1);return TAIL_JOINT_WIDTH*(1-blend)+width*blend;};
+ const normals=points.map((q,i)=>{if(i===0)return {x:0,y:1};const before=points[i-1],after=points[Math.min(segments,i+1)],dx=after.x-before.x,dy=after.y-before.y,d=Math.hypot(dx,dy)||1;return {x:dy/d,y:-dx/d};});
+ const edges=[-1,1].map(side=>points.map((q,i)=>({x:q.x+side*normals[i].x*widthAt(i/segments),y:q.y+side*normals[i].y*widthAt(i/segments)})));
+ // The proximal membrane may not protrude in front of its attachment
+ // plane, even when the tail is folding back during a rapid reversal.
+ for(const edge of edges)for(let i=1;i<=2;i++)edge[i].x=Math.min(edge[i].x,-TAIL_ROOT);
+ const last=points.at(-1),before=points.at(-2),dx=last.x-before.x,dy=last.y-before.y,d=Math.hypot(dx,dy)||1,tip={x:last.x+.25*dx/d,y:last.y+.25*dy/d};
+ return {points,segments,normals,edges,tip,widthAt};
 }
 export function voxHeal(p,preHp){p.hp=Math.min(p.maxHp,Math.max(p.hp,preHp+p.maxHp*.12));}
 export function fireVox(g,entry,base){
@@ -140,16 +157,8 @@ export function drawVoxPlayer(c,p,st,time,theme){
  const membrane=(fill,stroke,width=.035)=>{c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
  const ellipse=(x,y,rx,ry,fill,stroke,width=.025)=>{c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
- // Ribbon edges are perpendicular to the actual trailing spine, not to
- // the head. This keeps the membrane continuous during even sharp turns.
- const points=voxTailPoints(p),segments=points.length-1;
- const widthAt=u=>(.40*Math.pow(1-u,.8)+.055+.16*Math.sin(u*Math.PI*3)**2*(1-u))*(1+.08*forms.serpentine);
- const normals=points.map((q,i)=>{const before=points[Math.max(0,i-1)],after=points[Math.min(segments,i+1)],dx=after.x-before.x,dy=after.y-before.y,d=Math.hypot(dx,dy)||1;return {x:dy/d,y:-dx/d};});
- const edges=[-1,1].map(side=>points.map((q,i)=>({x:q.x+side*normals[i].x*widthAt(i/segments),y:q.y+side*normals[i].y*widthAt(i/segments)})));
- const last=points.at(-1),before=points.at(-2),dx=last.x-before.x,dy=last.y-before.y,d=Math.hypot(dx,dy)||1,tip={x:last.x+.25*dx/d,y:last.y+.25*dy/d};
+ const {points,segments,normals,edges,tip,widthAt}=voxTailRibbon(p);
  function smoothEdge(edge){for(let i=1;i<edge.length-1;i++){const q=edge[i],next=edge[i+1];c.quadraticCurveTo(q.x,q.y,(q.x+next.x)/2,(q.y+next.y)/2);}const q=edge.at(-1);c.lineTo(q.x,q.y);}
- c.beginPath();c.moveTo(edges[0][0].x,edges[0][0].y);smoothEdge(edges[0]);c.quadraticCurveTo(tip.x,tip.y,edges[1].at(-1).x,edges[1].at(-1).y);smoothEdge([...edges[1]].reverse());membrane(col(48,.20),col(80,.30),.025);
- for(let i=1;i<points.length;i++){const q=points[i],prev=points[i-1],n=normals[i],w=widthAt(i/segments)*.82;line(prev.x,prev.y,q.x,q.y,col(76,.22),.026);if(forms.serpentine&&i%2===0)line(q.x-n.x*w,q.y-n.y*w,q.x+n.x*w,q.y+n.y*w,col(83,.42),.035);}
  for(const side of [-1,1]){
   const {deform,span}=voxFinGeometry(p,side),xy=(x,y)=>{const q=deform(x,y);return [q.x,q.y];};
   c.beginPath();c.moveTo(...xy(.08,.52));c.bezierCurveTo(...xy(-.14,span),...xy(-.58,span+.22),...xy(-1.04,span-.1));
@@ -158,8 +167,20 @@ export function drawVoxPlayer(c,p,st,time,theme){
   // independently of the skin.
   for(let j=0;j<3;j++){c.beginPath();c.moveTo(...xy(-.23-j*.18,.48));c.quadraticCurveTo(...xy(-.35-j*.24,.85),...xy(-.50-j*.22,span-.04));c.strokeStyle=col(82,.23);c.lineWidth=.022;c.stroke();}
  }
- const gr=c.createLinearGradient(-1,0,1.15,0);gr.addColorStop(0,col(38,.18));gr.addColorStop(.55,col(57,.32));gr.addColorStop(1,col(65,.23));
- c.beginPath();c.moveTo(1.10,-wide);c.bezierCurveTo(.50,-.88,-.52,-.79,-1.35,-.17);c.quadraticCurveTo(-1.53,0,-1.35,.17);c.bezierCurveTo(-.52,.79,.50,.88,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane(gr,col(80,.48));
+ // One continuous translucent membrane, from the mouth through the
+ // tapered peduncle to the trailing tip. No overlapping rear bulb, no
+ // internal tail outline and no opaque mask over the biological tissue.
+ const gr=c.createLinearGradient(-TAIL_ROOT,0,1.15,0);gr.addColorStop(0,col(48,.20));gr.addColorStop(.55,col(57,.32));gr.addColorStop(1,col(65,.23));
+ const upper=edges[0][0];
+ c.beginPath();c.moveTo(1.10,-wide);
+ c.bezierCurveTo(.50,-.88,-.13,-.75,-.48,-.53);
+ c.quadraticCurveTo(-.76,-.30,upper.x,upper.y);
+ smoothEdge(edges[0]);c.quadraticCurveTo(tip.x,tip.y,edges[1].at(-1).x,edges[1].at(-1).y);
+ smoothEdge([...edges[1]].reverse());
+ c.quadraticCurveTo(-.76,.30,-.48,.53);
+ c.bezierCurveTo(-.13,.75,.50,.88,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane(gr,col(80,.43),.032);
+ // Tail ribs stop at the narrow joint rather than passing through the body.
+ for(let i=1;i<points.length;i++){const q=points[i],prev=points[i-1],n=normals[i],w=widthAt(i/segments)*.82;line(prev.x,prev.y,q.x,q.y,col(76,.22),.026);if(forms.serpentine&&i%2===0)line(q.x-n.x*w,q.y-n.y*w,q.x+n.x*w,q.y+n.y*w,col(83,.42),.035);}
  // Visible inner vocal chambers and gill rakers.
  for(const side of [-1,1]){
   ellipse(-.22,side*.29,.42,.20,col(60,.17+flash*.17),col(80,.25));
