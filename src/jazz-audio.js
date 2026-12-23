@@ -47,21 +47,21 @@ export function jazzDrum(m,t,kind,level,out=m.drumBus){
  if(kind==="kick"||kind==="cross"||kind==="ride"){const o=c.createOscillator(),g=c.createGain();o.type=kind==="ride"?"triangle":"sine";o.frequency.setValueAtTime(kind==="kick"?88:kind==="cross"?780:5240,t);if(kind==="kick")o.frequency.exponentialRampToValueAtTime(44,t+.07);envelope(g.gain,t,level*(kind==="kick"?2.2:.20),kind==="ride"?.12:.09,.003);o.connect(g);g.connect(out);o.start(t);o.stop(t+.14);}
 }
 export function scheduleJazz(m,s,t,z){
- const i=s%16,bar=Math.floor(s/16),period=60/z.bpm,step=period/4,chord=z.pad[Math.floor(s/32)%z.pad.length],nextChord=z.pad[(Math.floor(s/32)+1)%z.pad.length],accent=m.bossActive||m.zone===7;
- const swingTime=t+(i%4===2?step*z.swing*2:0),latin=z.style==="Latin jazz",fusion=z.style==="Jazz fusion";
- // Beat clock stays straight. Swing only delays audible offbeats.
+ const i=s%16,bar=Math.floor(s/16),period=60/z.bpm,chord=z.pad[Math.floor(s/32)%z.pad.length],nextChord=z.pad[(Math.floor(s/32)+1)%z.pad.length],accent=m.bossActive||m.zone===7;
+ const latin=z.style==="Latin jazz",fusion=z.style==="Jazz fusion";
+ // The shared transport supplies the swung onset. Do not delay it again.
  if(!m.polyrhythmMode&&i%4===0){jazzDrum(m,t,"kick",accent?.10:.066);if(i===4||i===12)jazzDrum(m,t,latin?"cross":"brush",accent?.18:.115);}
- if(i%4===0||i===6||i===14)jazzDrum(m,swingTime,"ride",i%4===0?.065:.043);
+ if(i%4===0||i===6||i===14)jazzDrum(m,t,"ride",i%4===0?.065:.043);
  if(!m.polyrhythmMode&&latin&&[3,8,10,15].includes(i))jazzDrum(m,t,"cross",.077);
  if(!m.polyrhythmMode&&fusion&&[2,9,15].includes(i))jazzDrum(m,t,"brush",.07);
  if(i%4===0||(latin&&i===10)){
   const beat=Math.floor(i/4),walk=[chord[0],chord[2],chord[1],bar%2?nextChord[0]-1:chord[3]],note=walk[beat];let midi=z.root-12+note;while(midi<31)midi+=12;while(midi>48)midi-=12;
   jazzVoice(m,t,midi,period*(latin?.62:.90),.23,"bass",m.musicBus);
  }
- if(z.comp.includes(i)){const voicing=chord.slice(1);for(const n of voicing)jazzVoice(m,swingTime,z.root+12+n,period*(i===0?1.15:.64),.041+(accent?.009:0),"piano",m.themeModBus||m.musicBus);}
+ if(z.comp.includes(i)){const voicing=chord.slice(1);for(const n of voicing)jazzVoice(m,t,z.root+12+n,period*(i===0?1.15:.64),.041+(accent?.009:0),"piano",m.themeModBus||m.musicBus);}
  if([2,6,10,14].includes(i)&&(bar%2===0||accent||m.menuMode)){
   const degree=z.melody[(bar*3+Math.floor(i/4))%z.melody.length]%z.scale.length;let midi=z.root+24+z.scale[degree];const kind=latin?"piano":fusion||accent?"horn":bar%4===0?"vibe":"horn";
-  jazzVoice(m,swingTime,midi,period*.77,kind==="horn"?.085:.075,kind,m.themeModBus||m.musicBus);
+  jazzVoice(m,t,midi,period*.77,kind==="horn"?.085:.075,kind,m.themeModBus||m.musicBus);
  }
  if(accent&&i===0)for(const n of chord.slice(0,3))jazzVoice(m,t,z.root+n,period*1.75,.034,"organ",m.themeModBus||m.musicBus);
 }

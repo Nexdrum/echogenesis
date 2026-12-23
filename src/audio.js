@@ -306,6 +306,10 @@ export class FluxMusic {
     this.nextTime = this.ctx.currentTime + 0.1;
     this.timer = setInterval(() => this._pump(), 42);
   }
+  // Each eighth is divided in two: long-long-short-short. Quarter beats
+  // retain their normal tempo, and all consumers share the actual swung onsets.
+  _gridSwing(z){return this.theme.audio==="jazz"?Math.max(0,Math.min(.75,Number(z.swing)||0)):0;}
+  _gridTapWindow(entry,at){const previous=at<entry.t,step=(entry.step+(previous?3:0))%4,swing=entry.swing||0;return (entry.period||.5)/8*(step<2?1+swing:1-swing);}
   _pump() {
     if(!this.ctx)return;
     const z = this.score();
@@ -322,14 +326,15 @@ export class FluxMusic {
       // Advance the transport before rendering any audio. A failed voice must
       // never repeatedly schedule the same beat on every timer callback.
       const step=this.step,t=this.nextTime;
-      this.nextTime+=spb;this.step=(step+1)%128;
+      const swing=this._gridSwing(z);
+      this.nextTime+=spb*(step%4<2?1+swing:1-swing);this.step=(step+1)%128;
       try{this._scheduleStep(step,t,{...z,bpm:this.currentBpm});}catch(error){this.audioScheduleErrors=(this.audioScheduleErrors||0)+1;const message=String(error?.message||error);if(this.audioLastScheduleError!==message){this.audioLastScheduleError=message;console.warn("Music subdivision failed",step,message);}}
     }
   }
 
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
-    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);
+    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);
     const bar = Math.floor(s / 16) % 4;
     if (this.onBeat) {
       const delayMs = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -639,7 +644,7 @@ export class FluxMusic {
     // do not invent a future grid timestamp or extrapolate through tempo ramps.
     return best;
   }
-  polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/(best.period/8))}:null;}
+  polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/this._gridTapWindow(best,now))}:null;}
   polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,original=this.theme.audio==="original",out=original?(this.sfxDrumBus||this.weaponInstrumentBus||this.weaponOut):(this.weaponInstrumentBus||this.weaponOut);if(pad==="kick"){if(original)return this._kick(t,.88,out);const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.70,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(original?.48:.31,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
   polyVoice(style,entry,pitch=0,component=null,volume=1){
     if(!this.ctx||this.muted||!Number.isFinite(volume)||volume<.002)return;
@@ -691,7 +696,7 @@ export class FluxMusic {
     let best=null,d=Infinity;
     for(const e of this.resonatorGrid){const delta=Math.abs(e.t-heard);if(delta<d-1e-9||Math.abs(delta-d)<=1e-9&&(!best||e.t>best.t)){best=e;d=delta;}}
     // During a clock reset/stall, wait for a real new grid event, not a stale note.
-    if(best&&d<=(best.period||.5)/8+.012)this._schedulePolyDrum(pad,best);
+    if(best&&d<=this._gridTapWindow(best,heard)+.012)this._schedulePolyDrum(pad,best);
     else this.polyPendingPads.add(pad);
     return true;
   }
