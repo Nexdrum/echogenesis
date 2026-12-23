@@ -1,4 +1,4 @@
-import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
+import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,advanceVoxTail,resetVoxTail,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
 import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,carryPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
@@ -270,7 +270,7 @@ export class Game {
     if(this.instrumentRun){this.player.sequence=newSequence(this.meta?.profile);this.player.sequenceUnlocked=sequencePositions(this.meta?.profile);this.player.componentHistory=[];this.cornuLastGrid=null;if(this.mode==="vox")this.player.vox=newVoxState();}
     this.player.weaponSlots=[this.player.weaponId];this.player.weaponHistory=[this.player.weaponId];
     initWeaponVisual(this.player,true);this.releaseSteering(true);this.releaseAim();
-    this._syncR(this.player);resetBodyRig(this.player);
+    this._syncR(this.player);resetBodyRig(this.player);if(this.player.vox)resetVoxTail(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
     this._buildWorld();
     if(tutorial)this._startTutorial();
@@ -854,7 +854,7 @@ export class Game {
     p.mass += 5; p.hp=Math.min(p.maxHp,p.hp+25);p.iframes=1.3; this._syncR(p);
     this.cam.x = p.x; this.cam.y = p.y;
     this._buildWorldKeepPlayer();
-    this.releaseArcoStrings();if(this.arco)this.arco.waves=[];this.music.setZone(this.zone); this.music.setPressure(0);this.music.setBoss(false);p.trail=[];p.prismNodes={};initWeaponVisual(p);resetBodyRig(p); this.shots=[];this.rings=[];this.beams=[];
+    this.releaseArcoStrings();if(this.arco)this.arco.waves=[];this.music.setZone(this.zone); this.music.setPressure(0);this.music.setBoss(false);p.trail=[];p.prismNodes={};initWeaponVisual(p);resetBodyRig(p);if(p.vox)resetVoxTail(p); this.shots=[];this.rings=[];this.beams=[];
     this.music.chime("dive");
     this.ui.toast(`${ZONE_SCORES[from].name} → ${ZONE_SCORES[this.zone].name}<br><span style="opacity:.7">${ZONE_SCORES[this.zone].sub}</span>`);
     this.ui.hud(this._hudState());
@@ -898,7 +898,7 @@ export class Game {
     const room=lab.rooms[id],fresh=!room.visited;lab.current=id;room.visited=true;lab.transition=.65;
     this.music.clearPolyDrums?.();this.releaseArcoStrings();if(this.arco)this.arco.waves=[];this.critters=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.particles=[];this.floaters=[];this.gates=[];this.foods=room.food.map(f=>({...f}));this.boss=null;
     const p=this.player;if(p.vox){p.vox.waves=[];p.vox.prey=[];}const door=room.links.find(l=>l.to===from),spawn=door?roomPoint(room,door.x-door.nx*105,door.y-door.ny*105,60):room.center;
-    Object.assign(p,spawn,{vx:0,vy:0,iframes:Math.max(p.iframes||0,1.25),trail:[],prismTarget:null,prismCharge:0,prismNodes:{}});this.poly=carryPolyState(this.poly,p);initWeaponVisual(p);resetBodyRig(p);this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.05;
+    Object.assign(p,spawn,{vx:0,vy:0,iframes:Math.max(p.iframes||0,1.25),trail:[],prismTarget:null,prismCharge:0,prismNodes:{}});this.poly=carryPolyState(this.poly,p);initWeaponVisual(p);resetBodyRig(p);if(p.vox)resetVoxTail(p);this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.05;
     const rng=seededRoomRandom(room.seed);this.habitat=[];this.motes=[];
     for(let i=0;i<room.cells.length*12;i++){const q=randomRoomPoint(room,rng,60);this.habitat.push({...q,s:24+rng()*75,kind:[["rib","flesh","pods","bloom","kelp"],["crystal","arch","coral","rock","pods"],["vent","shelf","rock","grass","flesh"]][room.theme][i%5],hue:[290,178,28][room.theme]+rng()*35,seed:rng()*TAU,angle:rng()*TAU,layer:i%3===0?.68:1});}
     for(let i=0;i<room.cells.length*16;i++)this.motes.push({...randomRoomPoint(room,rng,12),s:1+rng()*2,p:rng()*9,z:.4+rng()*.4});
@@ -1127,7 +1127,7 @@ export class Game {
     if(length<.01&&Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
     if(p.weaponId==="vox"){advanceVoxMotion(p,x,y,dt);}else if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
     p.iframes=Math.max(0,p.iframes-dt);
-    p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();advanceBodyRig(p,moveDt);
+    p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();advanceBodyRig(p,moveDt);if(p.vox)advanceVoxTail(p,moveDt);
     if(p.weaponId==="arco"&&this.arco){advanceArco(this.arco,x,y,p.x-prevX,p.y-prevY,dt);if(!this.won&&!this.over&&!this.pendingEvolve){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;arcoCombat(this,this.arco,st,dt,this.music.resonatorGridState?.());updateArcoWaves(this,this.arco,moveDt);}else this.releaseArcoStrings();}
   }
   _step(dt) {

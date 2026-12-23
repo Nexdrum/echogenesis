@@ -29,6 +29,53 @@ export function advanceVoxMotion(p,x,y,dt){
  if(Math.hypot(x,y)>.01){const target=Math.atan2(y,x),diff=Math.atan2(Math.sin(target-a),Math.cos(target-a));p.face=a+diff*(1-Math.exp(-h*22));}
  s.jaw=(s.jaw||0)+((s.open||0)-(s.jaw||0))*(1-Math.exp(-h*26));
 }
+// An independent world-space chain. Never reconstruct the tail on the
+// current head axis: each link follows the previous link with inertia.
+const TAIL_LINKS=12;
+const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+export function resetVoxTail(p){
+ if(!p.vox||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.r>0))return;
+ const a=(p.face||0)+Math.PI,root={x:p.x+Math.cos(a)*p.r*.57,y:p.y+Math.sin(a)*p.r*.57},
+ length=p.r*(2.7+Math.min(4,formLevels(p).serpentine)*.38)/TAIL_LINKS;
+ const nodes=Array.from({length:TAIL_LINKS},(_,i)=>({x:root.x+Math.cos(a)*length*(i+1),y:root.y+Math.sin(a)*length*(i+1),heading:a}));
+ return p.vox.tailRig={x:p.x,y:p.y,root,nodes,length};
+}
+export function advanceVoxTail(p,dt){
+ if(!p.vox||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.r>0))return;
+ const h=clamp(dt||0,0,.08),a=(p.face||0)+Math.PI,root={x:p.x+Math.cos(a)*p.r*.57,y:p.y+Math.sin(a)*p.r*.57},
+ length=p.r*(2.7+Math.min(4,formLevels(p).serpentine)*.38)/TAIL_LINKS;
+ let rig=p.vox.tailRig;if(!rig||Math.hypot(p.x-rig.x,p.y-rig.y)>Math.max(120,p.r*7))rig=resetVoxTail(p);
+ const speed=Math.hypot(p.vx||0,p.vy||0),moving=clamp(speed/150,0,1);
+ let prev=root,lead=a;
+ for(let i=0;i<TAIL_LINKS;i++){
+  const q=rig.nodes[i],u=(i+1)/TAIL_LINKS,dx=q.x-prev.x,dy=q.y-prev.y,
+    pull=Math.hypot(dx,dy)>.001?Math.atan2(dy,dx):q.heading;
+  // Translation pulls the old position toward the new anchor, while the
+  // local tangent gradually propagates the head's turn down the chain.
+  // There is deliberately no global angle clamp relative to the head.
+  const target=lead+angleDelta(pull,lead)*moving*(.22+.38*u);
+  const rate=i===0?19:9-4*u;
+  q.heading+=angleDelta(target,q.heading)*(1-Math.exp(-rate*h));
+  q.x=prev.x+Math.cos(q.heading)*length;q.y=prev.y+Math.sin(q.heading)*length;
+  prev=q;lead=q.heading;
+ }
+ rig.x=p.x;rig.y=p.y;rig.root=root;rig.length=length;return rig;
+}
+// Render the swim stroke on top of the physical chain, without feeding the
+// visual offsets back into the solver. Both coordinates remain world-based.
+export function voxTailPoints(p){
+ const a=p.face||0,ca=Math.cos(a),sa=Math.sin(a),r=p.r,rig=p.vox?.tailRig,
+ length=2.7+Math.min(4,formLevels(p).serpentine)*.38,phase=p.bodyRig?.swimPhase||0,amplitude=p.bodyRig?.swimAmplitude??0;
+ const pts=[{x:-.57,y:0}];
+ if(!rig){for(let i=1;i<=TAIL_LINKS;i++)pts.push({x:-.57-length*i/TAIL_LINKS,y:0});return pts;}
+ let wx=rig.root.x,wy=rig.root.y;
+ for(let i=0;i<rig.nodes.length;i++){
+  const q=rig.nodes[i],u=(i+1)/rig.nodes.length,wave=amplitude*(.35+.85*u)*Math.sin(phase-i*.70),heading=q.heading+wave;
+  wx+=Math.cos(heading)*rig.length;wy+=Math.sin(heading)*rig.length;
+  const dx=(wx-p.x)/r,dy=(wy-p.y)/r;pts.push({x:dx*ca+dy*sa,y:-dx*sa+dy*ca});
+ }
+ return pts;
+}
 export function voxHeal(p,preHp){p.hp=Math.min(p.maxHp,Math.max(p.hp,preHp+p.maxHp*.12));}
 export function fireVox(g,entry,base){
  const p=g.player,s=p.vox;if(!s?.active)return false;const positions=activeSequencePositions(p,g.meta?.profile),note=noteAt(p.sequence,entry,positions);if(!note?.enabled)return false;
@@ -69,17 +116,16 @@ export function drawVoxPlayer(c,p,st,time,theme){
  const membrane=(fill,stroke,width=.035)=>{c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
  const ellipse=(x,y,rx,ry,fill,stroke,width=.025)=>{c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
- // A flexible tapering membrane following the inertial swimming spine.
- const ca=Math.cos(p.face||0),sa=Math.sin(p.face||0),nodes=p.bodyRig?.nodes||[],points=[{x:-.57,y:0}],segments=12,tailLength=2.7+Math.min(4,forms.serpentine)*.38;
- for(let i=1;i<=segments;i++){const u=i/segments,q=nodes[Math.min(nodes.length-1,Math.floor(u*Math.max(0,nodes.length-1)))],dx=q?((q.drawX??q.x)-p.x)/r:0,dy=q?((q.drawY??q.y)-p.y)/r:0,lag=(-dx*sa+dy*ca)*.72;
-  points.push({x:-.57-tailLength*u,y:lag*u+(.08+.48*u)*Math.sin(phase-u*5.8)*speed});}
+ // Ribbon edges are perpendicular to the actual trailing spine, not to
+ // the head. This keeps the membrane continuous during even sharp turns.
+ const points=voxTailPoints(p),segments=points.length-1;
  const widthAt=u=>(.40*Math.pow(1-u,.8)+.055+.16*Math.sin(u*Math.PI*3)**2*(1-u))*(1+.08*forms.serpentine);
- for(const side of [-1,1]){
-  c.beginPath();c.moveTo(points[0].x,0);
-  for(let i=0;i<points.length;i++){const q=points[i],w=widthAt(i/segments);if(i===0)c.lineTo(q.x,q.y+side*w);else{const prev=points[i-1],pw=widthAt((i-1)/segments);c.quadraticCurveTo(prev.x,prev.y+side*pw,(prev.x+q.x)/2,(prev.y+side*pw+q.y+side*w)/2);}}
-  const last=points.at(-1);c.lineTo(last.x-.25,last.y);for(let i=points.length-1;i>=0;i--)c.lineTo(points[i].x,points[i].y);membrane(col(48,.20),col(80,.30),.025);
- }
- for(let i=1;i<points.length;i++){const q=points[i],prev=points[i-1];line(prev.x,prev.y,q.x,q.y,col(76,.22),.026);if(forms.serpentine&&i%2===0)line(q.x,q.y-widthAt(i/segments)*.82,q.x,q.y+widthAt(i/segments)*.82,col(83,.42),.035);}
+ const normals=points.map((q,i)=>{const before=points[Math.max(0,i-1)],after=points[Math.min(segments,i+1)],dx=after.x-before.x,dy=after.y-before.y,d=Math.hypot(dx,dy)||1;return {x:dy/d,y:-dx/d};});
+ const edges=[-1,1].map(side=>points.map((q,i)=>({x:q.x+side*normals[i].x*widthAt(i/segments),y:q.y+side*normals[i].y*widthAt(i/segments)})));
+ const last=points.at(-1),before=points.at(-2),dx=last.x-before.x,dy=last.y-before.y,d=Math.hypot(dx,dy)||1,tip={x:last.x+.25*dx/d,y:last.y+.25*dy/d};
+ function smoothEdge(edge){for(let i=1;i<edge.length-1;i++){const q=edge[i],next=edge[i+1];c.quadraticCurveTo(q.x,q.y,(q.x+next.x)/2,(q.y+next.y)/2);}const q=edge.at(-1);c.lineTo(q.x,q.y);}
+ c.beginPath();c.moveTo(edges[0][0].x,edges[0][0].y);smoothEdge(edges[0]);c.quadraticCurveTo(tip.x,tip.y,edges[1].at(-1).x,edges[1].at(-1).y);smoothEdge([...edges[1]].reverse());membrane(col(48,.20),col(80,.30),.025);
+ for(let i=1;i<points.length;i++){const q=points[i],prev=points[i-1],n=normals[i],w=widthAt(i/segments)*.82;line(prev.x,prev.y,q.x,q.y,col(76,.22),.026);if(forms.serpentine&&i%2===0)line(q.x-n.x*w,q.y-n.y*w,q.x+n.x*w,q.y+n.y*w,col(83,.42),.035);}
  for(const side of [-1,1]){const sway=.13*Math.sin(phase-side*.2)*speed,span=1.18+Math.min(3,forms.medusoid)*.15;c.beginPath();c.moveTo(.08,side*.52);c.bezierCurveTo(-.14,side*(span+sway),-.58,side*(span+.22),-1.04,side*(span-.1));c.quadraticCurveTo(-.90,side*.72,-1.26,side*(.83+sway));c.quadraticCurveTo(-.86,side*.50,-.61,side*.35);membrane(col(50,.19),col(82,.32));for(let j=0;j<3;j++){c.beginPath();c.moveTo(-.23-j*.18,side*.48);c.quadraticCurveTo(-.35-j*.24,side*.85,-.50-j*.22,side*(span-.04));c.strokeStyle=col(82,.23);c.lineWidth=.022;c.stroke();}}
  const gr=c.createLinearGradient(-1,0,1.15,0);gr.addColorStop(0,col(38,.18));gr.addColorStop(.55,col(57,.32));gr.addColorStop(1,col(65,.23));
  c.beginPath();c.moveTo(1.10,-wide);c.bezierCurveTo(.50,-.88,-.52,-.79,-1.35,-.17);c.quadraticCurveTo(-1.53,0,-1.35,.17);c.bezierCurveTo(-.52,.79,.50,.88,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane(gr,col(80,.48));

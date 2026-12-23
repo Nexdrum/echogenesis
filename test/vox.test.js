@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion} from "../src/vox.js";
+import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints} from "../src/vox.js";
 import {newSequence,placeComponent,sequencePositions} from "../src/sequence.js";
 import {instrumentUnlocked,META_CATALOG} from "../src/meta.js";
 import {weaponStats} from "../src/game.js";
@@ -13,3 +13,19 @@ test("shark anatomy and expanding fronts render finite paths across themes",()=>
 test("sustained voice opens once, changes pitches without oscillator restart, then closes on release",()=>{const events=[],param=()=>({value:0,setValueAtTime(v,t){this.value=v;events.push(["set",v,t]);},linearRampToValueAtTime(v,t){this.value=v;events.push(["linear",v,t]);},exponentialRampToValueAtTime(v,t){this.value=v;events.push(["exp",v,t]);},setTargetAtTime(v,t){this.value=v;events.push(["target",v,t]);},cancelScheduledValues(){}}),starts=[],stops=[],node=()=>({frequency:param(),gain:param(),Q:param(),connect(){},start(t){starts.push(t);},stop(t){stops.push(t);}});const m={ctx:{currentTime:1,createOscillator:node,createGain:node,createBiquadFilter:node,createWaveShaper:node},weaponInstrumentBus:node()};const shape=voxShape(0,1);playVoxVoice(m,{period:.5},48,{inferno:1},shape,1.2);assert.deepEqual(starts,[1.2,1.2]);const v=m.voxSustains.get("combat");assert.equal(v.filters.length,3);assert.ok(events.some(([k,f,t])=>k==="set"&&f===170&&t===1.2));assert.ok(events.some(([k,f,t])=>k==="exp"&&f===shape.cutoff&&Math.abs(t-1.285)<1e-9));playVoxVoice(m,{period:.5},50,{fission:1},shape,1.4);assert.equal(starts.length,2);assert.equal(m.voxSustains.get("combat"),v);assert.ok(events.some(([k,f,t])=>k==="target"&&Math.abs(f-440*2**((50-69)/12))<1e-7&&t===1.4));m.ctx.currentTime=1.5;const old=v.filters[1].frequency.value;retargetVoxVoice(m,voxShape(-1,1));assert.ok(v.filters[1].frequency.value>old);stopVoxVoice(m);assert.equal(m.voxSustains.size,0);assert.equal(stops.length,2);assert.equal(v.g.gain.value,0);});
 test("defeated prey is detached, harmless and edible; expiration gives one normal kill",()=>{const p={weaponId:"vox",x:0,y:0,r:25,mass:60,mawMul:1,face:0,hp:30,maxHp:100,vox:newVoxState()},e={x:28,y:0,r:35,mass:100,kind:"hunter",vx:0,vy:0},calls=[],g={player:p,time:1,_lineClear:()=>true,_eatCritter:e=>calls.push("eat"),_killCritter:e=>calls.push("kill")};assert.ok(leaveVoxPrey(g,e));assert.equal(e.mass,0);assert.equal(p.vox.prey.length,1);setVoxShape(p,0,1);updateVoxPrey(g,.1);assert.deepEqual(calls,["eat"]);assert.equal(p.hp,42);assert.equal(p.vox.prey.length,0);const far={...e,x:500,mass:50};assert.ok(leaveVoxPrey(g,far));updateVoxPrey(g,4.1);updateVoxPrey(g,1);assert.deepEqual(calls,["eat","kill"]);assert.ok(!leaveVoxPrey(g,{...e,mass:50,boss:true}));});
 test("Vox turning is responsive but continuous and the visible jaw eases",()=>{const p={face:0,vox:newVoxState()};setVoxShape(p,0,1);advanceVoxMotion(p,0,1,.016);assert.ok(p.face>0&&p.face<Math.PI/2);assert.ok(p.vox.jaw>0&&p.vox.jaw<1);for(let j=0;j<20;j++)advanceVoxMotion(p,0,1,.016);assert.ok(Math.abs(p.face-Math.PI/2)<.01);setVoxShape(p,0,0,false);advanceVoxMotion(p,0,0,.016);assert.ok(p.vox.jaw>0&&p.vox.jaw<1);});
+
+test("Vox tail stays behind the old heading during a fast turn and gradually follows without stretching",()=>{
+ const p={x:0,y:0,r:25,face:0,vx:0,vy:0,forms:[],vox:newVoxState()},rig=resetVoxTail(p);
+ const old={...rig.nodes.at(-1)};p.face=Math.PI/2;advanceVoxTail(p,.016);
+ assert.ok(rig.nodes.at(-1).x< -55);assert.ok(Math.hypot(rig.nodes.at(-1).x-old.x,rig.nodes.at(-1).y-old.y)<25);
+ // The old direction is also preserved when converted into head-local drawing coordinates.
+ const tip=voxTailPoints(p).at(-1);assert.ok(Math.abs(tip.y)>2);
+ for(let i=0;i<240;i++)advanceVoxTail(p,.016);
+ assert.ok(Math.abs(rig.nodes.at(-1).x)<.5);assert.ok(rig.nodes.at(-1).y< -80);
+ let prev=rig.root;for(const q of rig.nodes){assert.ok(Math.abs(Math.hypot(q.x-prev.x,q.y-prev.y)-rig.length)<1e-8);prev=q;}
+});
+test("Vox rope follows a moving reversal, keeps finite geometry, lengthens with Serpentine and resets on teleport",()=>{
+ const p={x:0,y:0,r:20,face:0,vx:220,vy:0,forms:[],vox:newVoxState()};resetVoxTail(p);const original=p.vox.tailRig.length;
+ for(let i=0;i<180;i++){p.face=i<30?0:Math.PI;p.vx=i<30?220:-220;p.x+=p.vx*.016;if(i===65)p.forms.push("serpentine");advanceVoxTail(p,.016);assert.ok(voxTailPoints(p).every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));let prev=p.vox.tailRig.root;for(const q of p.vox.tailRig.nodes){assert.ok(Math.abs(Math.hypot(q.x-prev.x,q.y-prev.y)-p.vox.tailRig.length)<1e-8);prev=q;}}
+ assert.ok(p.vox.tailRig.length>original);p.x=5000;advanceVoxTail(p,.016);assert.ok(p.vox.tailRig.nodes.every(q=>Math.abs(q.x-p.x)<150));
+});
