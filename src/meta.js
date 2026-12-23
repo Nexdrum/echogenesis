@@ -46,7 +46,7 @@ export function normalizeProfile(raw){
 }
 export const hardModeUnlocked=profile=>META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.id!=="hemorrhage").every(x=>profile?.unlocked?.includes(x.id));
 // The original three instruments are starter characters. Keep the archive completion predicate intact for future secret content.
-export function instrumentUnlocked(id,profile){return ["cornu","arco","polyrhythm"].includes(id);}
+export function instrumentUnlocked(id,profile){return ["cornu","arco","polyrhythm"].includes(id)||(id==="vox"&&hardModeUnlocked(profile));}
 export function availableContent(id,profile){return !META_CATALOG.some(x=>x.id===id)||!!profile?.unlocked?.includes(id);}
 // Text backups are portable across installs; reject malformed or unsupported data.
 export function parseBackup(text){
