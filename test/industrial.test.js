@@ -21,5 +21,27 @@ function fixture(){
 }
 test("industrial synths use distortion and route music and effects independently",()=>{const {m,routes,starts,types,curves}=fixture();m.setZone(5);const z=m.score();for(let s=0;s<16;s++)m._scheduleStep(s,s*60/z.bpm/4,z);assert.equal(m.kickClock.length,4);assert.ok(starts.length>30);assert.ok(routes.includes(m.musicBus));assert.ok(routes.includes(m.drumBus));assert.ok(!routes.includes(m.weaponInstrumentBus));assert.ok(types.includes("sawtooth"));assert.ok(curves.length>0);assert.ok(curves.every(c=>c.every(v=>Math.abs(v)<=.751)));});
 test("all weapons have industrial effects voices",()=>{const {m,routes,starts}=fixture();m._nextGridTime=()=>.1;assert.deepEqual(Object.keys(IND_WEAPONS).sort(),Object.keys(WEAPON_VOICES).sort());for(const id of Object.keys(WEAPON_VOICES))m.weaponNote(id);assert.ok(starts.length>15);assert.ok(routes.includes(m.weaponInstrumentBus));assert.ok(!routes.includes(m.musicBus));});
-test("all five themes retain identical muted quarter heartbeat and selectable status",()=>{for(const theme of THEMES){assert.equal(theme.enabled,true);const m=new FluxMusic();m.setTheme(theme.id);m.setZone(5);m.ctx={currentTime:0};m.muted=true;const z=m.score();for(let s=0;s<16;s++)m._scheduleStep(s,s*60/z.bpm/4,z);assert.equal(m.kickClock.length,4);assert.equal(m.targetBpm(),ZONE_SCORES[5].bpm);}});
+test("all twelve themes retain a quarter-note heartbeat at their own score tempo",()=>{
+ const legacy=new Set(["original","metal","jazz","alternative","industrial"]);
+ assert.equal(THEMES.length,12);
+ for(const theme of THEMES){
+  assert.equal(theme.enabled,true);
+  const m=new FluxMusic();m.setTheme(theme.id);m.ctx={currentTime:0};m.muted=true;
+  for(let zone=0;zone<8;zone++){
+   m.setZone(zone);m.kickClock=[];
+   const z=m.score(),period=60/z.bpm;
+   assert.ok(Number.isFinite(z.bpm)&&z.bpm>0,theme.id);
+   assert.equal(m.targetBpm(),z.bpm,theme.id+" base tempo");
+   if(legacy.has(theme.id))assert.equal(z.bpm,ZONE_SCORES[zone].bpm,theme.id+" legacy tempo");
+   for(let s=0;s<16;s++)m._scheduleStep(s,s*period/4,z);
+   assert.equal(m.kickClock.length,4,theme.id+" quarter pulses");
+   for(const [i,beat] of m.kickClock.entries()){
+    assert.equal(beat.beat,i);
+    assert.ok(Math.abs(beat.t-i*period)<1e-9);
+    assert.equal(beat.period,period);
+    assert.equal(beat.ratio,1);
+   }
+  }
+ }
+});
 test("industrial palette and persistent selection",()=>{assert.equal(IND_ART.length,8);assert.equal(new Set(IND_ART.map(a=>a.sky[0])).size,8);assert.equal(themedHue(150,"original"),150);assert.equal(themedHue(150,"industrial"),indHue(150));assert.ok(["conduit","coil","plate"].includes(indHabitat("grass",.3,0).kind));const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};new GameOptions(storage).update({theme:"industrial"});assert.equal(new GameOptions(storage).values.theme,"industrial");});
