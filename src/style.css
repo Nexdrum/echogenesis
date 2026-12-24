@@ -566,3 +566,6 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 :root[data-theme="flamenco"] .mut-card,:root[data-theme="flamenco"] .meta-card{background:#612b29b8;border-color:#efb77c66;}
 :root[data-theme="flamenco"] .meta-card strong,:root[data-theme="flamenco"] #saveTools summary{color:#ffd2a0;}
 :root[data-theme="flamenco"] #saveText{background:#3b161d;color:#fff0d9;border-color:#efb77c66;}
+
+/* Degree labels are distinct from beat positions and component glyphs. */
+.sequence-note.pitched{display:grid;grid-template-rows:auto auto auto;justify-items:center;align-items:center;gap:1px;padding:4px 2px;line-height:1.05}.sequence-timing{font-size:10px;font-weight:500;opacity:.8}.sequence-degree{font-size:17px;line-height:1.05;font-weight:800}.sequence-symbol{font-size:12px;line-height:1.1}.sequence-note.pitched:disabled{opacity:.4}

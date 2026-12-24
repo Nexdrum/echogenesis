@@ -1,5 +1,5 @@
 import {playVoxVoice,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
-import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer,playableNote} from "./sequence.js";
+import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer,playableNote,effectiveSequencePitch} from "./sequence.js";
 import {polyProximityVolume} from "./polyrhythm.js";
 import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato} from "./arco.js";
 import {resonatorVolleyMode} from "./resonator.js";
@@ -114,7 +114,7 @@ export function sequencePitch(entry,score,pitch,octave=12){
    if(indices.length!==1)continue;const i=indices[0],tone=choose(choices,degrees[i]);if(tone!==undefined)degrees[i]=tone;
   }
  }
- const degree=Math.max(0,Math.min(degrees.length-1,pitch|0));
+ const degree=effectiveSequencePitch(pitch,degrees);
  return (entry?.root??score.root)+root+octave+degrees[degree];
 }
 export class FluxMusic {

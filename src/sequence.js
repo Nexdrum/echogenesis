@@ -30,7 +30,28 @@ export function describeComponent(c){const keys=Object.keys(c||{}).filter(k=>byK
 export function sequencePositions(profile){const n=cap(new Set(profile?.achievements||[]).size,0,12),out=[0,4,8,12];for(let j=0;j<Math.min(n,4);j++)out.push(2+j*4);for(let j=0;j<Math.min(Math.max(n-4,0)*2,8);j++)out.push(1+j*2);for(let j=0;j<Math.max(0,n-8)*4;j++)out.push(16+[0,4,8,12,2,6,10,14,1,3,5,7,9,11,13,15][j]);return out.sort((a,b)=>a-b);}
 // The loop length is independent of permanent slot unlocks and the stored notes.
 export function activeSequencePositions(player,profile){const positions=sequencePositions(profile);return player?.secondMeasureEnabled===false?positions.filter(i=>i<16):positions;}
-export function newSequence(profile){const open=new Set(sequencePositions(profile));return Array.from({length:32},(_,i)=>({enabled:open.has(i),pitch:[0,2,4,2][Math.floor(i/4)%4],component:null}));}
+// Each theme has a two-measure motif. Downbeats form a viable phrase before
+// subdivision unlocks; the shorter collections have their own melodic limits.
+export const THEME_SEQUENCE_PATTERNS=Object.freeze({
+ original:"1111 3333 5555 3333 | 1112 3332 5554 3321",
+ metal:"1112 1131 5514 3112 | 1111 1312 5154 3111",
+ jazz:"1323 5375 2645 3421 | 3576 5342 2465 3212",
+ alternative:"1232 3453 5432 3212 | 1353 2345 6543 2321",
+ industrial:"1112 1211 1141 2111 | 1113 1121 4141 2111",
+ primordial:"1121 3353 5532 3211 | 1132 3532 5432 2111",
+ neoclassical:"1353 2464 3575 4321 | 1356 5432 2465 3212",
+ spectral:"1352 5313 2453 3212 | 1353 3245 5313 2321",
+ chiptune:"1235 3532 5654 4321 | 1356 5432 2345 3211",
+ dub:"1113 3231 5553 2321 | 1131 2323 5353 2111",
+ funk:"1132 5313 3532 5131 | 1353 2321 5313 3211",
+ flamenco:"1213 4321 5432 3211 | 1234 5432 3432 1211"
+});
+export function sequenceDegreeCount(scale){return Array.isArray(scale)&&scale.length>0?scale.length:7;}
+export function effectiveSequencePitch(pitch,scale){return cap(pitch|0,0,sequenceDegreeCount(scale)-1);}
+export function newSequence(profile,theme="original",scale=null){
+ const open=new Set(sequencePositions(profile)),pattern=(THEME_SEQUENCE_PATTERNS[theme]||THEME_SEQUENCE_PATTERNS.original).replace(/[^0-9]/g,"");
+ return Array.from({length:32},(_,i)=>({enabled:open.has(i),pitch:effectiveSequencePitch(Number(pattern[i])-1,scale),component:null}));
+}
 // Only newly unlocked slots are filled. Existing intentional rests and fusions survive.
 export function syncSequenceUnlocks(p,profile){if(!p?.sequence)return;const next=sequencePositions(profile),old=p.sequenceUnlocked||[];if(next.length===old.length&&next.every(i=>old.includes(i)))return;for(const i of next)if(!old.includes(i)&&!p.sequence[i].component)p.sequence[i].enabled=true;p.sequenceUnlocked=next;}
 export function placeComponent(sequence,index,id,positions){if(!positions.includes(index)||!sequence[index])return false;const part=newComponent(id);if(!part)return false;const note=sequence[index];note.component=fuseComponents(note.component,part);note.enabled=true;return true;}
