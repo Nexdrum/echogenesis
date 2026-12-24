@@ -1,5 +1,6 @@
 import {playVoxVoice,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
-import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer} from "./sequence.js";
+import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer,playableNote} from "./sequence.js";
+import {polyProximityVolume} from "./polyrhythm.js";
 import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato} from "./arco.js";
 import {resonatorVolleyMode} from "./resonator.js";
 import {playResonatorPercussion} from "./resonator-audio.js";
@@ -368,7 +369,7 @@ export class FluxMusic {
 
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
-    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root,scale:z.scale};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);this._scheduleSequencePreview(entry);this._scheduleCornu(entry);
+    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root,scale:z.scale};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);this._scheduleSequencePreview(entry);this._scheduleCornu(entry);this._schedulePolyTurrets(entry);
     const bar = Math.floor(s / 16) % 4;
     if (this.onBeat) {
       const delayMs = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -720,6 +721,60 @@ export class FluxMusic {
     const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);
     this.polyCymbal(style,component,Math.min(1,volume));
   }
+  // Persistent colonies use the same lookahead grid as sequence preview.
+  // A game-frame onset may forgive the first note only. Later audio is never
+  // triggered by projectiles or by the audible-time simulation polling.
+  _polyTurretsActive(game){
+    return !!(this.ctx&&this.polyrhythmMode&&game?.player?.weaponId==="polyrhythm"&&game.running!==false&&!game.paused&&!game.pendingEvolve&&!game.over&&!game.won);
+  }
+  syncPolyTurrets(game,entry=null){
+    if(!this.ctx)return false;
+    if(!this._polyTurretsActive(game)){this.stopPolyTurrets();return true;}
+    const colonies=game.poly?.turrets||[];
+    if(!colonies.length){this.stopPolyTurrets();return true;}
+    if(this.polyTurretHold?.game!==game||this.polyTurretHold?.state!==game.poly){this.stopPolyTurrets();this.polyTurretHold={game,state:game.poly,colonies:new Map()};}
+    const hold=this.polyTurretHold,next=new Map(colonies.map(q=>[q.style,q]));
+    const changed=new Set([...hold.colonies.keys(),...next.keys()].filter(style=>hold.colonies.get(style)!==next.get(style)));
+    if(!changed.size)return true;
+    const now=this.ctx.currentTime,heard=this.resonatorAudibleTime()??now;
+    const played=this.polyTurretPlayed||(this.polyTurretPlayed=new Map());
+    // Replacing a colony retargets its unheard scheduled attacks. Already
+    // rendered attacks stay reserved, so relocation cannot double a downbeat.
+    for(const [key,e] of played)if(changed.has(e.style)&&e.playTime>now){e.cancel?.();played.delete(key);}
+    hold.colonies=next;
+    for(const style of changed){
+      if(!next.has(style))continue;
+      if(entry&&entry.t<now+.006&&Math.abs(heard-entry.t)<=Math.min(.045,this._gridTapWindow(entry,heard)))this._schedulePolyTurret(entry,style,true);
+      for(const e of this.resonatorGrid)if(e.t>=now+.006)this._schedulePolyTurret(e,style);
+    }
+    return true;
+  }
+  stopPolyTurrets(){
+    this.polyTurretHold=null;
+    const now=this.ctx?.currentTime??Infinity;
+    for(const [key,e] of this.polyTurretPlayed||[])if(e.playTime>now){e.cancel?.();this.polyTurretPlayed.delete(key);}
+  }
+  _schedulePolyTurrets(entry){
+    const hold=this.polyTurretHold;if(!hold)return;
+    if(!this._polyTurretsActive(hold.game)||hold.game.poly!==hold.state){this.stopPolyTurrets();return;}
+    for(const style of hold.colonies.keys())this._schedulePolyTurret(entry,style);
+  }
+  _schedulePolyTurret(entry,style,initialLate=false){
+    const hold=this.polyTurretHold,q=hold?.colonies.get(style);
+    if(!q||!this.ctx||this.muted||!Number.isFinite(entry.t))return;
+    if(rhythmLayer(entry.step)!==({heavy:0,hybrid:1,rapid:2})[style])return;
+    const now=this.ctx.currentTime;if(!initialLate&&entry.t<now+.006)return;
+    const played=this.polyTurretPlayed||(this.polyTurretPlayed=new Map());
+    for(const [key,e] of played)if(e.playTime<now-3)played.delete(key);
+    const key=entry.id+":"+style;if(played.has(key))return;
+    const note=playableNote(hold.game,entry);
+    if(hold.game.player.sequence&&!note?.enabled)return;
+    const volume=polyProximityVolume(hold.game.player,q);
+    if(volume<.002)return;
+    const playTime=initialLate?Math.max(entry.t,now+.004):entry.t;
+    const cancel=this.polyCymbal(style,note?.component,Math.min(1,volume),playTime);
+    played.set(key,{style,playTime,cancel});
+  }
   // Inharmonic metal/noise samples cached once per cymbal and sample rate.
   // Scale degree is intentionally ignored: the sequence is percussion.
   _polyCymbalBuffer(style){
@@ -752,8 +807,9 @@ export class FluxMusic {
       hp.connect(lp);
       if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper(),k=1+mod.drive*3;sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(k*(i/64-1))/Math.tanh(k));lp.connect(sh);sh.connect(gain);}else lp.connect(gain);
       gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(Math.max(.0002,peak*volume),t+.002);gain.gain.exponentialRampToValueAtTime(.0001,t+duration);gain.connect(out);
-      const source=(rate,mix,delay)=>{const src=c.createBufferSource(),level=c.createGain();src.buffer=buffer;src.playbackRate.value=rate;level.gain.value=mix;src.connect(level);level.connect(hp);src.start(t+delay);src.stop(t+duration+.025);};
+      const sources=[];const source=(rate,mix,delay)=>{const src=c.createBufferSource(),level=c.createGain();src.buffer=buffer;src.playbackRate.value=rate;level.gain.value=mix;src.connect(level);level.connect(hp);src.start(t+delay);src.stop(t+duration+.025);sources.push(src);};
       const chorus=mod.chorus*.28;source(1/mod.tail,1-chorus,0);if(chorus>.005)source(1.008/mod.tail,chorus,.009);
+      return ()=>{for(const src of sources)try{src.stop(c.currentTime);}catch{}};
     }catch(error){if(!this.polyCymbalError){this.polyCymbalError=String(error);console.warn("Polyrhythm cymbal",error);}}
   }
   // Judge against the audible clock, including onsets already rendered.
@@ -781,8 +837,8 @@ export class FluxMusic {
   }
   _queuePendingPolyDrums(e){if(!this.polyrhythmMode||!this.polyPendingPads.size||e.t<this.ctx.currentTime+.003)return;for(const pad of this.polyPendingPads)this._schedulePolyDrum(pad,e);this.polyPendingPads.clear();}
   takePolyDrums(now=this.resonatorAudibleTime()){if(!Number.isFinite(now))return [];const due=[];while(this.polyDrumQueue.length&&this.polyDrumQueue[0].t<=now){const e=this.polyDrumQueue.shift();if(now-e.t<.25)due.push(e);}return due;}
-  clearPolyDrums(){const now=this.ctx?.currentTime;for(const e of this.polyDrumQueue||[])if(e.playTime>now)e.cancel?.();this.polyDrumQueue=[];this.polyPendingPads?.clear();this.polyPlayedPads?.clear();}
-  _resetResonatorGrid(){this.stopCornuHold();this.cornuPlayed=new Map();this.clearPolyDrums();this.setResonatorMode(null);this.resonatorGrid=[];}
+  clearPolyDrums(){this.stopPolyTurrets();const now=this.ctx?.currentTime;for(const e of this.polyDrumQueue||[])if(e.playTime>now)e.cancel?.();this.polyDrumQueue=[];this.polyPendingPads?.clear();this.polyPlayedPads?.clear();}
+  _resetResonatorGrid(){this.stopCornuHold();this.cornuPlayed=new Map();this.clearPolyDrums();this.polyTurretPlayed=new Map();this.setResonatorMode(null);this.resonatorGrid=[];}
   setResonatorMode(mode,initial=true){
     if(mode&&mode===this.resonatorMode)return;
     const now=this.ctx?.currentTime;

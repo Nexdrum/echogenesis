@@ -31,7 +31,7 @@ export function recordPolyHit(state,entry,pad,accuracy){
 }
 export function polyStep(g,entry,stats){
  if(!entry||!Number.isFinite(entry.id))return;
- const state=g.poly||(g.poly=newPolyState());if(state.last?.id===entry.id)return;
+ const state=g.poly||(g.poly=newPolyState());if(state.last?.id===entry.id){g.music.syncPolyTurrets?.(g);return;}
  const key=entry.id-entry.step,old=state.last&&state.last.id-state.last.step;
  // A single stationary amplifier is planted on each downbeat, independently of rhythm grading.
  if(g.player.weaponId==="polyrhythm"&&((old===null&&entry.step===0)||(old!==null&&old!==key))){state.amp={x:g.player.x,y:g.player.y,firedAt:undefined,pad:null};}
@@ -41,13 +41,14 @@ export function polyStep(g,entry,stats){
   for(const k of state.bars.keys())if(k<key)state.bars.delete(k);
  }
  state.last=entry;
+ const audioScheduled=g.music.syncPolyTurrets?.(g,entry)===true;
  for(let i=state.turrets.length-1;i>=0;i--){
   const q=state.turrets[i];
   const step=entry.step,style=POLY_STYLES[q.style],layer={heavy:0,hybrid:1,rapid:2}[q.style];
   q.age=(q.age||0)+1;q.phase=step;if(rhythmLayer(step)!==layer)continue;
   const note=playableNote(g,entry);if(g.player.sequence&&!note?.enabled)continue;
   q.stats={...stats};const st=componentStats(instrumentBeatStats(q.stats,entry),note?.component),targets=g.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
-  g.music.polyVoice?.(q.style,entry,note?.pitch,note?.component,polyProximityVolume(g.player,q));
+  if(!audioScheduled)g.music.polyVoice?.(q.style,entry,note?.pitch,note?.component,polyProximityVolume(g.player,q));
   q.firedAt=Number.isFinite(g.time)?g.time:0;
   if(!targets.length)continue;
   for(let n=0;n<st.count;n++){
