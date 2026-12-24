@@ -1,3 +1,4 @@
+import { menuScore, scheduleMenuMusic } from "./menu-music.js";
 // Progressive cartridge-style synth score. No changes to shared transport.
 const MA=[0,2,4,5,7,9,11],MI=[0,2,3,5,7,8,10],DO=[0,2,3,5,7,9,10],LY=[0,2,4,6,7,9,11],PH=[0,1,3,5,7,8,10],HM=[0,2,3,5,7,8,11],WT=[0,2,4,6,8,10];
 const make=(name,root,bpm,scale,pad,style,lead,echo,bass,layer)=>({name,root,bpm,scale,pad,style,sub:style+' · '+bpm+' BPM',lead:lead.split(' ').map(x=>x==='-'?null:+x),echo:echo.split(' ').map(x=>x==='-'?null:+x),bass,layer,brightness:.83});
@@ -11,7 +12,7 @@ export const CHIP_SCORES=[
  make('Crystal Hush',50,146,WT,[[0,4,8],[2,6,10],[4,8,12],[6,10,14]],'Prism Circuit','0 2 4 1 - 3 5 2 4 1 3 - 5 2 0 4','- 5 3 - 2 4 - 1 - 3 5 - 0 4 - 2',[0,4,7,10,13],6),
  make('The Maw Beyond',40,154,HM,[[0,3,7],[8,12,15],[5,8,12],[7,11,14]],'Final Frame','0 2 4 6 5 3 1 4 0 3 5 2 6 4 2 1','- 4 2 - 6 1 - 3 5 - 2 4 - 1 6 -',[0,2,4,7,8,10,12,15],7)
 ];
-export const CHIP_MENU=make('Echogenesis',48,112,MA,[[0,4,7],[9,12,16],[5,9,12],[7,11,14]],'Insert DNA','0 - 2 4 - 3 2 - 5 - 4 2 - 1 3 -','- 4 - - 2 - - 5 - - 3 - - 4 - 1',[0,4,8,12],2);
+export const CHIP_MENU=menuScore(make('Echogenesis',48,112,MA,[[0,4,7],[9,12,16],[5,9,12],[7,11,14]],'Insert DNA','0 - 2 4 - 3 2 - 5 - 4 2 - 1 3 -','- 4 - - 2 - - 5 - - 3 - - 4 - 1',[0,4,8,12],2),"chiptune");
 export const CHIP_LAB=[
  make('The Labyrinth',41,150,DO,[[0,3,7],[5,9,12],[7,10,14],[3,7,10]],'Hidden Cartridge','0 2 - 4 5 - 3 2 - 6 4 - 3 1 5 -','- 4 2 - - 3 - 5 1 - 3 - 6 - - 2',[0,3,6,8,11,14],5),
  make('The Labyrinth',41,150,WT,[[0,4,8],[4,8,12],[2,6,10],[6,10,14]],'Memory Corruption','0 1 4 2 - 5 3 1 4 - 2 5 3 0 4 1','- 3 - 5 1 - 4 - 2 5 - 3 - 4 1 -',[0,3,7,10,12,15],6),
@@ -43,6 +44,7 @@ export function chipDrum(m,t,kind,level,out=m.drumBus){
 }
 const note=(z,ch,deg,oct,accent)=>z.root+oct+(accent?ch[deg%ch.length]:z.scale[deg]);
 export function scheduleChip(m,s,t,z){
+ if(z.menuArrangement)return scheduleMenuMusic(m,s,t,z,chipVoice,chipDrum);
  const i=s%16,bar=Math.floor(s/16),beat=60/z.bpm,step=beat/4,ch=z.pad[Math.floor(s/32)%z.pad.length],boss=!!m.bossActive,heavy=boss||z.layer>=5,out=m.themeModBus||m.musicBus;
  if(!m.polyrhythmMode){if(i%4===0||heavy&&i===11)chipDrum(m,t,'kick',i%4===0?.22:.12);if(i===4||i===12||boss&&i===15)chipDrum(m,t,'snare',i===15?.09:.18);}
  if(i===0)chipDrum(m,t,'cymbal',.045);else if(i%2===0||heavy&&i%4===3)chipDrum(m,t,'hat',i%4===2?.045:.023);

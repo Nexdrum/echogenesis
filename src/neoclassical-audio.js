@@ -1,3 +1,4 @@
+import { menuScore, scheduleMenuMusic } from "./menu-music.js";
 import { compositeWave, playComposite } from "./audio-waves.js";
 // Chamber score: independent voices over the original sixteenth-note transport.
 const MA=[0,2,4,5,7,9,11],MI=[0,2,3,5,7,8,10],HM=[0,2,3,5,7,8,11],DO=[0,2,3,5,7,9,10],LY=[0,2,4,6,7,9,11];
@@ -13,7 +14,7 @@ export const NEO_SCORES=[
  make('Crystal Hush',50,134,MA,[[0,4,7],[4,7,11],[9,12,16],[5,9,12]],'Glass Counterpoint',[0,N,4,2,N,5,3,N,1,4,N,2,5,N,3,6],[4,N,2,N,1,3,N,4,N,2,N,1,3,N,2,N],[0,3,8,11],6),
  make('The Maw Beyond',40,140,HM,[[0,3,7],[2,5,8],[5,8,12],[7,11,14]],'Final Requiem',[0,2,4,6,5,4,2,1,0,3,5,4,2,1,6,4],[N,4,3,N,2,1,N,0,N,3,2,N,1,0,N,2],[0,4,6,8,12,14],7)
 ];
-export const NEO_MENU=make('Echogenesis',48,100,MA,[[0,4,7],[9,12,16],[5,9,12],[7,11,14]],'Overture',[0,N,2,4,N,2,N,1,0,N,3,5,N,4,N,2],[N,4,N,N,3,N,2,N,N,1,N,N,2,N,3,N],[0,8],1);
+export const NEO_MENU=menuScore(make('Echogenesis',48,100,MA,[[0,4,7],[9,12,16],[5,9,12],[7,11,14]],'Overture',[0,N,2,4,N,2,N,1,0,N,3,5,N,4,N,2],[N,4,N,N,3,N,2,N,N,1,N,N,2,N,3,N],[0,8],1),"neoclassical");
 export const NEO_LAB=[
  make('The Labyrinth',45,144,HM,[[0,3,7],[2,5,8],[8,12,15],[7,11,14]],'Catacomb Canon',[0,2,1,N,4,2,3,N,1,0,2,N,5,4,6,N],[N,N,0,2,1,N,4,2,3,N,1,0,2,N,5,4],[0,4,8,12],5),
  make('The Labyrinth',45,144,DO,[[0,3,7],[5,9,12],[3,7,10],[7,10,14]],'Chamber of Mirrors',[0,4,2,N,5,3,1,N,6,4,2,N,3,1,0,N],[6,N,2,4,N,1,3,N,0,2,N,4,3,N,5,6],[0,6,8,14],6),
@@ -50,6 +51,7 @@ export function neoDrum(m,t,kind,level,out=m.drumBus){
 // At structural accents land on a chord tone; moving voices use scale steps.
 function note(z,chord,degree,oct,structural){const n=structural?chord[degree%chord.length]:z.scale[degree];return z.root+oct+n;}
 export function scheduleNeo(m,s,t,z){
+ if(z.menuArrangement)return scheduleMenuMusic(m,s,t,z,neoVoice,neoDrum);
  const i=s%16,bar=Math.floor(s/16),beat=60/z.bpm,step=beat/4,chord=z.pad[Math.floor(s/32)%z.pad.length],boss=!!m.bossActive,heavy=boss||z.orch>=5,out=m.themeModBus||m.musicBus;
  if(!m.polyrhythmMode){if(i%4===0)neoDrum(m,t,'timpani',(i===0?.17:.11)*(boss?1.45:1));if(i===4||i===12||heavy&&i===15)neoDrum(m,t,'side',i===15?.075:.15);}
  // The unchanged Polyrhythm player supplies kick and snare equivalents.

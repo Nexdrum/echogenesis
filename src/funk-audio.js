@@ -1,3 +1,4 @@
+import { menuScore, scheduleMenuMusic } from "./menu-music.js";
 import { compositeWave, playComposite } from "./audio-waves.js";
 // Funk: syncopated bass, dry ghost notes and interlocking pitched parts on the shared grid.
 const DO=[0,2,3,5,7,9,10],MX=[0,2,4,5,7,9,10],MI=[0,2,3,5,7,8,10],PH=[0,1,3,5,7,8,10];
@@ -13,7 +14,7 @@ export const FUNK_SCORES=[
  make('Crystal Hush',45,136,MX,[[0,4,7,10,14,21],[5,9,12,16,19],[9,12,16,19],[10,14,17,21]],'Prism Funk','0 - 4 5 - 0 - 6 0 3 - 4 - 2 5 -',[1,4,6,9,12,15],[2,7,10,14],[0,8,14],[0,3,8,10,13],6),
  make('The Maw Beyond',40,142,DO,[[0,3,7,10,14],[3,7,10,14],[5,9,12,15,19],[7,10,14,17]],'The Final Pocket','0 0 4 - 5 - 0 6 0 - 3 4 - 5 2 0',[1,3,5,8,10,13,15],[2,6,9,14],[0,6,11,14],[0,3,6,8,11,14],7)
 ];
-export const FUNK_MENU=make('Echogenesis',43,108,MX,[[0,4,7,10,14],[5,9,12,16],[10,14,17,21],[0,4,7,10]],'Living Groove','0 - 4 - 0 - 5 - 0 6 - 4 - 2 - 0',[1,5,9,13],[2,6,10,14],[0,12],[0,6,8,11],1);
+export const FUNK_MENU=menuScore(make('Echogenesis',43,108,MX,[[0,4,7,10,14],[5,9,12,16],[10,14,17,21],[0,4,7,10]],'Living Groove','0 - 4 - 0 - 5 - 0 6 - 4 - 2 - 0',[1,5,9,13],[2,6,10,14],[0,12],[0,6,8,11],1),"funk");
 export const FUNK_LAB=[
  make('The Labyrinth',40,140,DO,[[0,3,7,10],[5,9,12,15],[3,7,10,14],[7,10,14,17]],'Deep Pocket','0 - 4 0 - 5 - 6 0 - 2 4 - 5 - 0',[1,5,7,10,14],[2,6,11,15],[0,8],[0,3,8,11],5),
  make('The Labyrinth',40,140,MX,[[0,4,7,10,14],[10,14,17,21],[5,9,12,16],[0,4,7,10]],'Elastic Maze','0 0 - 4 - 5 0 - 0 - 6 4 - 3 2 -',[2,5,8,11,15],[3,6,10,14],[0,7,12],[0,6,8,14],6),
@@ -41,6 +42,7 @@ export function funkDrum(m,t,kind,level,out=m.drumBus){
 }
 const fit=(n,lo,hi)=>{while(n<lo)n+=12;while(n>hi)n-=12;return n;};
 export function scheduleFunk(m,s,t,z){
+ if(z.menuArrangement)return scheduleMenuMusic(m,s,t,z,funkVoice,funkDrum);
  const i=s%16,bar=Math.floor(s/16),beat=60/z.bpm,step=beat/4,ch=z.pad[Math.floor(s/32)%z.pad.length],boss=!!m.bossActive,out=m.themeModBus||m.musicBus,heavy=boss||z.layer>=5;
  if(!m.polyrhythmMode){if(z.kick.includes(i)||boss&&i===15)funkDrum(m,t,'kick',i%4===0?.27:.16);if(i===4||i===12)funkDrum(m,t,'snare',.23);else if([3,9,11,15].includes(i)&&(z.layer>1||i===11))funkDrum(m,t,'ghost',.044);}
  if(i===0&&bar%2===0)funkDrum(m,t,'crash',.063);else if(i===14&&bar%2===1)funkDrum(m,t,'open',.073);else if(i%2===0||heavy||z.layer>1&&i%4===3)funkDrum(m,t,'hat',i%4===2?.060:i%2===0?.040:.024);

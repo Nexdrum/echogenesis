@@ -1,3 +1,4 @@
+import { menuScore, scheduleMenuMusic } from "./menu-music.js";
 import { compositeWave, playComposite } from "./audio-waves.js";
 // Dub: bass and dry percussion stay outside the modulated echo bus.
 const MA=[0,2,4,5,7,9,11],MI=[0,2,3,5,7,8,10],DO=[0,2,3,5,7,9,10],MX=[0,2,4,5,7,9,10],PH=[0,1,3,5,7,8,10],HM=[0,2,3,5,7,8,11];
@@ -12,7 +13,7 @@ export const DUB_SCORES=[
  make('Crystal Hush',45,130,MA,[[0,4,7,11],[9,12,16],[5,9,12],[7,11,14]],'Prismatic Delay','0 - - 4 - 5 - - 0 - 2 - - 4 - -',[2,6,10,14],'- - 6 - - 4 - - - - 2 - - 5 - -','rock',6),
  make('The Maw Beyond',41,138,PH,[[0,3,7],[1,5,8],[7,10,13],[8,12,15]],'Submerged Monolith','0 - 1 - - 4 - 5 0 - 4 - 1 - 2 -',[2,6,10,14],'0 - - 1 - - 4 - - 2 - - - 5 - -','step',7)
 ];
-export const DUB_MENU=make('Echogenesis',43,96,MX,[[0,4,7],[5,9,12],[10,14,17],[0,4,7]],'Tidal Transmission','0 - - 4 - - 2 - 0 - - 5 - 4 - -',[2,6,10,14],'- - 4 - - - 5 - - - - - - 2 - -','one',1);
+export const DUB_MENU=menuScore(make('Echogenesis',43,96,MX,[[0,4,7],[5,9,12],[10,14,17],[0,4,7]],'Tidal Transmission','0 - - 4 - - 2 - 0 - - 5 - 4 - -',[2,6,10,14],'- - 4 - - - 5 - - - - - - 2 - -','one',1),"dub");
 export const DUB_LAB=[
  make('The Labyrinth',40,136,MI,[[0,3,7],[8,12,15],[7,10,14],[5,8,12]],'Sunken Relay','0 - - 4 - 2 - - 0 - 5 - - 4 - -',[2,6,10,15],'- - 4 - - - 3 - - - - - - 5 - -','half',5),
  make('The Labyrinth',40,136,DO,[[0,3,7],[5,9,12],[3,7,10],[7,10,14]],'Echo Vault','0 - 4 - - 5 - 2 0 - - 6 - 4 - -',[2,6,10,14],'0 - - 4 - - - - - 5 - - 2 - - -','rock',6),
@@ -44,6 +45,7 @@ export function scheduleDub(m,s,t,z){
  // Keep delays synchronized to the actual transport tempo, including pressure changes.
  const p=m.themeModulation?.id==='dub'?m.themeModulation.parameters:null;
  if(p&&p.beat!==beat){p.beat=beat;const at=Math.max(m.ctx.currentTime,t);p.eighth.delayTime.setTargetAtTime(beat*.5,at,.08);p.dotted.delayTime.setTargetAtTime(beat*.75,at,.08);}
+ if(z.menuArrangement)return scheduleMenuMusic(m,s,t,z,dubVoice,dubDrum);
  if(!m.polyrhythmMode){const kicks=z.drums==='one'?[8]:z.drums==='half'?[0,10]:z.drums==='step'?[0,4,8,12]:[0,8,11];if(kicks.includes(i)||boss&&i===14)dubDrum(m,t,'kick',i%4===0?.29:.16);if((z.drums==='one'||z.drums==='half'?[8]:[4,12]).includes(i))dubDrum(m,t,'snare',.21);if(heavy&&[7,15].includes(i))dubDrum(m,t,'rim',.095);}
  if(i===0)dubDrum(m,t,'cymbal',.054);else if(i%2===0)dubDrum(m,t,'hat',i%4===2?.058:.028);else if(z.layer>=2&&i%4===3)dubDrum(m,t,'shaker',.038);
  const b=z.bass[i];if(b!==null){const n=i===0?ch[0]:b===0?ch[0]:z.scale[b],next=z.bass.slice(i+1).findIndex(v=>v!==null),length=next<0?16-i:next+1;dubVoice(m,t,fit(z.root-12+n,29,43),step*Math.max(.8,length*.88),.30,'bass',m.musicBus);}

@@ -1,3 +1,4 @@
+import { menuScore, scheduleMenuMusic } from "./menu-music.js";
 import { compositeWave, playComposite } from "./audio-waves.js";
 // Flamenco-inspired score: compas accents on the unchanged 16th-note transport.
 const PH=[0,1,3,5,7,8,10], PD=[0,1,4,5,7,8,10], MI=[0,2,3,5,7,8,10], DO=[0,2,3,5,7,9,10];
@@ -13,7 +14,7 @@ export const FLAMENCO_SCORES=[
  make('Crystal Hush',45,138,MI,mi,'Ivory and Obsidian','solea',[4,6,5,3,2,4,1,0],6),
  make('The Maw Beyond',40,146,PD,pd,'The Last Rasgueado','buleria',[0,2,1,4,5,4,2,0],7)
 ];
-export const FLAMENCO_MENU=make('Echogenesis',40,104,PD,pd,'Living Duende','solea',[0,1,2,4,3,2,1,0],2);
+export const FLAMENCO_MENU=menuScore(make('Echogenesis',40,104,PD,pd,'Living Duende','solea',[0,1,2,4,3,2,1,0],2),"flamenco");
 export const FLAMENCO_LAB=[make('The Labyrinth',40,144,PH,ph,'Crimson Passage','solea',[0,1,3,2,4,3,1,0],5),make('The Labyrinth',40,144,PD,pd,'Cinder Labyrinth','buleria',[2,1,0,4,3,2,1,0],6),make('The Labyrinth',40,144,MI,mi,'The Closing Circle','rumba',[4,3,2,0,5,4,2,1],7)];
 const hz=m=>440*2**((m-69)/12);
 function env(p,t,v,d,a=.004,h=.16){p.setValueAtTime(.0001,t);p.linearRampToValueAtTime(Math.max(.0002,v),t+Math.min(a,d*.2));p.exponentialRampToValueAtTime(Math.max(.00011,v*h),t+d*.55);p.exponentialRampToValueAtTime(.0001,t+d);}
@@ -46,6 +47,7 @@ export function flamencoDrum(m,t,kind,level,out=m.drumBus){
 export function flamencoAccent(s,cycle){const beat=Math.floor(s/4)%32;if(cycle==='solea'||cycle==='buleria')return beat<24?[2,5,7,9,11].includes(beat%12):[0,3,5,7].includes(beat-24);return cycle==='rumba'?[0,3,6].includes((s%16)/2):[0,2].includes(beat%4);}
 const fit=(n,lo,hi)=>{while(n<lo)n+=12;while(n>hi)n-=12;return n;};
 export function scheduleFlamenco(m,s,t,z){
+ if(z.menuArrangement)return scheduleMenuMusic(m,s,t,z,flamencoVoice,flamencoDrum);
  const i=s%16,bar=Math.floor(s/16),period=60/z.bpm,step=period/4,ch=z.pad[Math.floor(s/32)%z.pad.length],boss=!!m.bossActive,out=m.themeModBus||m.musicBus,fast=z.layer>=4||boss,accent=(z.cycle==='rumba'?i%2===0:i%4===0)&&flamencoAccent(s,z.cycle),off=i%4===2;
  if(!m.polyrhythmMode){if(i===0||accent&&i!==12)flamencoDrum(m,t,'kick',accent?.23:.16);if(i===4||i===12||accent&&i===8)flamencoDrum(m,t,'snare',accent?.20:.14);if(accent||fast&&i===15)flamencoDrum(m,t,'stomp',.10);}
  // Palmas/castanets are distinct from the backing cajon voices; keep the cymbal reference.

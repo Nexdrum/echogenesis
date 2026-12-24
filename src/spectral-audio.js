@@ -1,3 +1,4 @@
+import { menuScore, scheduleMenuMusic } from "./menu-music.js";
 import { compositeWave, playComposite } from "./audio-waves.js";
 // Spectral: tuned resonators, sparse attacks and overlapping harmonic tails.
 // The shared 12-TET note grid remains intact; partials inside each voice use real ratios.
@@ -13,7 +14,7 @@ export const SPEC_SCORES=[
  make('Crystal Hush',50,132,LY,[[0,4,7,11],[6,9,12],[2,6,9],[7,11,14]],'Prismatic Lattice',[0,4,N,3,1,N,5,2,N,6,4,N,3,2,N,5],[N,N,2,N,4,N,N,1,N,3,N,5,N,N,2,N],[0,6,8,14],6),
  make('The Maw Beyond',40,140,HP,[[0,4,7,10],[6,10,14],[2,6,8],[4,8,12]],'The Resonant Singularity',[0,4,2,N,6,3,N,5,1,4,N,2,6,3,5,N],[N,2,N,5,N,4,1,N,N,3,6,N,2,N,4,1],[0,4,7,8,12,15],7)
 ];
-export const SPEC_MENU=make('Echogenesis',48,96,HP,[[0,4,7,10],[2,6,10],[4,8,12],[0,7,14]],'Spectrum of Life',[0,N,2,N,N,4,N,3,N,N,6,N,1,N,4,N],[N,4,N,N,2,N,N,N,3,N,N,5,N,N,N,2],[0,8],2);
+export const SPEC_MENU=menuScore(make('Echogenesis',48,96,HP,[[0,4,7,10],[2,6,10],[4,8,12],[0,7,14]],'Spectrum of Life',[0,N,2,N,N,4,N,3,N,N,6,N,1,N,4,N],[N,4,N,N,2,N,N,N,3,N,N,5,N,N,N,2],[0,8],2),"spectral");
 export const SPEC_LAB=[
  make('The Labyrinth',41,144,HP,[[0,4,7,10],[2,6,10],[6,10,14],[4,8,12]],'Cymatic Vault',[0,N,3,4,N,6,N,2,1,N,5,N,3,2,N,4],[N,4,N,N,2,N,5,N,N,3,N,1,N,N,6,N],[0,6,8,14],5),
  make('The Labyrinth',41,144,WT,[[0,4,8],[4,8,12],[2,6,10],[6,10,14]],'Inharmonic Refraction',[0,2,N,4,N,3,5,N,1,N,4,2,N,5,3,N],[N,4,2,N,5,N,N,1,N,3,N,4,2,N,1,N],[0,3,8,11],6),
@@ -22,7 +23,7 @@ export const SPEC_LAB=[
 const hz=m=>440*2**((m-69)/12);
 const env=(p,t,v,d,a=.005)=>{p.setValueAtTime(.0001,t);p.linearRampToValueAtTime(Math.max(.0002,v),t+Math.min(a,d*.28));p.exponentialRampToValueAtTime(.0001,t+d);};
 // True harmonic ratios for harmonic resonators; intentionally inharmonic modes for struck solids.
-const shapes={bowl:{p:[[1,.72],[2.01,.33],[2.76,.18],[5.13,.08]],a:.014,cut:5500,tail:true},glass:{p:[[1,.78],[2,.22],[3.006,.12],[4.004,.07]],a:.105,cut:6800},stone:{p:[[1,.82],[2.39,.20],[3.91,.12],[5.43,.06]],a:.003,cut:5100,tail:true},bowmetal:{p:[[1,.65],[2.01,.24],[3.02,.15],[4.87,.12]],a:.085,cut:5600},overtone:{p:[[1,.55],[2,.34],[3,.24],[5,.16],[7,.09]],a:.06,cut:4900},chime:{p:[[1,.70],[2.01,.31],[3.98,.15],[5.42,.08]],a:.003,cut:7500,tail:true},horn:{p:[[1,.72],[2,.36],[3,.26],[5,.13]],a:.028,cut:3500},bass:{p:[[1,1],[2,.21]],a:.026,cut:900}};
+const shapes={clear:{p:[[1,.85],[2,.16],[3,.06]],a:.085,cut:3600},bowl:{p:[[1,.72],[2.01,.33],[2.76,.18],[5.13,.08]],a:.014,cut:5500,tail:true},glass:{p:[[1,.78],[2,.22],[3.006,.12],[4.004,.07]],a:.105,cut:6800},stone:{p:[[1,.82],[2.39,.20],[3.91,.12],[5.43,.06]],a:.003,cut:5100,tail:true},bowmetal:{p:[[1,.65],[2.01,.24],[3.02,.15],[4.87,.12]],a:.085,cut:5600},overtone:{p:[[1,.55],[2,.34],[3,.24],[5,.16],[7,.09]],a:.06,cut:4900},chime:{p:[[1,.70],[2.01,.31],[3.98,.15],[5.42,.08]],a:.003,cut:7500,tail:true},horn:{p:[[1,.72],[2,.36],[3,.26],[5,.13]],a:.028,cut:3500},bass:{p:[[1,1],[2,.21]],a:.026,cut:900}};
 export function specVoice(m,t,midi,duration,peak,kind='bowl',out=m.musicBus){
  const c=m.ctx;if(!out||!c?.createOscillator||!Number.isFinite(midi)||!(peak>0))return;
  const sh=shapes[kind]||shapes.bowl,d=Math.max(.065,Math.min(3.5,duration)),f=hz(midi),amp=c.createGain(),tone=c.createBiquadFilter(),voices=[];
@@ -51,6 +52,7 @@ export function specDrum(m,t,kind,level,out=m.drumBus){
 }
 const note=(z,chord,degree,oct,accent)=>z.root+oct+(accent?chord[degree%chord.length]:z.scale[degree]);
 export function scheduleSpec(m,s,t,z){
+ if(z.menuArrangement)return scheduleMenuMusic(m,s,t,z,specVoice,specDrum);
  const i=s%16,bar=Math.floor(s/16),beat=60/z.bpm,step=beat/4,chord=z.pad[Math.floor(s/32)%z.pad.length],boss=!!m.bossActive,heavy=boss||z.layer>=5,out=m.themeModBus||m.musicBus;
  if(!m.polyrhythmMode){if(i%4===0)specDrum(m,t,'pulse',(i===0?.18:.12)*(boss?1.45:1));if(i===4||i===12||heavy&&i===15)specDrum(m,t,'crack',i===15?.06:.12);}
  if(i===0||i%4===2)specDrum(m,t,'cymbal',i===0?.057:.032);else if(heavy&&i%2===1)specDrum(m,t,'tick',.021);

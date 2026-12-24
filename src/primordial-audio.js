@@ -1,3 +1,4 @@
+import { menuScore, scheduleMenuMusic } from "./menu-music.js";
 import { compositeWave, playComposite } from "./audio-waves.js";
 // Primordial: imagined biological instruments; shared 4/4 transport, no combat clock changes.
 const P=[0,2,4,7,9],M=[0,3,5,7,10],D=[0,2,3,5,7,9,10],F=[0,1,3,5,7,8,10],L=[0,1,3,5,6,8,10];
@@ -12,7 +13,7 @@ export const PRIM_SCORES=[
  make('Crystal Hush',50,130,P,[[0,4,9],[2,7,12],[4,9,14],[7,12,16]],'Living Lithophone',[0,5,8,11,14],[0,4,1,3,2,1,4],6),
  make('The Maw Beyond',40,138,L,[[0,3,6],[1,5,8],[3,6,10],[6,10,13]],'The Great Rite',[0,3,6,9,12,14],[0,3,1,4,2,6,5],7)
 ];
-export const PRIM_MENU=make('Echogenesis',45,96,M,[[0,5,10],[3,7,12],[5,10,15],[0,3,7]],'Before the First Breath',[0,6,12],[0,2,4,3,1],1);
+export const PRIM_MENU=menuScore(make('Echogenesis',45,96,M,[[0,5,10],[3,7,12],[5,10,15],[0,3,7]],'Before the First Breath',[0,6,12],[0,2,4,3,1],1),"primordial");
 export const PRIM_LAB=[
  make('The Labyrinth',41,142,M,[[0,5,10],[3,7,12],[5,10,15],[7,10,15]],'Marrow Caverns',[0,3,6,10,13],[0,3,2,4,1],5),
  make('The Labyrinth',41,142,F,[[0,3,7],[1,5,8],[5,8,12],[7,10,13]],'Choir of Cavities',[0,5,8,11,14],[0,1,4,3,6,2],6),
@@ -49,6 +50,7 @@ export function primDrum(m,t,kind,level,out=m.drumBus){
  return ()=>{for(const o of voices)try{o.stop(c.currentTime);}catch{}};
 }
 export function schedulePrim(m,s,t,z){
+ if(z.menuArrangement)return scheduleMenuMusic(m,s,t,z,primVoice,primDrum);
  const i=s%16,bar=Math.floor(s/16),beat=60/z.bpm,step=beat/4,chord=z.pad[Math.floor(s/32)%z.pad.length],boss=!!m.bossActive,heavy=boss||z.depth>=5,out=m.themeModBus||m.musicBus;
  if(!m.polyrhythmMode){if(i%4===0||heavy&&i===11)primDrum(m,t,'kick',(i%4===0?.22:.09)*(boss?1.25:1));if(i===4||i===12||heavy&&i===15)primDrum(m,t,'skin',i===15?.10:.19);}
  // In percussion mode only cymbal/rattle textures remain; no competing kick or skin drum.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {GameOptions,THEMES,resolveTheme,normalizeOptions,OPTIONS_KEY} from "../src/themes.js";
 import {FluxMusic,MENU_SCORE,ZONE_SCORES,LAB_SCORES} from "../src/audio.js";
 test("all twelve themes are available; unknown choices fall back",()=>{
- assert.deepEqual(THEMES.map(t=>t.name),["EDM","Metal","Jazz","Alternative","Industrial","Primordial","Neoclassical","Spectral","Chiptune","Dub","Funk","Flamenco"]);
+ assert.deepEqual(THEMES.map(t=>t.name),["Pulse","Feral","Sway","Bloom","Forge","Anima","Opus","Prism","Pixel","Abyss","Groove","Ascua"]);
  assert.deepEqual(THEMES.filter(t=>t.enabled).map(t=>t.id),["original","metal","jazz","alternative","industrial","primordial","neoclassical","spectral","chiptune","dub","funk","flamenco"]);
  for(const id of ["missing",undefined])assert.equal(resolveTheme(id).id,"original");
 });
@@ -23,6 +23,6 @@ test("audio settings control independent outputs without disabling the rhythmic 
  assert.equal(m.musicOutput.gain.value,0);assert.equal(m.sfxOutput.gain.value,.8);assert.equal(m.muted,false);
  m.kickClock=[{t:1,period:.5,ratio:1}];assert.equal(m.pulseState(1).pulse,1);
 });
-test("Original keeps all existing scores and unknown themes cannot replace them",()=>{
+test("Pulse keeps all existing scores and unknown themes cannot replace them",()=>{
  const m=new FluxMusic();m.setTheme("missing");m.setMenu();assert.equal(m.score(),MENU_SCORE);m.setZone(3);assert.equal(m.score(),ZONE_SCORES[3]);m.setLabyrinth(2);assert.equal(m.score(),LAB_SCORES[2]);
 });
