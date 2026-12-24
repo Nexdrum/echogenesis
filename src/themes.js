@@ -1,11 +1,18 @@
 // Theme identity is independent of progression and game mechanics.
 // Only enabled profiles can be applied; add audiovisual packs here as they ship.
 export const THEMES=Object.freeze([
- Object.freeze({id:"original",name:"Original",enabled:true,visual:"original",audio:"original"}),
+ Object.freeze({id:"original",name:"EDM",enabled:true,visual:"original",audio:"original"}),
  Object.freeze({id:"metal",name:"Metal",enabled:true,visual:"metal",audio:"metal"}),
  Object.freeze({id:"jazz",name:"Jazz",enabled:true,visual:"jazz",audio:"jazz"}),
  Object.freeze({id:"alternative",name:"Alternative",enabled:true,visual:"alternative",audio:"alternative"}),
- Object.freeze({id:"industrial",name:"Industrial",enabled:true,visual:"industrial",audio:"industrial"})
+ Object.freeze({id:"industrial",name:"Industrial",enabled:true,visual:"industrial",audio:"industrial"}),
+ Object.freeze({id:"primordial",name:"Primordial",enabled:true,visual:"primordial",audio:"primordial"}),
+ Object.freeze({id:"neoclassical",name:"Neoclassical",enabled:true,visual:"neoclassical",audio:"neoclassical"}),
+ Object.freeze({id:"spectral",name:"Spectral",enabled:true,visual:"spectral",audio:"spectral"}),
+ Object.freeze({id:"chiptune",name:"Chiptune",enabled:true,visual:"chiptune",audio:"chiptune"}),
+ Object.freeze({id:"dub",name:"Dub",enabled:true,visual:"dub",audio:"dub"}),
+ Object.freeze({id:"funk",name:"Funk",enabled:true,visual:"funk",audio:"funk"}),
+ Object.freeze({id:"flamenco",name:"Flamenco",enabled:true,visual:"flamenco",audio:"flamenco"})
 ]);
 export const ORIGINAL_THEME=THEMES[0];
 export function resolveTheme(id){return THEMES.find(t=>t.id===id&&t.enabled)||ORIGINAL_THEME;}

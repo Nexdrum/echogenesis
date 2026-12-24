@@ -4,6 +4,13 @@ import { themedHue,metalHabitat,drawMetalProp,drawMetalCarapace } from "./metal.
 import { jazzHabitat,drawJazzProp,drawJazzOrnament } from "./jazz.js";
 import { altHabitat,drawAltProp,drawAltOrnament } from "./alternative.js";
 import { indHabitat,drawIndProp,drawIndOrnament } from "./industrial.js";
+import { primHabitat,drawPrimProp,drawPrimOrnament } from "./primordial.js";
+import { neoHabitat,drawNeoProp,drawNeoOrnament } from "./neoclassical.js";
+import { specHabitat,drawSpecProp,drawSpecOrnament } from "./spectral.js";
+import { chipHabitat,drawChipProp,drawChipOrnament } from "./chiptune.js";
+import { dubHabitat,drawDubProp,drawDubOrnament } from "./dub.js";
+import { funkHabitat,drawFunkProp,drawFunkOrnament } from "./funk.js";
+import { flamencoHabitat,drawFlamencoProp,drawFlamencoOrnament } from "./flamenco.js";
 export const ROW_SIZE=4;
 // Preserve the early curve; late costs rise progressively rather than
 // being overwhelmed by multiplicative nutrition and depth rewards.
@@ -538,6 +545,13 @@ export function drawOrganism(c,p,t,beat=0,theme,outline=null){
  else if(theme==="jazz")drawJazzOrnament(c,p,t,beat);
  else if(theme==="alternative")drawAltOrnament(c,p,t,beat);
  else if(theme==="industrial")drawIndOrnament(c,p,t,beat);
+  else if(theme==="primordial")drawPrimOrnament(c,p,t,beat);
+  else if(theme==="neoclassical")drawNeoOrnament(c,p,t,beat);
+  else if(theme==="spectral")drawSpecOrnament(c,p,t,beat);
+  else if(theme==="chiptune")drawChipOrnament(c,p,t,beat);
+  else if(theme==="dub")drawDubOrnament(c,p,t,beat);
+  else if(theme==="funk")drawFunkOrnament(c,p,t,beat);
+  else if(theme==="flamenco")drawFlamencoOrnament(c,p,t,beat);
 }
 
 const HABITATS=[
@@ -557,7 +571,7 @@ export function buildHabitat(zone,world){
 }
 export function drawHabitat(c,props,t,cam,w,h,beat=0,theme,zone=0){
  for(const source of props){
-  const p=theme==="metal"?{...source,...metalHabitat(source.kind,source.seed,zone)}:theme==="jazz"?{...source,...jazzHabitat(source.kind,source.seed,zone)}:theme==="alternative"?{...source,...altHabitat(source.kind,source.seed,zone)}:theme==="industrial"?{...source,...indHabitat(source.kind,source.seed,zone)}:source;
+  const p=theme==="metal"?{...source,...metalHabitat(source.kind,source.seed,zone)}:theme==="jazz"?{...source,...jazzHabitat(source.kind,source.seed,zone)}:theme==="alternative"?{...source,...altHabitat(source.kind,source.seed,zone)}:theme==="industrial"?{...source,...indHabitat(source.kind,source.seed,zone)}:theme==="primordial"?{...source,...primHabitat(source.kind,source.seed,zone)}:theme==="neoclassical"?{...source,...neoHabitat(source.kind,source.seed,zone)}:theme==="spectral"?{...source,...specHabitat(source.kind,source.seed,zone)}:theme==="chiptune"?{...source,...chipHabitat(source.kind,source.seed,zone)}:theme==="dub"?{...source,...dubHabitat(source.kind,source.seed,zone)}:theme==="funk"?{...source,...funkHabitat(source.kind,source.seed,zone)}:theme==="flamenco"?{...source,...flamencoHabitat(source.kind,source.seed,zone)}:source;
   const x=cam.x+(p.x-cam.x)*p.layer,y=cam.y+(p.y-cam.y)*p.layer;
   if(Math.abs(x-cam.x)>w*.5+p.s*3||Math.abs(y-cam.y)>h*.5+p.s*3)continue;
   c.save();c.translate(x,y);c.rotate(p.angle);const swell=1+beat*(["rock","shelf","crystal"].includes(p.kind)?.035:.12);c.scale(p.s*swell,p.s*swell);
@@ -567,6 +581,13 @@ export function drawHabitat(c,props,t,cam,w,h,beat=0,theme,zone=0){
   else if(theme==="jazz"&&p.kind!=="vent"){drawJazzProp(c,p.kind,col,wave);}
   else if(theme==="alternative"&&p.kind!=="vent"){drawAltProp(c,p.kind,col,wave);}
   else if(theme==="industrial"&&p.kind!=="vent"){drawIndProp(c,p.kind,col,wave);}
+   else if(theme==="primordial"&&p.kind!=="vent"){drawPrimProp(c,p.kind,col,wave);}
+   else if(theme==="neoclassical"&&p.kind!=="vent"){drawNeoProp(c,p.kind,col,wave);}
+   else if(theme==="spectral"&&p.kind!=="vent"){drawSpecProp(c,p.kind,col,wave);}
+   else if(theme==="chiptune"&&p.kind!=="vent"){drawChipProp(c,p.kind,col,wave);}
+   else if(theme==="dub"&&p.kind!=="vent"){drawDubProp(c,p.kind,col,wave);}
+   else if(theme==="funk"&&p.kind!=="vent"){drawFunkProp(c,p.kind,col,wave);}
+   else if(theme==="flamenco"&&p.kind!=="vent"){drawFlamencoProp(c,p.kind,col,wave);}
   else if(p.kind==="grass"||p.kind==="kelp"){
    for(let i=-3;i<=3;i++){let a=i*.17;const len=(p.kind==="kelp"?1.8:1.05)+.18*Math.cos(i+p.seed),sway=wave*.18;c.beginPath();c.moveTo(i*.08,0);c.bezierCurveTo(a-.18,-len*.4,a+sway,-len*.7,a+sway,-len);c.bezierCurveTo(a+sway+.13,-len*.76,a+.14,-len*.34,i*.08,0);c.fillStyle=col(32+i*2,.40);c.fill();c.strokeStyle=col(55,.34);c.stroke();}
   }else if(p.kind==="coral"){
@@ -593,7 +614,7 @@ const RIM_THEMES=[
 ];
 const rimHash=(i,z)=>{const v=Math.sin(i*127.1+z*311.7)*43758.5453;return v-Math.floor(v);};
 export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0,visual){
- const theme=visual==="metal"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:15}:visual==="jazz"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:23}:visual==="alternative"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:20}:visual==="industrial"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:17}:RIM_THEMES[zone],R=world*.5,C=R,N=Math.max(80,Math.ceil(TAU*R/84)),step=TAU/N;
+ const theme=visual==="metal"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:15}:visual==="jazz"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:23}:visual==="alternative"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:20}:visual==="industrial"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:17}:visual==="primordial"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:21}:visual==="neoclassical"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:24}:visual==="spectral"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:22}:visual==="chiptune"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:25}:visual==="dub"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:19}:visual==="funk"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:24}:visual==="flamenco"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:18}:RIM_THEMES[zone],R=world*.5,C=R,N=Math.max(80,Math.ceil(TAU*R/84)),step=TAU/N;
  if(R-Math.hypot(cam.x-C,cam.y-C)>Math.hypot(w,h)*.5+220)return;
  const col=(l,alpha=1,hue=theme.h)=>"hsla("+hue+" 46% "+l+"% / "+alpha+")";
  c.save();c.globalCompositeOperation="source-over";c.globalAlpha=1;

@@ -134,7 +134,7 @@ export function drawPoly(c,state,time=0){
 // Polyrhythm is a distinct radial swimmer, not a directional weapon chassis.
 const PLAYER_PALETTES=Object.freeze({
  original:[276,188,73,48],metal:[278,184,61,36],jazz:[268,177,56,48],
- alternative:[283,190,49,65],industrial:[267,189,36,43]
+ alternative:[283,190,49,65],industrial:[267,189,36,43],primordial:[39,91,43,52],neoclassical:[275,44,49,53],spectral:[305,187,70,55],chiptune:[315,152,78,55],dub:[46,166,65,47],funk:[321,78,73,49],flamenco:[352,31,70,44]
 });
 const P_TAU=Math.PI*2,pSat=v=>Math.max(0,Math.min(1,v)),pNum=(v,d=0)=>Number.isFinite(v)?v:d;
 export function markPolyPulse(p,entry,time){

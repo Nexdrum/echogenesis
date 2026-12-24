@@ -1,0 +1,13 @@
+// Underwater sound-system organisms: soft rings, flowing fronds and luminous sacs.
+const TAU=Math.PI*2;
+const palettes=[['#24585a','#143e44','#071c28','#8edfc8','#dfce7c'],['#20535b','#133640','#061d29','#7bdbc9','#e1b66b'],['#1f465e','#122c46','#07172b','#9cbbe8','#8af8c9'],['#20403e','#102a30','#061517','#8bb9a3','#dfb66b'],['#285c4e','#173b39','#0b2228','#b0e1a0','#e9cb72'],['#5a4c32','#33362a','#181f22','#dfc185','#8ce8c0'],['#315b69','#1c384b','#0d202e','#a3e2e5','#f2d486'],['#3f4c40','#24342e','#101d21','#a6d0a1','#e6bd65']];
+export const DUB_ART=palettes.map(([a,b,c,mote,gate])=>({sky:[a,b,c],mote,gate}));
+export const DUB_LAB_ART={sky:['#224e52','#102e36','#06191f'],mote:'#86d9b8',gate:'#ebca78'};
+export function dubHue(h){h=((h%360)+360)%360;return h<90?33+h*.40:h<180?112+(h-90)*.55:h<270?172+(h-180)*.54:193+(h-270)*.38;}
+export function dubHabitat(kind,seed,zone=0){return {kind:kind==='vent'?'vent':['echoReef','kelp','soundSac'][Math.floor(Math.abs(seed)*137)%3],hue:[168,183,202,151,134,43,186,110][zone%8]};}
+export function drawDubProp(c,kind,col,wave){c.lineJoin='round';c.lineCap='round';
+ if(kind==='kelp'){for(let j=0;j<5;j++){const x=(j-2)*.20,h=.56+.24*Math.sin(j*1.3)**2,bend=.16*Math.sin(j*1.7+wave);c.beginPath();c.moveTo(x,.2);c.bezierCurveTo(x-.15,-.15,x+bend,-h*.62,x+bend,-h);c.bezierCurveTo(x+bend+.19,-h*.56,x+.17,-.1,x,.2);c.fillStyle=col(51+j*4,.34);c.fill();c.strokeStyle=col(78,.42);c.lineWidth=.018;c.stroke();}}
+ else if(kind==='echoReef'){for(let j=0;j<3;j++){const x=(j-1)*.30,y=-.36-.14*(j===1);c.beginPath();c.ellipse(x,y,.18,.34,0,0,TAU);c.fillStyle=col(48,.4);c.fill();for(let k=0;k<4;k++){c.beginPath();c.ellipse(x,y,.05+k*.032,.075+k*.052,0,0,TAU);c.strokeStyle=col(83,.18+wave*.15);c.lineWidth=.015;c.stroke();}}}
+ else{for(let j=0;j<4;j++){const x=(j-1.5)*.24,y=-.16-j%2*.24;c.beginPath();c.ellipse(x,y,.16,.25,.13*j,0,TAU);c.fillStyle=col(50,.35);c.fill();c.strokeStyle=col(86,.38);c.lineWidth=.018;c.stroke();c.beginPath();c.ellipse(x,y,.07,.10,0,0,TAU);c.fillStyle=col(85,.18+wave*.30);c.fill();}}
+}
+export function drawDubOrnament(c,p,t,beat=0){const r=Math.max(1,p.r||12),angle=p.kind==='player'?(p.bodyRig?.angle??p.face??0):(p.face??0),fade=p.iframes>0?.65:1;c.save();c.translate(p.x,p.y);c.rotate(angle);c.scale(r,r);for(const side of [-1,1])for(let j=0;j<(p.boss?5:3);j++){const x=.40-j*.24,y=side*(.30+.04*Math.sin(j*2));for(let k=0;k<3;k++){c.beginPath();c.ellipse(x,y,.04+k*.031,.035+k*.026,side*.2,0,TAU);c.strokeStyle=`rgba(142,238,196,${(.17+.08*k+.13*beat)*fade})`;c.lineWidth=.016;c.stroke();}c.beginPath();c.ellipse(x,y,.025,.025,0,0,TAU);c.fillStyle=`rgba(255,216,124,${(.37+.18*beat)*fade})`;c.fill();}c.restore();}

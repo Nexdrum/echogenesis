@@ -1,0 +1,13 @@
+// Flamenco: translucent flame-like fans, copper veins and amber membrane edges.
+const TAU=Math.PI*2;
+const palettes=[['#6a2f26','#3c1b20','#1c090d','#eebc8b','#f6d7a0'],['#783d29','#4b2320','#1d0b0c','#efae6c','#f8dbad'],['#642333','#351725','#150a12','#f1a49d','#ffc47c'],['#4b2023','#2e1319','#100709','#e8886d','#efbd85'],['#7e412c','#4b231d','#210e0c','#ffc581','#f7d6a0'],['#813024','#4c1a15','#230909','#f9a063','#ffd090'],['#633b36','#37202c','#170d17','#f2c5ac','#f9cc99'],['#75262a','#43161b','#19080c','#ffab75','#ffe0a3']];
+export const FLAMENCO_ART=palettes.map(([a,b,c,mote,gate])=>({sky:[a,b,c],mote,gate}));
+export const FLAMENCO_LAB_ART={sky:['#652a27','#38171e','#16090d'],mote:'#eda97c',gate:'#ffcf8e'};
+export function flamencoHue(h){h=((h%360)+360)%360;return h<90?8+h*.48:h<180?29+(h-90)*.32:h<270?345+(h-180)*.16:350+(h-270)*.31;}
+export function flamencoHabitat(kind,seed,zone=0){return {kind:kind==='vent'?'vent':['flameFan','copperReed','emberSac'][Math.floor(Math.abs(seed)*137)%3],hue:[15,28,352,5,36,12,23,355][zone%8]};}
+export function drawFlamencoProp(c,kind,col,wave){c.lineCap='round';c.lineJoin='round';
+ if(kind==='flameFan'){for(let j=0;j<5;j++){const x=(j-2)*.23,y=-.95+.12*Math.abs(j-2);c.beginPath();c.moveTo(0,.23);c.bezierCurveTo(x-.24,-.22,x+.18+wave*.06,y+.21,x,y);c.bezierCurveTo(x+.31,y+.42,x+.22,-.16,0,.23);c.fillStyle=col(46+j*5,.34);c.fill();c.strokeStyle=col(83,.52);c.lineWidth=.022;c.stroke();}}
+ else if(kind==='copperReed'){for(let j=0;j<4;j++){const x=(j-1.5)*.23,h=.64+.12*j;c.beginPath();c.moveTo(0,.25);c.bezierCurveTo(x-.17,-.1,x+.20,-h*.65,x+wave*.07,-h);c.strokeStyle=col(68,.63);c.lineWidth=.055;c.stroke();c.beginPath();c.ellipse(x+wave*.07,-h,.085,.17,.25,0,TAU);c.fillStyle=col(75,.36);c.fill();}}
+ else{for(let j=0;j<5;j++){const x=(j-2)*.21,y=-.26-.12*(j%2);c.beginPath();c.ellipse(x,y,.13,.26,.28*(j-2),0,TAU);c.fillStyle=col(44,.47);c.fill();c.strokeStyle=col(80,.48);c.lineWidth=.02;c.stroke();c.beginPath();c.ellipse(x,y-.04,.046,.085,0,0,TAU);c.fillStyle=col(89,.22+wave*.35);c.fill();}}
+}
+export function drawFlamencoOrnament(c,p,t,beat=0){const r=Math.max(1,p.r||12),a=p.kind==='player'?(p.bodyRig?.angle??p.face??0):(p.face??0),fade=p.iframes>0?.65:1;c.save();c.translate(p.x,p.y);c.rotate(a);c.scale(r,r);for(const side of [-1,1])for(let j=0;j<(p.boss?5:3);j++){const x=.43-j*.25,y=side*(.34+.035*Math.sin(t*3+j));c.beginPath();c.moveTo(x-.10,y);c.quadraticCurveTo(x+.12,y+side*(.12+.025*beat),x+.12,y-side*.035);c.quadraticCurveTo(x+.015,y-side*.09,x-.10,y);c.fillStyle=`rgba(179,52,40,${.27*fade})`;c.fill();c.strokeStyle=`rgba(246,190,120,${(.38+.24*beat)*fade})`;c.lineWidth=.023;c.stroke();}c.restore();}

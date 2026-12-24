@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {GameOptions,THEMES,resolveTheme,normalizeOptions,OPTIONS_KEY} from "../src/themes.js";
 import {FluxMusic,MENU_SCORE,ZONE_SCORES,LAB_SCORES} from "../src/audio.js";
-test("all five themes are available; unknown choices fall back",()=>{
- assert.deepEqual(THEMES.map(t=>t.name),["Original","Metal","Jazz","Alternative","Industrial"]);
- assert.deepEqual(THEMES.filter(t=>t.enabled).map(t=>t.id),["original","metal","jazz","alternative","industrial"]);
+test("all twelve themes are available; unknown choices fall back",()=>{
+ assert.deepEqual(THEMES.map(t=>t.name),["EDM","Metal","Jazz","Alternative","Industrial","Primordial","Neoclassical","Spectral","Chiptune","Dub","Funk","Flamenco"]);
+ assert.deepEqual(THEMES.filter(t=>t.enabled).map(t=>t.id),["original","metal","jazz","alternative","industrial","primordial","neoclassical","spectral","chiptune","dub","funk","flamenco"]);
  for(const id of ["missing",undefined])assert.equal(resolveTheme(id).id,"original");
 });
 test("settings persist separately from progression and accept zero",()=>{

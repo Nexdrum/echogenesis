@@ -20,6 +20,13 @@ import { METAL_SCORES, METAL_MENU, METAL_LAB, metalGuitar, metalDrum, scheduleMe
 import { JAZZ_SCORES, JAZZ_MENU, JAZZ_LAB, jazzVoice, jazzDrum, scheduleJazz, JAZZ_WEAPONS } from "./jazz-audio.js";
 import { ALT_SCORES, ALT_MENU, ALT_LAB, altVoice, altDrum, scheduleAlt, ALT_WEAPONS } from "./alternative-audio.js";
 import { IND_SCORES, IND_MENU, IND_LAB, indVoice, indDrum, scheduleInd, IND_WEAPONS } from "./industrial-audio.js";
+import { PRIM_SCORES, PRIM_MENU, PRIM_LAB, primVoice, primDrum, schedulePrim, PRIM_WEAPONS } from "./primordial-audio.js";
+import { NEO_SCORES, NEO_MENU, NEO_LAB, neoVoice, neoDrum, scheduleNeo, NEO_WEAPONS } from "./neoclassical-audio.js";
+import { SPEC_SCORES, SPEC_MENU, SPEC_LAB, specVoice, specDrum, scheduleSpec, SPEC_WEAPONS } from "./spectral-audio.js";
+import { CHIP_SCORES, CHIP_MENU, CHIP_LAB, chipVoice, chipDrum, chipPulse, scheduleChip, CHIP_WEAPONS } from "./chiptune-audio.js";
+import { DUB_SCORES, DUB_MENU, DUB_LAB, dubVoice, dubDrum, scheduleDub, DUB_WEAPONS } from "./dub-audio.js";
+import { FUNK_SCORES, FUNK_MENU, FUNK_LAB, funkVoice, funkDrum, scheduleFunk, FUNK_WEAPONS } from "./funk-audio.js";
+import { FLAMENCO_SCORES, FLAMENCO_MENU, FLAMENCO_LAB, flamencoVoice, flamencoDrum, scheduleFlamenco, FLAMENCO_WEAPONS } from "./flamenco-audio.js";
 export const ZONE_SCORES = [
   { name: "Sunlit Shallows", sub: "Depth 1 · C major pentatonic · 92 BPM", root: 48, bpm: 92,  scale: [0, 2, 4, 7, 9],    pad: [[0, 4, 7], [-4, 0, 3], [5, 9, 12], [7, 11, 14]], bassPat: [0, -1, 0, 0, 7, -1, 0, 5],  brightness: 0.55 },
   { name: "Twilight Drift",  sub: "Depth 2 · A minor pentatonic · 100 BPM", root: 45, bpm: 100, scale: [0, 3, 5, 7, 10],   pad: [[0, 3, 7], [-2, 2, 5], [-4, 0, 3], [-5, -1, 2]], bassPat: [0, 0, -1, 0, 3, -1, 5, 3],  brightness: 0.6 },
@@ -82,7 +89,7 @@ export const WEAPON_VOICES={
  echobud:{degree:3,octave:12,types:["triangle","sine","triangle"],weights:[.55,.30,.15],attack:.018,decay:.38,cutoff:1800,end:660,q:1.6,peak:.39}
 };
 export function outputCeilingCurve(){const curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1,m=Math.abs(x);curve[i]=Math.sign(x)*(m<=.65?m:.65+.24*Math.tanh((m-.65)/.24));}return curve;}
-const SCORE_PACKS={original:{menu:MENU_SCORE,zones:ZONE_SCORES,labyrinth:LAB_SCORES},metal:{menu:METAL_MENU,zones:METAL_SCORES,labyrinth:METAL_LAB},jazz:{menu:JAZZ_MENU,zones:JAZZ_SCORES,labyrinth:JAZZ_LAB},alternative:{menu:ALT_MENU,zones:ALT_SCORES,labyrinth:ALT_LAB},industrial:{menu:IND_MENU,zones:IND_SCORES,labyrinth:IND_LAB}};
+const SCORE_PACKS={original:{menu:MENU_SCORE,zones:ZONE_SCORES,labyrinth:LAB_SCORES},metal:{menu:METAL_MENU,zones:METAL_SCORES,labyrinth:METAL_LAB},jazz:{menu:JAZZ_MENU,zones:JAZZ_SCORES,labyrinth:JAZZ_LAB},alternative:{menu:ALT_MENU,zones:ALT_SCORES,labyrinth:ALT_LAB},industrial:{menu:IND_MENU,zones:IND_SCORES,labyrinth:IND_LAB},primordial:{menu:PRIM_MENU,zones:PRIM_SCORES,labyrinth:PRIM_LAB},neoclassical:{menu:NEO_MENU,zones:NEO_SCORES,labyrinth:NEO_LAB},spectral:{menu:SPEC_MENU,zones:SPEC_SCORES,labyrinth:SPEC_LAB},chiptune:{menu:CHIP_MENU,zones:CHIP_SCORES,labyrinth:CHIP_LAB},dub:{menu:DUB_MENU,zones:DUB_SCORES,labyrinth:DUB_LAB},funk:{menu:FUNK_MENU,zones:FUNK_SCORES,labyrinth:FUNK_LAB},flamenco:{menu:FLAMENCO_MENU,zones:FLAMENCO_SCORES,labyrinth:FLAMENCO_LAB}};
 // Sequence degrees are relative to the sounding chord, not a transposed
 // copy of the tonic mode. Rotate the parent collection around the chord root,
 // then respect explicit thirds, fifths and sevenths (including borrowed chords).
@@ -382,6 +389,13 @@ export class FluxMusic {
     if(this.theme.audio==="jazz"){scheduleJazz(this,s,t,z);return;}
     if(this.theme.audio==="alternative"){scheduleAlt(this,s,t,z);return;}
     if(this.theme.audio==="industrial"){scheduleInd(this,s,t,z);return;}
+    if(this.theme.audio==="primordial"){schedulePrim(this,s,t,z);return;}
+    if(this.theme.audio==="neoclassical"){scheduleNeo(this,s,t,z);return;}
+    if(this.theme.audio==="spectral"){scheduleSpec(this,s,t,z);return;}
+    if(this.theme.audio==="chiptune"){scheduleChip(this,s,t,z);return;}
+    if(this.theme.audio==="dub"){scheduleDub(this,s,t,z);return;}
+    if(this.theme.audio==="funk"){scheduleFunk(this,s,t,z);return;}
+    if(this.theme.audio==="flamenco"){scheduleFlamenco(this,s,t,z);return;}
     // Strong dry four-on-the-floor foundation; no unsynchronized fill kicks.
     if(!this.polyrhythmMode&&bar16%4===0)this._kick(t,bar16===0?.88:.78);
     // One clear closed-hat downbeat marks the measure in drum-pad mode.
@@ -494,6 +508,13 @@ export class FluxMusic {
     if(this.theme.audio==="metal"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;metalGuitar(this,t,69+12*Math.log2(freq/440),feedback?.19:.32,Math.min(.7,vel*level*1.5),!!feedback,out,false);return;}
     if(this.theme.audio==="jazz"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;jazzVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.30:.52,Math.min(.55,vel*level*1.25),feedback===true?"vibe":feedback==="weapon"?"horn":"piano",out);return;}
     if(this.theme.audio==="alternative"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;altVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.38:.65,Math.min(.52,vel*level*1.25),feedback===true?"harmonic":feedback==="weapon"?"steel":"nylon",out);return;}
+    if(this.theme.audio==="primordial"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;primVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.22:.46,Math.min(.5,vel*level*1.15),feedback===true?"stone":feedback==="weapon"?"horn":"bone",out);return;}
+    if(this.theme.audio==="neoclassical"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;neoVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.24:.44,Math.min(.5,vel*level*1.15),feedback===true?"harp":feedback==="weapon"?"horn":"harpsichord",out);return;}
+    if(this.theme.audio==="spectral"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;specVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.30:.60,Math.min(.5,vel*level*1.15),feedback===true?"chime":feedback==="weapon"?"horn":"bowl",out);return;}
+    if(this.theme.audio==="chiptune"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;chipVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.30:.60,Math.min(.5,vel*level*1.15),feedback===true?"blip":feedback==="weapon"?"pulse":"pulse",out);return;}
+    if(this.theme.audio==="dub"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;dubVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.30:.60,Math.min(.5,vel*level*1.15),feedback===true?"pluck":feedback==="weapon"?"horn":"horn",out);return;}
+    if(this.theme.audio==="funk"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;funkVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.30:.60,Math.min(.5,vel*level*1.15),feedback===true?"clav":feedback==="weapon"?"horn":"horn",out);return;}
+    if(this.theme.audio==="flamenco"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;flamencoVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.30:.60,Math.min(.5,vel*level*1.15),feedback===true?"nylon":feedback==="weapon"?"horn":"bow",out);return;}
     if(this.theme.audio==="industrial"){const out=background?this.backgroundInstrumentBus:feedback==="weapon"?this.weaponInstrumentBus:feedback?this.feedbackBus:this.leadBus;indVoice(this,t,69+12*Math.log2(freq/440)-(feedback===true?12:0),feedback?.18:.40,Math.min(.5,vel*level*1.1),feedback===true?"spark":feedback==="weapon"?"pulse":"fm",out,.55);return;}
     // guitar-ish: dual detuned saws -> aggressive lowpass that opens with velocity -> fast decay
     const c = this.ctx;
@@ -544,6 +565,13 @@ export class FluxMusic {
   dash() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime;
+    if(this.theme.audio==="primordial"){primVoice(this,t,this.score().root+24,.24,.19,"stone",this.sfxOutput);primDrum(this,t,"rattle",.08,this.sfxOutput);return;}
+    if(this.theme.audio==="neoclassical"){neoVoice(this,t,this.score().root+24,.24,.19,"harp",this.sfxOutput);neoVoice(this,t+.045,this.score().root+31,.20,.10,"harpsichord",this.sfxOutput);return;}
+    if(this.theme.audio==="spectral"){specVoice(this,t,this.score().root+24,.36,.19,"chime",this.sfxOutput);specVoice(this,t+.045,this.score().root+31,.30,.10,"glass",this.sfxOutput);return;}
+    if(this.theme.audio==="chiptune"){chipVoice(this,t,this.score().root+24,.36,.19,"blip",this.sfxOutput);chipVoice(this,t+.045,this.score().root+31,.30,.10,"fm",this.sfxOutput);return;}
+    if(this.theme.audio==="dub"){dubVoice(this,t,this.score().root+24,.36,.19,"pluck",this.sfxOutput);dubVoice(this,t+.045,this.score().root+31,.30,.10,"melodica",this.sfxOutput);return;}
+    if(this.theme.audio==="funk"){funkVoice(this,t,this.score().root+24,.36,.19,"clav",this.sfxOutput);funkVoice(this,t+.045,this.score().root+31,.30,.10,"clav",this.sfxOutput);return;}
+    if(this.theme.audio==="flamenco"){flamencoVoice(this,t,this.score().root+24,.36,.19,"picado",this.sfxOutput);flamencoVoice(this,t+.045,this.score().root+31,.30,.10,"picado",this.sfxOutput);return;}
     if(this.theme.audio==="industrial"){indVoice(this,t,this.score().root+24,.17,.18,"fm",this.sfxOutput,.55);indDrum(this,t,"steam",.12,this.sfxOutput);return;}
     if(this.theme.audio==="alternative"){altVoice(this,t,this.score().root+36,.29,.15,"harmonic",this.sfxOutput);altDrum(this,t,"shaker",.085,this.sfxOutput);return;}
     if(this.theme.audio==="jazz"){jazzVoice(this,t,this.score().root+36,.20,.14,"vibe",this.sfxOutput);jazzDrum(this,t,"brush",.10,this.sfxOutput);return;}
@@ -557,6 +585,13 @@ export class FluxMusic {
   hurt() {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime;
+    if(this.theme.audio==="primordial"){primDrum(this,t,"skin",.19,this.sfxOutput);primVoice(this,t,this.score().root,.27,.19,"bone",this.sfxOutput);return;}
+    if(this.theme.audio==="neoclassical"){neoDrum(this,t,"timpani",.19,this.sfxOutput);neoVoice(this,t,this.score().root,.27,.19,"cello",this.sfxOutput);return;}
+    if(this.theme.audio==="spectral"){specDrum(this,t,"crack",.19,this.sfxOutput);specVoice(this,t,this.score().root,.28,.19,"bowmetal",this.sfxOutput);return;}
+    if(this.theme.audio==="chiptune"){chipDrum(this,t,"snare",.19,this.sfxOutput);chipVoice(this,t,this.score().root,.28,.19,"bass",this.sfxOutput);return;}
+    if(this.theme.audio==="dub"){dubDrum(this,t,"snare",.19,this.sfxOutput);dubVoice(this,t,this.score().root,.28,.19,"bass",this.sfxOutput);return;}
+    if(this.theme.audio==="funk"){funkDrum(this,t,"snare",.19,this.sfxOutput);funkVoice(this,t,this.score().root,.28,.19,"bass",this.sfxOutput);return;}
+    if(this.theme.audio==="flamenco"){flamencoDrum(this,t,"snare",.19,this.sfxOutput);flamencoVoice(this,t,this.score().root,.28,.19,"bass",this.sfxOutput);return;}
     if(this.theme.audio==="industrial"){indDrum(this,t,"clang",.22,this.sfxOutput);indVoice(this,t,this.score().root,.20,.19,"bass",this.sfxOutput,.78);return;}
     if(this.theme.audio==="alternative"){altDrum(this,t,"snare",.17,this.sfxOutput);altVoice(this,t,this.score().root,.28,.19,"bass",this.sfxOutput);return;}
     if(this.theme.audio==="jazz"){jazzDrum(this,t,"cross",.18,this.sfxOutput);jazzVoice(this,t,this.score().root,.26,.17,"horn",this.sfxOutput);return;}
@@ -589,6 +624,13 @@ export class FluxMusic {
     if (!this.ctx || this.muted) return;
     const c = this.ctx, t = c.currentTime + 0.01;
     const r = this.score().root + 24;
+    if(this.theme.audio==="primordial"){[0,5,3,0].forEach((n,i)=>primVoice(this,t+i*.09,r-12+n,.32,.30,"horn",this.weaponInstrumentBus));return;}
+    if(this.theme.audio==="neoclassical"){[0,3,7,0].forEach((n,i)=>neoVoice(this,t+i*.09,r-12+n,.30,.28,"horn",this.weaponInstrumentBus));return;}
+    if(this.theme.audio==="spectral"){[0,4,7,10].forEach((n,i)=>specVoice(this,t+i*.09,r-12+n,.35,.24,"overtone",this.weaponInstrumentBus));return;}
+    if(this.theme.audio==="chiptune"){[0,4,7,10].forEach((n,i)=>chipVoice(this,t+i*.09,r-12+n,.35,.24,"arp",this.weaponInstrumentBus));return;}
+    if(this.theme.audio==="dub"){[0,4,7,10].forEach((n,i)=>dubVoice(this,t+i*.09,r-12+n,.35,.24,"organ",this.weaponInstrumentBus));return;}
+    if(this.theme.audio==="funk"){[0,4,7,10].forEach((n,i)=>funkVoice(this,t+i*.09,r-12+n,.35,.24,"organ",this.weaponInstrumentBus));return;}
+    if(this.theme.audio==="flamenco"){[0,1,7,0].forEach((n,i)=>flamencoVoice(this,t+i*.09,r-12+n,.35,.24,"bow",this.weaponInstrumentBus));return;}
     if(this.theme.audio==="industrial"){[0,1,6,1].forEach((n,i)=>indVoice(this,t+i*.09,r-12+n,.20,.30,"alarm",this.weaponInstrumentBus,.65));return;}
     if(this.theme.audio==="alternative"){[0,1,6,3].forEach((n,i)=>altVoice(this,t+i*.09,r-12+n,.32,.32,"piano",this.weaponInstrumentBus));return;}
     if(this.theme.audio==="jazz"){[0,1,6,10].forEach((n,i)=>jazzVoice(this,t+i*.085,r-12+n,.24,.35,"horn",this.weaponInstrumentBus));return;}
@@ -672,7 +714,7 @@ export class FluxMusic {
     return best;
   }
   polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/this._gridTapWindow(best,now))}:null;}
-  polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,original=this.theme.audio==="original",out=original?(this.sfxDrumBus||this.weaponInstrumentBus||this.weaponOut):(this.weaponInstrumentBus||this.weaponOut);if(pad==="kick"){if(original)return this._kick(t,.88,out);const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.70,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(original?.48:.31,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
+  polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,original=this.theme.audio==="original",out=original?(this.sfxDrumBus||this.weaponInstrumentBus||this.weaponOut):(this.weaponInstrumentBus||this.weaponOut);if(this.theme.audio==="primordial")return primDrum(this,t,pad==="kick"?"kick":"skin",pad==="kick"?.70:.48,out);if(this.theme.audio==="neoclassical")return neoDrum(this,t,pad==="kick"?"timpani":"side",pad==="kick"?.70:.48,out);if(this.theme.audio==="spectral")return specDrum(this,t,pad==="kick"?"pulse":"crack",pad==="kick"?.72:.48,out);if(this.theme.audio==="chiptune")return chipDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(this.theme.audio==="dub")return dubDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(this.theme.audio==="flamenco")return flamencoDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(this.theme.audio==="funk")return funkDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(pad==="kick"){if(original)return this._kick(t,.88,out);const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.70,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(original?.48:.31,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
   polyVoice(style,entry,pitch=0,component=null,volume=1){
     if(!this.ctx||this.muted||!Number.isFinite(volume)||volume<.002)return;
     const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);
@@ -868,9 +910,9 @@ export class FluxMusic {
       f.type="lowpass";f.Q.value=1.1+mod.drive*.8;f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+.025);f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
       g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(peak*volume,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+duration);
       if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper(),k=1+mod.drive*2.5;sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(k*(i/64-1))/Math.tanh(k));f.connect(sh);sh.connect(g);}else f.connect(g);g.connect(out);
-      const voices=[];const make=(wave,hz,mix)=>{const o=c.createOscillator(),level=c.createGain();o.type=wave;o.frequency.value=hz;level.gain.value=mix;o.connect(level);level.connect(f);o.start(t);o.stop(t+duration+.02);voices.push(o);};
-      const waveform=this.theme.audio==="metal"&&kind==="hybrid"?"sawtooth":type,chorus=mod.chorus*.25;
-      make(waveform,freq,1-chorus);if(chorus>.005)make(waveform,freq*Math.pow(2,9/1200),chorus);
+      const voices=[];const make=(wave,hz,mix)=>{const o=c.createOscillator(),level=c.createGain();if(wave==="chipPulse")chipPulse(this,o,hz);else o.type=wave;o.frequency.value=hz;level.gain.value=mix;o.connect(level);level.connect(f);o.start(t);o.stop(t+duration+.02);voices.push(o);};
+      const primordial=this.theme.audio==="primordial"&&(kind==="cornu"||kind.startsWith("preview")),neoclassical=this.theme.audio==="neoclassical"&&(kind==="cornu"||kind.startsWith("preview")),spectral=this.theme.audio==="spectral"&&(kind==="cornu"||kind.startsWith("preview")),chiptune=this.theme.audio==="chiptune"&&(kind==="cornu"||kind.startsWith("preview")),waveform=chiptune?"chipPulse":spectral?"sine":neoclassical?"triangle":primordial?"triangle":this.theme.audio==="metal"&&kind==="hybrid"?"sawtooth":type,chorus=mod.chorus*.25;
+      make(waveform,freq,(1-chorus)*(primordial?.82:neoclassical?.74:spectral?.76:1));if(primordial){make("sine",freq*2,.18);make("sine",freq*3,.09);}if(neoclassical){make("sine",freq*2,.20);make("sine",freq*3,.13);make("sine",freq*4,.05);}if(spectral){make("sine",freq*2,.24);make("sine",freq*3,.18);make("sine",freq*5,.10);}if(chorus>.005)make(waveform,freq*Math.pow(2,9/1200),chorus);
       return ()=>{for(const o of voices)try{o.stop(c.currentTime);}catch{}};
     }catch(error){console.warn("Sequence voice",error);}
   }
@@ -884,6 +926,13 @@ export class FluxMusic {
     if(this.lastWeaponSlot?.id===id&&Math.abs(this.lastWeaponSlot.t-t)<.001)return;
     this.lastWeaponSlot={id,t};
     const z=this.score(),base=z.root+v.octave,degree=v.degree%z.scale.length;
+    if(this.theme.audio==="primordial"){const kind=PRIM_WEAPONS[id]||"bone",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;primVoice(this,t,midi,Math.max(.10,v.decay),v.peak*.92,kind,out);if(["scythe","chorusfan","echobud"].includes(id))primVoice(this,t+.025,midi+7,Math.max(.10,v.decay*.8),v.peak*.32,kind,out);return;}
+    if(this.theme.audio==="neoclassical"){const kind=NEO_WEAPONS[id]||"harpsichord",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;neoVoice(this,t,midi,Math.max(.10,v.decay),v.peak*.92,kind,out);if(["scythe","chorusfan","echobud"].includes(id))neoVoice(this,t+.025,midi+7,Math.max(.10,v.decay*.8),v.peak*.32,kind,out);return;}
+    if(this.theme.audio==="spectral"){const kind=SPEC_WEAPONS[id]||"bowl",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;specVoice(this,t,midi,Math.max(.10,v.decay),v.peak*.92,kind,out);if(["scythe","chorusfan","echobud"].includes(id))specVoice(this,t+.025,midi+12,Math.max(.10,v.decay*.8),v.peak*.28,kind,out);return;}
+    if(this.theme.audio==="chiptune"){const kind=CHIP_WEAPONS[id]||"pulse",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;chipVoice(this,t,midi,Math.max(.10,v.decay),v.peak*.92,kind,out);if(["scythe","chorusfan","echobud"].includes(id))chipVoice(this,t+.025,midi+12,Math.max(.10,v.decay*.8),v.peak*.28,kind,out);return;}
+    if(this.theme.audio==="dub"){const kind=DUB_WEAPONS[id]||"horn",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;dubVoice(this,t,midi,Math.max(.10,v.decay),v.peak*.92,kind,out);if(["scythe","chorusfan","echobud"].includes(id))dubVoice(this,t+.025,midi+12,Math.max(.10,v.decay*.8),v.peak*.28,kind,out);return;}
+    if(this.theme.audio==="funk"){const kind=FUNK_WEAPONS[id]||"horn",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;funkVoice(this,t,midi,Math.max(.10,v.decay),v.peak*.92,kind,out);if(["scythe","chorusfan","echobud"].includes(id))funkVoice(this,t+.025,midi+12,Math.max(.10,v.decay*.8),v.peak*.28,kind,out);return;}
+    if(this.theme.audio==="flamenco"){const kind=FLAMENCO_WEAPONS[id]||"horn",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;flamencoVoice(this,t,midi,Math.max(.10,v.decay),v.peak*.92,kind,out);if(["scythe","chorusfan","echobud"].includes(id))flamencoVoice(this,t+.025,midi+12,Math.max(.10,v.decay*.8),v.peak*.28,kind,out);return;}
     if(this.theme.audio==="industrial"){const kind=IND_WEAPONS[id]||"fm",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;indVoice(this,t,midi,Math.max(.10,v.decay),v.peak*.92,kind,out,.68);if(["scythe","chorusfan","echobud"].includes(id))indVoice(this,t+(id==="echobud"?.08:.015),midi+(id==="echobud"?12:7),Math.max(.10,v.decay*.8),v.peak*.35,kind,out,.56);return;}
     if(this.theme.audio==="alternative"){const kind=ALT_WEAPONS[id]||"steel",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;altVoice(this,t,midi,Math.max(.15,v.decay*1.5),v.peak*.93,kind,out);if(["scythe","chorusfan","echobud"].includes(id))altVoice(this,t+(id==="echobud"?.11:.025),midi+(id==="echobud"?12:7),Math.max(.15,v.decay),v.peak*.42,kind,out);return;}
     if(this.theme.audio==="jazz"){const kind=JAZZ_WEAPONS[id]||"piano",midi=base+z.scale[degree]-(kind==="bass"?12:0),out=this.weaponInstrumentBus||this.weaponOut;jazzVoice(this,t,midi,Math.max(.12,v.decay*1.15),v.peak*.95,kind,out);if(id==="scythe"||id==="chorusfan"||id==="echobud")jazzVoice(this,t+(id==="echobud"?.09:0),midi+(id==="echobud"?12:7),Math.max(.12,v.decay),v.peak*.36,kind,out);return;}

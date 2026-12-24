@@ -1,0 +1,13 @@
+// Funk: elastic, retro-organic resonating fins and syncopated glowing cells.
+const TAU=Math.PI*2;
+const palettes=[['#66324e','#39223d','#190d24','#ffc478','#b7ec74'],['#704333','#40283d','#1b1124','#ffe09b','#f292c4'],['#4c5330','#302c30','#17121b','#d4ed86','#fdb95d'],['#58304f','#36213f','#160d22','#ef9ac4','#ffc269'],['#775330','#422e29','#20101d','#ffd16c','#d3f180'],['#77372f','#422128','#1c0d16','#ffb876','#ed8eab'],['#494566','#312d4e','#19132b','#f6b6e3','#cfed8b'],['#643850','#3b233d','#180d24','#ffc777','#b8f48b']];
+export const FUNK_ART=palettes.map(([a,b,c,mote,gate])=>({sky:[a,b,c],mote,gate}));
+export const FUNK_LAB_ART={sky:['#57334f','#321f3a','#160e24'],mote:'#ffbe78',gate:'#c5ef7a'};
+export function funkHue(h){h=((h%360)+360)%360;return h<90?15+h*.75:h<180?70+(h-90)*.62:h<270?270+(h-180)*.70:330+(h-270)*.36;}
+export function funkHabitat(kind,seed,zone=0){return {kind:kind==='vent'?'vent':['grooveFan','elasticStem','pocketCells'][Math.floor(Math.abs(seed)*137)%3],hue:[35,320,84,305,46,15,282,335][zone%8]};}
+export function drawFunkProp(c,kind,col,wave){c.lineJoin='round';c.lineCap='round';
+ if(kind==='grooveFan'){for(let j=0;j<7;j++){const a=(j-3)*.23,x=Math.sin(a)*(.65+wave*.08),y=-Math.cos(a)*.82;c.beginPath();c.moveTo(0,.25);c.quadraticCurveTo(x*.3,-.28,x,y);c.quadraticCurveTo(x+.15,y+.19,0,.25);c.fillStyle=col(45+(j%3)*9,.40);c.fill();c.strokeStyle=col(80,.43);c.lineWidth=.018;c.stroke();}}
+ else if(kind==='elasticStem'){for(let j=0;j<3;j++){const x=(j-1)*.34,h=.75+.16*j;c.beginPath();c.moveTo(x,.25);c.bezierCurveTo(x-.34,-.05,x+.30+wave*.10,-h*.65,x,-h);c.strokeStyle=col(49,.62);c.lineWidth=.10;c.stroke();for(let k=0;k<3;k++){c.beginPath();c.ellipse(x+(k%2?.07:-.06),-.15-k*.22,.13,.075,k*.22,0,TAU);c.fillStyle=col(72,.40);c.fill();}}}
+ else{for(let j=0;j<5;j++){const x=(j-2)*.22,y=-.22-.15*(j%2);c.beginPath();c.ellipse(x,y,.12,.24+(j%2)*.07,.26*(j-2),0,TAU);c.fillStyle=col(52,.45);c.fill();c.strokeStyle=col(81,.49);c.lineWidth=.018;c.stroke();c.beginPath();c.ellipse(x,y,.045,.065,0,0,TAU);c.fillStyle=col(88,.25+wave*.3);c.fill();}}
+}
+export function drawFunkOrnament(c,p,t,beat=0){const r=Math.max(1,p.r||12),angle=p.kind==='player'?(p.bodyRig?.angle??p.face??0):(p.face??0),fade=p.iframes>0?.65:1;c.save();c.translate(p.x,p.y);c.rotate(angle);c.scale(r,r);for(const side of [-1,1])for(let j=0;j<(p.boss?5:3);j++){const x=.42-j*.25,y=side*(.32+.04*Math.sin(t*3+j)),w=.10+.03*beat;c.beginPath();c.ellipse(x,y,w,.065,side*.35,0,TAU);c.fillStyle=`rgba(231,99,160,${.23*fade})`;c.fill();c.strokeStyle=`rgba(255,192,93,${(.36+.22*beat)*fade})`;c.lineWidth=.022;c.stroke();c.beginPath();c.ellipse(x+.025,y,w*.25,.025,0,0,TAU);c.fillStyle=`rgba(193,243,117,${(.36+.22*beat)*fade})`;c.fill();}c.restore();}
