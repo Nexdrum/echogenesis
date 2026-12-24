@@ -47,10 +47,17 @@ export const THEME_SEQUENCE_PATTERNS=Object.freeze({
  flamenco:"1213 4321 5432 3211 | 1234 5432 3432 1211"
 });
 export function sequenceDegreeCount(scale){return Array.isArray(scale)&&scale.length>0?scale.length:7;}
-export function effectiveSequencePitch(pitch,scale){return cap(pitch|0,0,sequenceDegreeCount(scale)-1);}
-export function newSequence(profile,theme="original",scale=null){
+// Keep seven ascending sequence positions independent of scale cardinality.
+// Overflow degrees continue into the next octave instead of flattening.
+export const SEQUENCE_PITCH_CHOICES=7;
+export function sequencePitchSlot(pitch){return cap(pitch|0,0,SEQUENCE_PITCH_CHOICES-1);}
+export function sequenceDegree(pitch,scale){
+ const slot=sequencePitchSlot(pitch),count=sequenceDegreeCount(scale),index=slot%count,octaves=Math.floor(slot/count);
+ return {index,octaves,label:(octaves?"+".repeat(octaves):"")+String(index+1)};
+}
+export function newSequence(profile,theme="original"){
  const open=new Set(sequencePositions(profile)),pattern=(THEME_SEQUENCE_PATTERNS[theme]||THEME_SEQUENCE_PATTERNS.original).replace(/[^0-9]/g,"");
- return Array.from({length:32},(_,i)=>({enabled:open.has(i),pitch:effectiveSequencePitch(Number(pattern[i])-1,scale),component:null}));
+ return Array.from({length:32},(_,i)=>({enabled:open.has(i),pitch:sequencePitchSlot(Number(pattern[i])-1),component:null}));
 }
 // Only newly unlocked slots are filled. Existing intentional rests and fusions survive.
 export function syncSequenceUnlocks(p,profile){if(!p?.sequence)return;const next=sequencePositions(profile),old=p.sequenceUnlocked||[];if(next.length===old.length&&next.every(i=>old.includes(i)))return;for(const i of next)if(!old.includes(i)&&!p.sequence[i].component)p.sequence[i].enabled=true;p.sequenceUnlocked=next;}

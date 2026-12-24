@@ -274,7 +274,7 @@ export class Game {
       dashing: 0,
       arsenal: {}, coolMul: 1, weaponId:this.instrumentRun||this.hard?this.mode:startingWeapon(this.meta?.profile,initialWeapon,Math.random,tutorial), weaponCd:0, aimFace:0, attackT:0,
     };
-    if(this.instrumentRun){this.player.sequence=newSequence(this.meta?.profile,this.music.theme?.id||this.theme?.id,this.music.scorePack?.zones?.[zone]?.scale);this.player.sequenceUnlocked=sequencePositions(this.meta?.profile);this.player.componentHistory=[];this.cornuLastGrid=null;if(this.mode==="vox")this.player.vox=newVoxState();}
+    if(this.instrumentRun){this.player.sequence=newSequence(this.meta?.profile,this.music.theme?.id||this.theme?.id);this.player.sequenceUnlocked=sequencePositions(this.meta?.profile);this.player.componentHistory=[];this.cornuLastGrid=null;if(this.mode==="vox")this.player.vox=newVoxState();}
     this.player.weaponSlots=[this.player.weaponId];this.player.weaponHistory=[this.player.weaponId];
     initWeaponVisual(this.player,true);this.releaseSteering(true);this.releaseAim();
     this._syncR(this.player);resetBodyRig(this.player);if(this.player.vox)resetVoxTail(this.player);
