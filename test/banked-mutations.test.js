@@ -18,7 +18,7 @@ test("passive earns full-price credits without opening or granting adaptations",
 test("close preserves current choices and spending consumes exactly one credit",()=>{
  const {g,offers}=fixture();g.bankedMutationCount=3;const before=g._nextDnaCost();assert.ok(g.openBankedMutation());const choices=g.pendingChoices;
  assert.ok(g.closeBankedMutation());assert.equal(g.bankedMutationCount,3);assert.ok(!g.pendingEvolve);assert.ok(g.openBankedMutation());assert.equal(g.pendingChoices,choices);
- assert.ok(g.skipMutation());assert.equal(g.bankedMutationCount,2);assert.equal(g.player.nodes,1);assert.equal(g.player.maxHp,115);assert.equal(g.recorded,1);assert.equal(g._nextDnaCost(),before);assert.equal(g.skipMutation(),false);
+ assert.ok(g.skipMutation());assert.equal(g.bankedMutationCount,2);assert.equal(g.player.nodes,1);assert.equal(g.player.maxHp,110);assert.equal(g.player.hp,65);assert.equal(g.recorded,1);assert.equal(g._nextDnaCost(),before);assert.equal(g.skipMutation(),false);
  assert.ok(g.openBankedMutation());assert.notEqual(g.pendingChoices,choices);
 });
 test("component placements charge only on success, forms retain priority",()=>{
@@ -37,3 +37,5 @@ test("new theme mix emphasizes background while preserving independent pad outpu
  m.ctx={currentTime:1};m.musicOutput=gain();m.sfxOutput=gain();m.polyPadBus=gain();
  for(const t of THEMES){m.theme=t;const mix=themeMix(t.id);m.setVolumes(.5,.8);assert.equal(m.musicOutput.gain.value,.5*mix.music);assert.equal(m.sfxOutput.gain.value,.8*mix.effects);assert.equal(m.polyPadBus.gain.value,mix.pad);if(mix.music>1)assert.ok(Math.abs(mix.effects*mix.pad-.18)<1e-9);m.setVolumes(0,0);assert.equal(m.musicOutput.gain.value,0);assert.equal(m.sfxOutput.gain.value,0);}
 });
+
+test("skip restores only 15 HP and caps healing at the new maximum",()=>{const {g}=fixture();g.player.hp=100;g.bankedMutationCount=1;assert.ok(g.openBankedMutation());assert.ok(g.skipMutation());assert.equal(g.player.maxHp,110);assert.equal(g.player.hp,110);assert.equal(g.bankedMutationCount,0);});

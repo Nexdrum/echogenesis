@@ -330,7 +330,7 @@ export class Game {
       this._tutorialMessage("Collect DNA","Swim into the glowing DNA dropped by the target. Each collection plays a note. Fill the DNA bar to unlock your first adaptation.");
     }else if(q.phase==="collect"&&p.nodes>=1){
       q.phase="grow";q.step=4;this.foods=[];this._tutorialFood();
-      this._tutorialMessage("Grow and adapt","Collect the marked practice DNA and choose adaptations until all four growth nodes are full. Passives carry over to new weapons. Skip a choice for +15 max HP and a full heal.");
+      this._tutorialMessage("Grow and adapt","Collect the marked practice DNA and choose adaptations until all four growth nodes are full. Passives carry over to new weapons. Skip a choice for +10 max HP and restore 15 HP.");
     }else if(q.phase==="grow"){
       if(this.depthNodes>=4&&this.boss){
         q.phase="guardian";q.step=5;this.foods=[];this.shots=[];this.hazards=[];p.hp=p.maxHp;
@@ -1635,9 +1635,9 @@ export class Game {
   _finishDnaMutation(){if(!this._consumeBankedMutation())this.nextMutationAt=this.time+3;}
   skipMutation(){
     if(!this.pendingEvolve||this.pendingSecret||this.formRewardPending||this.pendingChoices?.some(m=>m.form)||this.won||this.over)return false;
-    const p=this.player;p.maxHp+=15;p.hp=p.maxHp;p.nodes++;
+    const p=this.player;p.maxHp+=10;p.hp=Math.min(p.maxHp,p.hp+15);p.nodes++;
     this.pendingEvolve=false;this.pendingChoices=null;this._finishDnaMutation();
-    this._recordDepthNode();this.ui.toast("Vitality adaptation · +15 max HP · Fully healed");
+    this._recordDepthNode();this.ui.toast("Vitality adaptation · +10 max HP · +15 HP restored");
     this._burst(p.x,p.y,"#a5ffcc",24,180);this.ui.hud(this._hudState());return true;
   }
   chooseMutation(m,replaceIndex=null) {

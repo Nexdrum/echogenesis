@@ -81,7 +81,7 @@ const ui = {
       bindChoiceButton(d,()=>{if(replacement||!game.pendingEvolve||!game.pendingChoices?.includes(m))return;if(m.component){openSequence(m,type);return;}if(m.weapon&&game.needsReplacement(m.id)){showReplacement(m,type);return;}game.chooseMutation(m);finishChoice();});
       box.appendChild(d);
     });
-    $("skipMutationBtn").hidden=type==="form";$("skipMutationBtn").textContent=type==="secret"?"Leave organ · keep loadout":"Skip · +15 max HP · Full heal";
+    $("skipMutationBtn").hidden=type==="form";$("skipMutationBtn").textContent=type==="secret"?"Leave organ · keep loadout":"Skip · +10 max HP · Restore 15 HP";
     $("evolveSequence").hidden=!game.instrumentRun;
     $("deferMutationBtn").hidden=!game.bankedMutationOpen;$("bankedMutationLabel").hidden=!game.bankedMutationOpen;$("bankedMutationLabel").textContent=game.bankedMutationOpen?(game.bankedMutationCount+" saved upgrade"+(game.bankedMutationCount===1?"":"s")):"";
     ov.hidden = false;ov.querySelector(".panel").scrollTop=0;
