@@ -1,3 +1,4 @@
+import {polyPercussionProfile,polyPercussionLabels,synthPolyPercussion} from "./poly-percussion.js";
 import {playVoxVoice,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
 import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer,playableNote,effectiveSequencePitch} from "./sequence.js";
 import {polyProximityVolume} from "./polyrhythm.js";
@@ -206,6 +207,7 @@ export class FluxMusic {
     const weaponDrive=c.createWaveShaper();weaponDrive.curve=this._driveCurve(28);this.weaponBus.connect(weaponDrive);weaponDrive.connect(this.weaponOut);
     // Weapons have no long delay/reverb tails; preserve the DNA melody and music mix.
     this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(0);this.setMoveMod(0,0,false);this.setAimMod(0,0,false);
+    if(this.polyrhythmMode)this._warmPolyPercussion();
     this.startScheduler();
     return this.ctx;
   }
@@ -225,13 +227,13 @@ export class FluxMusic {
     return buf;
   }
 
-  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this.stopSequencePreview();this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this._resetResonatorGrid();this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);}return this.theme;}
+  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this.stopSequencePreview();this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this._resetResonatorGrid();this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);if(this.polyrhythmMode)this._warmPolyPercussion();}return this.theme;}
   setVolumes(music,sfx){
     this.musicVolume=volumeLevel(music);this.sfxVolume=volumeLevel(sfx);
     if(this.ctx){this.musicOutput?.gain.setTargetAtTime(this.musicVolume,this.ctx.currentTime,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume,this.ctx.currentTime,.025);}
   }
   score(){return this.menuMode?this.scorePack.menu:this.labTheme===null?this.scorePack.zones[this.zone]:this.scorePack.labyrinth[this.labTheme];}
-  setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
+  setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(active)this._warmPolyPercussion();if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
   updateArcoVoice(active,level,components){updateArcoAudio(this,active,level,components);}
   arcoPizzicato(i,component){playArcoPizzicato(this,i,component);}
   stopArcoVoice(dispose=false){stopArcoAudio(this,dispose);stopArcoPizzicato(this,dispose);}
@@ -775,32 +777,22 @@ export class FluxMusic {
     const cancel=this.polyCymbal(style,note?.component,Math.min(1,volume),playTime);
     played.set(key,{style,playTime,cancel});
   }
-  // Inharmonic metal/noise samples cached once per cymbal and sample rate.
-  // Scale degree is intentionally ignored: the sequence is percussion.
+  // Pre-render only the active theme's three mono samples, before combat.
+  polyPercussionLabels(){return polyPercussionLabels(this.theme.audio);}
+  _warmPolyPercussion(){if(!this.ctx)return;for(const style of ["heavy","hybrid","rapid"])this._polyCymbalBuffer(style);}
   _polyCymbalBuffer(style){
-    const c=this.ctx,bank=this.noiseBank||(this.noiseBank=new Map()),key="polyCymbal:"+style+":"+c.sampleRate;
+    const c=this.ctx,theme=this.theme.audio,bank=this.noiseBank||(this.noiseBank=new Map()),key="polyCymbal:"+theme+":"+style+":"+c.sampleRate;
     if(bank.has(key))return bank.get(key);
-    const spec={heavy:[1.05,.82,[331,487,731,1093,1669,2519,3761,5477,7817]],hybrid:[.115,.75,[593,887,1349,2017,3079,4637,6917,9323]],rapid:[.55,.46,[937,1439,2189,3323,4973,7481]]}[style];
-    if(!spec)return null;
-    const [duration,noiseMix,modes]=spec,len=Math.max(1,Math.floor(c.sampleRate*duration)),b=c.createBuffer(1,len,c.sampleRate),data=b.getChannelData(0);
-    let seed=17329,previous=0;
-    for(let i=0;i<len;i++){
-      seed=(Math.imul(seed,1664525)+1013904223)>>>0;const noise=seed/2147483648-1,t=i/c.sampleRate;
-      const highNoise=(noise-.72*previous)*.58;previous=noise;
-      let metal=0;for(let j=0;j<modes.length;j++){const hz=modes[j];if(hz>=c.sampleRate*.45)continue;metal+=Math.sin(2*Math.PI*hz*t+j*.79)*Math.exp(-t*(j*.55+(style==="hybrid"?18:style==="rapid"?4:2.5)));}
-      const wash=highNoise*Math.exp(-t*(style==="hybrid"?24:style==="rapid"?7:3.8));
-      const ping=metal/modes.length,attack=Math.min(1,t/.0015);
-      data[i]=Math.max(-1,Math.min(1,attack*(noiseMix*wash+(1-noiseMix)*ping)*1.7));
-    }
-    bank.set(key,b);return b;
+    const spec=polyPercussionProfile(theme,style);if(!spec)return null;
+    const b=c.createBuffer(1,Math.max(1,Math.floor(c.sampleRate*spec.length)),c.sampleRate);
+    synthPolyPercussion(b.getChannelData(0),c.sampleRate,spec,theme,style);bank.set(key,b);return b;
   }
   polyCymbal(style,component=null,volume=1,at=null,output=null){
     if(!this.ctx||this.muted||!Number.isFinite(volume)||volume<.002)return;
     try{
       const c=this.ctx,t=at??c.currentTime+.004,buffer=this._polyCymbalBuffer(style);if(!buffer)return;
       const mod=componentTimbre(component),out=output||this.weaponInstrumentBus||this.weaponOut,
-        spec={heavy:[.32,1.05,2800,11500],hybrid:[.24,.115,6500,14500],rapid:[.30,.55,3900,12500]}[style],
-        [peak,length,low,high]=spec,duration=length*mod.tail,nyquist=c.sampleRate*.45,
+        {peak,length,low,high}=polyPercussionProfile(this.theme.audio,style),duration=length*mod.tail,nyquist=c.sampleRate*.45,
         hp=c.createBiquadFilter(),lp=c.createBiquadFilter(),gain=c.createGain();
       hp.type="highpass";hp.frequency.value=Math.min(nyquist,low*Math.sqrt(mod.brightness));
       lp.type="lowpass";lp.frequency.value=Math.min(nyquist,high*mod.brightness);lp.Q.value=.55+mod.drive*.5;
