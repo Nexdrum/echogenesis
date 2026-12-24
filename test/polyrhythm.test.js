@@ -15,7 +15,7 @@ test("colonies play their musical rhythm even without nearby targets",()=>{const
 test("Polyrhythm is a mode exclusive organ, never an ordinary weapon choice",async()=>{const {availableWeapons,mutationOffer,startingWeapons}=await import("../src/game.js");const profile={labyrinthVisited:true,unlocked:META_CATALOG.map(x=>x.id)};assert.ok(hardModeUnlocked(profile));assert.ok(!availableWeapons(profile).some(w=>w.id==="polyrhythm"));assert.ok(!startingWeapons(profile).some(w=>w.id==="polyrhythm"));for(let i=0;i<20;i++)assert.ok(mutationOffer({weaponId:"polyrhythm",weaponSlots:["polyrhythm"],nodes:4,muts:[]},Math.random,profile).every(x=>!x.weapon));});
 test("on-time and slightly late taps keep the nearest audible subdivision despite rendering latency",async()=>{
  const {FluxMusic}=await import("../src/audio.js");const m=new FluxMusic(),played=[],cancelled=[];
- m.ctx={currentTime:1.04};m.setPolyrhythmMode(true);let heard=1.008;m.resonatorAudibleTime=()=>heard;
+ m.ctx={currentTime:1.04,sampleRate:24000,createBuffer(ch,n){const data=new Float32Array(n);return {length:n,getChannelData:()=>data};}};m.setPolyrhythmMode(true);let heard=1.008;m.resonatorAudibleTime=()=>heard;
  m.polyDrum=(pad,t)=>{played.push([pad,t]);return ()=>cancelled.push(pad);};
  m.resonatorGrid=[{id:1,step:0,t:1,period:.4},{id:2,step:1,t:1.1,period:.4},{id:3,step:2,t:1.2,period:.4}];
  m.queuePolyDrum("kick");m.queuePolyDrum("snare");assert.deepEqual(played,[["kick",1.043],["snare",1.043]]);
