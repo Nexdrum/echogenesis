@@ -1,3 +1,4 @@
+import { compositeWave, playComposite } from "./audio-waves.js";
 // Chamber score: independent voices over the original sixteenth-note transport.
 const MA=[0,2,4,5,7,9,11],MI=[0,2,3,5,7,8,10],HM=[0,2,3,5,7,8,11],DO=[0,2,3,5,7,9,10],LY=[0,2,4,6,7,9,11];
 const make=(name,root,bpm,scale,pad,style,lead,counter,bass,orch)=>({name,root,bpm,scale,pad,style,sub:style+' · '+bpm+' BPM',lead,counter,bass,orch,brightness:.66});
@@ -26,7 +27,11 @@ export function neoVoice(m,t,midi,duration,peak,kind='harpsichord',out=m.musicBu
  const c=m.ctx;if(!out||!c?.createOscillator||!Number.isFinite(midi))return;
  const sh=shapes[kind]||shapes.harpsichord,d=Math.max(.065,Math.min(3.5,duration)),f=hz(midi),amp=c.createGain(),tone=c.createBiquadFilter(),voices=[];
  tone.type='lowpass';tone.frequency.value=sh.cut;tone.Q.value=.7;tone.connect(amp);amp.connect(out);env(amp.gain,t,peak*.65,d,sh.a);
- for(const [i,[ratio,weight]] of sh.p.entries()){
+ const parts=sh.p.map(([r,w])=>["sine",r,w]),glide=kind==="cello"||kind==="violin"?[.998,Math.min(.06,d*.3)]:null;
+ const groups=sh.pluck?[parts.slice(0,1),parts.slice(1)]:[parts];
+ if(groups.every((g,i)=>compositeWave(m,"neo:"+kind+":"+i,g))){
+  for(const [i,g] of groups.entries()){const contour=i?p=>env(p,t,1,d/2.1,.003):null;const o=playComposite(m,"neo:"+kind+":"+i,g,t,f,d+.02,tone,contour,glide);if(o)voices.push(o);}
+ }else for(const [i,[ratio,weight]] of sh.p.entries()){
   const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f*ratio;
   if(sh.pluck&&i>0)env(g.gain,t,weight,d/(1+i*.55),.003);else g.gain.value=weight;
   if(kind==='cello'||kind==='violin'){o.frequency.setValueAtTime(f*ratio*.998,t);o.frequency.linearRampToValueAtTime(f*ratio,t+Math.min(.06,d*.3));}

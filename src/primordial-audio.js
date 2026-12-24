@@ -1,3 +1,4 @@
+import { compositeWave, playComposite } from "./audio-waves.js";
 // Primordial: imagined biological instruments; shared 4/4 transport, no combat clock changes.
 const P=[0,2,4,7,9],M=[0,3,5,7,10],D=[0,2,3,5,7,9,10],F=[0,1,3,5,7,8,10],L=[0,1,3,5,6,8,10];
 const make=(name,root,bpm,scale,pad,style,accents,phrase,depth)=>({name,root,bpm,scale,pad,style,sub:style+' · '+bpm+' BPM',accents,phrase,depth,brightness:.50+depth*.035});
@@ -26,7 +27,10 @@ export function primVoice(m,t,midi,duration,peak,kind='bone',out=m.musicBus){
  const d=Math.max(.06,Math.min(2.8,duration)),f=hz(midi),struck=kind==='bone'||kind==='stone',a=struck?.003:kind==='bass'?.014:.075;
  const voices=[],amp=c.createGain(),filter=c.createBiquadFilter();filter.type='lowpass';filter.frequency.value=kind==='throat'?1700:kind==='bass'?560:kind==='flute'?2800:4400;filter.Q.value=.7;
  env(amp.gain,t,peak*.68,d,a);filter.connect(amp);amp.connect(out);
- for(const [i,[ratio,weight]] of (modes[kind]||modes.bone).entries()){
+ const parts=(modes[kind]||modes.bone).map(([r,w])=>["sine",r,w]),groups=struck||kind==="flute"?[parts.slice(0,1),parts.slice(1)]:[parts];
+ if(groups.every((g,i)=>compositeWave(m,"prim:"+kind+":"+i,g))){
+  for(const [i,g] of groups.entries()){const contour=struck&&i?p=>env(p,t,1,d*.49,.003):null,glide=kind==="flute"&&i===0?[.994,Math.min(.055,d*.3)]:null;const o=playComposite(m,"prim:"+kind+":"+i,g,t,f,d+.018,filter,contour,glide);if(o)voices.push(o);}
+ }else for(const [i,[ratio,weight]] of (modes[kind]||modes.bone).entries()){
   const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f*ratio;
   if(struck&&i){env(g.gain,t,weight,d*(i===1?.62:.32),.003);}else g.gain.value=weight;
   if(kind==='flute'&&i===0){o.frequency.setValueAtTime(f*.994,t);o.frequency.linearRampToValueAtTime(f,t+Math.min(.055,d*.3));}

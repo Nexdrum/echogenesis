@@ -1,3 +1,4 @@
+import { compositeWave, playComposite } from "./audio-waves.js";
 // Dub: bass and dry percussion stay outside the modulated echo bus.
 const MA=[0,2,4,5,7,9,11],MI=[0,2,3,5,7,8,10],DO=[0,2,3,5,7,9,10],MX=[0,2,4,5,7,9,10],PH=[0,1,3,5,7,8,10],HM=[0,2,3,5,7,8,11];
 const make=(name,root,bpm,scale,pad,style,bass,stabs,lead,drums,layer)=>({name,root,bpm,scale,pad,style,sub:style+' · '+bpm+' BPM',bass:bass.split(' ').map(v=>v==='-'?null:+v),stabs,lead:lead.split(' ').map(v=>v==='-'?null:+v),drums,layer,brightness:.57});
@@ -25,7 +26,8 @@ export function dubVoice(m,t,midi,duration,peak,kind='organ',out=m.musicBus){
  const d=Math.max(.055,Math.min(1.8,duration)),f=hz(midi),amp=c.createGain(),tone=c.createBiquadFilter(),voices=[];
  tone.type='lowpass';tone.Q.value=kind==='bubble'?2.4:.75;const cutoff=kind==='bass'?480:kind==='melodica'?2400:kind==='bubble'?1800:kind==='skank'?3400:2200;tone.frequency.setValueAtTime(cutoff,t);tone.frequency.exponentialRampToValueAtTime(kind==='bass'?170:kind==='bubble'?330:kind==='skank'?650:cutoff*.7,t+d*.92);
  tone.connect(amp);amp.connect(out);env(amp.gain,t,peak,d,kind==='melodica'?.035:kind==='bass'?.009:.004,kind==='bass'?.68:kind==='melodica'?.65:.20);
- for(const [type,ratio,level] of profiles[kind]||profiles.organ){const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f*ratio;g.gain.value=level;o.connect(g);g.connect(tone);o.start(t);o.stop(t+d+.015);voices.push(o);}
+ const parts=profiles[kind]||profiles.organ,packed=playComposite(m,"dub:"+kind,parts,t,f,d+.015,tone);
+ if(packed)voices.push(packed);else for(const [type,ratio,level] of profiles[kind]||profiles.organ){const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f*ratio;g.gain.value=level;o.connect(g);g.connect(tone);o.start(t);o.stop(t+d+.015);voices.push(o);}
  return ()=>{for(const v of voices)try{v.stop(c.currentTime);}catch{}};
 }
 export function dubDrum(m,t,kind,level,out=m.drumBus){

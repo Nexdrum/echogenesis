@@ -1,3 +1,4 @@
+import { compositeWave, playComposite } from "./audio-waves.js";
 // Flamenco-inspired score: compas accents on the unchanged 16th-note transport.
 const PH=[0,1,3,5,7,8,10], PD=[0,1,4,5,7,8,10], MI=[0,2,3,5,7,8,10], DO=[0,2,3,5,7,9,10];
 const ph=[[5,8,12],[3,7,10],[1,5,8],[0,3,7]],pd=[[5,8,12],[7,10,13],[1,5,8],[0,4,7]],mi=[[0,3,7],[10,14,17],[8,12,15],[7,10,14]],dor=[[0,3,7],[5,9,12],[3,7,10],[7,10,14]];
@@ -23,7 +24,11 @@ export function flamencoVoice(m,t,midi,duration,peak,kind='nylon',out=m.musicBus
  const d=Math.max(.055,Math.min(1.6,duration)),f=hz(midi),tone=c.createBiquadFilter(),sum=c.createGain(),sources=[];
  const bowed=kind==='bow'||kind==='horn',cut=kind==='bass'?820:kind==='picado'?4600:bowed?2800:3400;
  tone.type='lowpass';tone.Q.value=.85;tone.frequency.setValueAtTime(Math.min(c.sampleRate*.44,cut),t);tone.frequency.exponentialRampToValueAtTime(kind==='bass'?210:bowed?1500:650,t+d*.85);sum.connect(tone);tone.connect(out);
- for(const [ratio,weight,tail] of profiles[kind]||profiles.nylon){if(f*ratio>c.sampleRate*.44)continue;const o=c.createOscillator(),g=c.createGain(),len=Math.max(.045,d*tail);o.type='sine';o.frequency.value=f*ratio;env(g.gain,t,peak*weight,len,bowed?.032:.003,bowed?.72:.14);o.connect(g);g.connect(sum);o.start(t);o.stop(t+len+.012);sources.push(o);}
+ const partials=(profiles[kind]||profiles.nylon).filter(([r])=>f*r<=c.sampleRate*.44),groups=[partials.slice(0,1),partials.slice(1)].filter(g=>g.length);
+ const part=g=>g.map(([r,w])=>["sine",r,w]),key=(i,g)=>"flamenco:"+kind+":"+i+":"+g.map(p=>p[0]).join(",");
+ if(groups.length&&groups.every((g,i)=>compositeWave(m,key(i,g),part(g)))){
+  for(const [i,g] of groups.entries()){const tail=g.reduce((n,p)=>n+p[1]*p[2],0)/g.reduce((n,p)=>n+p[1],0),len=Math.max(.045,d*tail);const o=playComposite(m,key(i,g),part(g),t,f,len+.012,sum,p=>env(p,t,peak,len,bowed?.032:.003,bowed?.72:.14));if(o)sources.push(o);}
+ }else for(const [ratio,weight,tail] of profiles[kind]||profiles.nylon){if(f*ratio>c.sampleRate*.44)continue;const o=c.createOscillator(),g=c.createGain(),len=Math.max(.045,d*tail);o.type='sine';o.frequency.value=f*ratio;env(g.gain,t,peak*weight,len,bowed?.032:.003,bowed?.72:.14);o.connect(g);g.connect(sum);o.start(t);o.stop(t+len+.012);sources.push(o);}
  return ()=>{for(const o of sources)try{o.stop(c.currentTime);}catch{}};
 }
 export function flamencoDrum(m,t,kind,level,out=m.drumBus){

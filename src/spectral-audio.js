@@ -1,3 +1,4 @@
+import { compositeWave, playComposite } from "./audio-waves.js";
 // Spectral: tuned resonators, sparse attacks and overlapping harmonic tails.
 // The shared 12-TET note grid remains intact; partials inside each voice use real ratios.
 const HP=[0,2,4,6,7,8,10],LY=[0,2,4,6,7,9,11],MP=[0,2,4,7,9],DP=[0,2,3,5,7,9,10],WT=[0,2,4,6,8,10],N=null;
@@ -26,7 +27,13 @@ export function specVoice(m,t,midi,duration,peak,kind='bowl',out=m.musicBus){
  const c=m.ctx;if(!out||!c?.createOscillator||!Number.isFinite(midi)||!(peak>0))return;
  const sh=shapes[kind]||shapes.bowl,d=Math.max(.065,Math.min(3.5,duration)),f=hz(midi),amp=c.createGain(),tone=c.createBiquadFilter(),voices=[];
  tone.type='lowpass';tone.frequency.value=Math.min(sh.cut,c.sampleRate*.45);tone.Q.value=.65;tone.connect(amp);amp.connect(out);env(amp.gain,t,peak*.62,d,sh.a);
- for(const [i,[ratio,weight]] of sh.p.entries()){
+ const parts=sh.p.map(([r,w])=>["sine",r,w]).filter(([,r])=>f*r<c.sampleRate*.45);
+ const groups=(sh.tail?[parts.slice(0,1),parts.slice(1)]:[parts]).filter(g=>g.length);
+ // Frequency-dependent Nyquist truncation is reflected in the cache key.
+ const key=(i,g)=>"spec:"+kind+":"+i+":"+g.map(p=>p[1]).join(",");
+ if(groups.length&&groups.every((g,i)=>compositeWave(m,key(i,g),g))){
+  for(const [i,g] of groups.entries()){const contour=i&&sh.tail?p=>env(p,t,1,d/1.88,.004):null;const o=playComposite(m,key(i,g),g,t,f,d+.02,tone,contour);if(o)voices.push(o);}
+ }else for(const [i,[ratio,weight]] of sh.p.entries()){
   if(f*ratio>=c.sampleRate*.45)continue;
   const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f*ratio;
   if(sh.tail&&i>0)env(g.gain,t,weight,d/(1+i*.44),.004);else g.gain.value=weight;

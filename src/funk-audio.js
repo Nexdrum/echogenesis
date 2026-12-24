@@ -1,3 +1,4 @@
+import { compositeWave, playComposite } from "./audio-waves.js";
 // Funk: syncopated bass, dry ghost notes and interlocking pitched parts on the shared grid.
 const DO=[0,2,3,5,7,9,10],MX=[0,2,4,5,7,9,10],MI=[0,2,3,5,7,8,10],PH=[0,1,3,5,7,8,10];
 const seq=s=>s.split(' ').map(n=>n==='-'?null:+n);
@@ -26,7 +27,8 @@ export function funkVoice(m,t,midi,duration,peak,kind='clav',out=m.musicBus){
  const d=Math.max(.045,Math.min(1.1,duration)),f=hz(midi),amp=c.createGain(),tone=c.createBiquadFilter(),voices=[];
  const [cut,end,q,attack,hold]={bass:[1900,240,1.1,.004,.48],pop:[5200,680,1.4,.002,.17],clav:[3900,570,1.8,.003,.13],guitar:[3200,470,2.1,.002,.08],organ:[2200,1600,.8,.012,.65],horn:[2400,1100,1.2,.023,.55]}[kind]||[2800,600,1,.005,.2];
  tone.type='lowpass';tone.Q.value=q;tone.frequency.setValueAtTime(Math.min(c.sampleRate*.44,cut),t);tone.frequency.exponentialRampToValueAtTime(end,t+d*.9);tone.connect(amp);amp.connect(out);env(amp.gain,t,peak,d,attack,hold);
- for(const [type,ratio,level] of profiles[kind]||profiles.clav){const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f*ratio;g.gain.value=level;o.connect(g);g.connect(tone);o.start(t);o.stop(t+d+.012);voices.push(o);}
+ const parts=profiles[kind]||profiles.clav,packed=playComposite(m,"funk:"+kind,parts,t,f,d+.012,tone);
+ if(packed)voices.push(packed);else for(const [type,ratio,level] of profiles[kind]||profiles.clav){const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f*ratio;g.gain.value=level;o.connect(g);g.connect(tone);o.start(t);o.stop(t+d+.012);voices.push(o);}
  return ()=>{for(const o of voices)try{o.stop(c.currentTime);}catch{}};
 }
 export function funkDrum(m,t,kind,level,out=m.drumBus){
