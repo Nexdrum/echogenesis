@@ -569,3 +569,5 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 
 /* Degree labels are distinct from beat positions and component glyphs. */
 .sequence-note.pitched{display:grid;grid-template-rows:auto auto auto;justify-items:center;align-items:center;gap:1px;padding:4px 2px;line-height:1.05}.sequence-timing{font-size:10px;font-weight:500;opacity:.8}.sequence-degree{font-size:17px;line-height:1.05;font-weight:800}.sequence-symbol{font-size:12px;line-height:1.1}.sequence-note.pitched:disabled{opacity:.4}
+
+.upgrade-slot{position:relative;--weapon-hue:42;color:#ffe49e}.upgrade-count{position:absolute;top:-5px;right:-5px;min-width:15px;height:15px;display:grid;place-items:center;padding:0 3px;border-radius:10px;background:#ffe49e;color:#1c1821;font-size:10px;line-height:1;font-weight:900;box-shadow:0 1px 4px #0009}#deferMutationBtn[hidden],#bankedMutationLabel[hidden]{display:none}#upgradeMode{display:block;width:100%;margin:7px 0;padding:8px;background:#102433;color:#fff;border:1px solid #6b9b9b;border-radius:6px}#bankedMutationLabel{color:#ffe49e;font-weight:700}

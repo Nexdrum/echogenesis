@@ -118,6 +118,13 @@ export function sequencePitch(entry,score,pitch,octave=12){
  const {index,octaves}=sequenceDegree(pitch,degrees);
  return (entry?.root??score.root)+root+octave+degrees[index]+12*octaves;
 }
+// Relative mix calibration for the seven newer score packs. Keep user
+// sliders independent; pad attacks compensate for the ordinary SFX trim.
+export const THEME_MIX=Object.freeze({
+ primordial:[1.38,.76],neoclassical:[1.32,.78],spectral:[1.42,.74],
+ chiptune:[1.20,.82],dub:[1.34,.76],funk:[1.24,.80],flamenco:[1.35,.76]
+});
+export function themeMix(id){const [music,effects]=THEME_MIX[id]||[1,1];return {music,effects,pad:id==="original" ? .82 : (THEME_MIX[id] ? .18/effects : .12)};}
 export class FluxMusic {
   constructor() {
     this.ctx = null;
@@ -150,8 +157,8 @@ export class FluxMusic {
     this.master.connect(this.comp);this.outputCeiling=c.createWaveShaper();this.outputCeiling.curve=outputCeilingCurve();this.comp.connect(this.outputCeiling);this.outputCeiling.connect(c.destination);
 
     // Separate final music and gameplay-effects controls, after their existing internal mixes.
-    this.musicOutput=c.createGain();this.musicOutput.gain.value=this.musicVolume;this.musicOutput.connect(this.master);
-    this.sfxOutput=c.createGain();this.sfxOutput.gain.value=this.sfxVolume;this.sfxOutput.connect(this.master);
+    this.musicOutput=c.createGain();this.musicOutput.gain.value=this.musicVolume*themeMix(this.theme.audio).music;this.musicOutput.connect(this.master);
+    this.sfxOutput=c.createGain();this.sfxOutput.gain.value=this.sfxVolume*themeMix(this.theme.audio).effects;this.sfxOutput.connect(this.master);
     this.sfxDrumBus=c.createGain();this.sfxDrumBus.gain.value=.82;this.sfxDrumBus.connect(this.sfxOutput);
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0.8; this.musicBus.connect(this.musicOutput);
     this.drumBus=c.createGain();this.drumBus.gain.value=.82;this.drumBus.connect(this.musicOutput);
@@ -175,6 +182,7 @@ export class FluxMusic {
     this.weaponOut.connect(this.weaponLimiter);this.weaponLimiter.connect(this.sfxOutput);
     // Clean musical weapon voices bypass the very quiet legacy SFX attenuation.
     this.weaponInstrumentBus=c.createGain();this.weaponInstrumentBus.gain.value=.12;this.weaponInstrumentBus.connect(this.weaponLimiter);
+    this.polyPadBus=c.createGain();this.polyPadBus.gain.value=themeMix(this.theme.audio).pad;this.polyPadBus.connect(this.weaponLimiter);
     this.feedbackBus.gain.value=1;this.feedbackBus.connect(this.feedbackOut);this.feedbackOut.connect(this.weaponLimiter);
     // Scheduled melody notes use the same nominal gain/limiter as before but belong to music.
     this.backgroundLimiter=c.createDynamicsCompressor();
@@ -227,11 +235,12 @@ export class FluxMusic {
     return buf;
   }
 
-  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this.stopSequencePreview();this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this._resetResonatorGrid();this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);if(this.polyrhythmMode)this._warmPolyPercussion();}return this.theme;}
+  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this.stopSequencePreview();this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this._resetResonatorGrid();this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._applyThemeMix();this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);if(this.polyrhythmMode)this._warmPolyPercussion();}return this.theme;}
   setVolumes(music,sfx){
     this.musicVolume=volumeLevel(music);this.sfxVolume=volumeLevel(sfx);
-    if(this.ctx){this.musicOutput?.gain.setTargetAtTime(this.musicVolume,this.ctx.currentTime,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume,this.ctx.currentTime,.025);}
+    this._applyThemeMix();
   }
+  _applyThemeMix(){if(!this.ctx)return;const mix=themeMix(this.theme.audio),t=this.ctx.currentTime;this.musicOutput?.gain.setTargetAtTime(this.musicVolume*mix.music,t,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume*mix.effects,t,.025);this.polyPadBus?.gain.setTargetAtTime(mix.pad,t,.025);}
   score(){return this.menuMode?this.scorePack.menu:this.labTheme===null?this.scorePack.zones[this.zone]:this.scorePack.labyrinth[this.labTheme];}
   setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(active)this._warmPolyPercussion();if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
   updateArcoVoice(active,level,components){updateArcoAudio(this,active,level,components);}
@@ -717,7 +726,7 @@ export class FluxMusic {
     return best;
   }
   polyHitState(at){const now=this.resonatorAudibleTime(at);if(!Number.isFinite(now))return null;let best=null,d=Infinity;for(const e of this.resonatorGrid){const delta=Math.abs(e.t-now);if(delta<d){best=e;d=delta;}}return best?{...best,accuracy:Math.max(0,1-d/this._gridTapWindow(best,now))}:null;}
-  polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,original=this.theme.audio==="original",out=original?(this.sfxDrumBus||this.weaponInstrumentBus||this.weaponOut):(this.weaponInstrumentBus||this.weaponOut);if(this.theme.audio==="primordial")return primDrum(this,t,pad==="kick"?"kick":"skin",pad==="kick"?.70:.48,out);if(this.theme.audio==="neoclassical")return neoDrum(this,t,pad==="kick"?"timpani":"side",pad==="kick"?.70:.48,out);if(this.theme.audio==="spectral")return specDrum(this,t,pad==="kick"?"pulse":"crack",pad==="kick"?.72:.48,out);if(this.theme.audio==="chiptune")return chipDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(this.theme.audio==="dub")return dubDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(this.theme.audio==="flamenco")return flamencoDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(this.theme.audio==="funk")return funkDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(pad==="kick"){if(original)return this._kick(t,.88,out);const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.70,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(original?.48:.31,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
+  polyDrum(pad,t=this.ctx?.currentTime+.006){if(!this.ctx||this.muted)return;const c=this.ctx,original=this.theme.audio==="original",out=original?(this.sfxDrumBus||this.weaponInstrumentBus||this.weaponOut):(this.polyPadBus||this.weaponInstrumentBus||this.weaponOut);if(this.theme.audio==="primordial")return primDrum(this,t,pad==="kick"?"kick":"skin",pad==="kick"?.70:.48,out);if(this.theme.audio==="neoclassical")return neoDrum(this,t,pad==="kick"?"timpani":"side",pad==="kick"?.70:.48,out);if(this.theme.audio==="spectral")return specDrum(this,t,pad==="kick"?"pulse":"crack",pad==="kick"?.72:.48,out);if(this.theme.audio==="chiptune")return chipDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(this.theme.audio==="dub")return dubDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(this.theme.audio==="flamenco")return flamencoDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(this.theme.audio==="funk")return funkDrum(this,t,pad==="kick"?"kick":"snare",pad==="kick"?.72:.48,out);if(pad==="kick"){if(original)return this._kick(t,.88,out);const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(43,t+.12);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.70,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+.2);return ()=>{try{o.stop(c.currentTime);}catch{}};}else{const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=this._noiseBuffer("polySnare",.14,1.6);f.type="bandpass";f.frequency.value=2100;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(original?.48:.31,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.14);s.connect(f);f.connect(g);g.connect(out);s.start(t);return ()=>{try{s.stop(c.currentTime);}catch{}};}}
   polyVoice(style,entry,pitch=0,component=null,volume=1){
     if(!this.ctx||this.muted||!Number.isFinite(volume)||volume<.002)return;
     const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);

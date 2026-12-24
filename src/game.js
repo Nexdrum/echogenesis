@@ -255,7 +255,7 @@ export class Game {
 
   start(zone = 0, tutorial=false, initialWeapon=null, hard=false) {
     this.instrumentRun=!tutorial&&["cornu","arco","polyrhythm","vox"].includes(initialWeapon);const instrument=this.instrumentRun&&instrumentUnlocked(initialWeapon,this.meta?.profile)?initialWeapon:"cornu";this.hard=!!(!this.instrumentRun&&!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.instrumentRun?instrument:this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.arcoRenderFaults=new Set();this.arcoLastError=null;this.ui.runtimeError?.(null);this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
-    this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
+    this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.bankedMutationCount=0;this.bankedMutationChoices=null;this.bankedMutationOpen=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
     this.zone = zone;
     this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
     this.score = 0; this.eatenMass = 0;
@@ -1038,11 +1038,11 @@ export class Game {
   }
   _hudState() {
     const p = this.player;
-    const dna = clamp(p.dnaXP / dnaCost(p), 0, 1);
+    const cost=this._nextDnaCost(),dna = clamp(p.dnaXP / cost, 0, 1);
     const wname=weaponStats(p).w.name+(p.weaponId==="resonator"&&p.resonatorMode?" · "+resonatorMode(p.resonatorMode).name:"");
     return {
       labyrinth:this.labyrinth?{room:this._room().shape,cleared:this.labyrinth.cleared,visited:this.labyrinth.rooms.filter(r=>r.visited).length,locked:!this._room().cleared,remaining:this.critters.filter(e=>e.mass>0).length,map:labyrinthMap(this.labyrinth),objective:this.boss?.mechanic||(this._room().cleared?(this._room().reward&&!this._room().claimed?"Discover the secret":"Explore passages"):"Clear the chamber")}:null,tutorial:!!this.tutorial,zone: this.zone, zoneName: this.labyrinth?"The Labyrinth":this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: this.music.score?.()?.sub||ZONE_SCORES[this.zone].sub,
-      mass: p.mass, stage: this.depthNodes, stages: ROW_SIZE, mutationLevel:p.nodes, dnaXP:p.dnaXP, dnaNeeded:dnaCost(p), form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
+      mass: p.mass, stage: this.depthNodes, stages: ROW_SIZE, mutationLevel:p.nodes, dnaXP:p.dnaXP, dnaNeeded:cost, bankedMutations:this.bankedMutationCount||0, form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
       score: this._scoreTotal(), muts: p.muts.map((m) => m.glyph).join(" "),mutationIcons:mutationInventory(p.muts),
       
       key: this.music.keyLabel(),
@@ -1331,11 +1331,7 @@ export class Game {
     this.ui.hud(this._hudState());
 
     // Each full DNA bar earns a mutation, even after all depth nodes are full.
-    if (p.dnaXP >= dnaCost(p) && !this.pendingEvolve && !this.won && (this.tutorial||this.time>=this.nextMutationAt)) {
-      p.dnaXP -= dnaCost(p); this.pendingEvolve = true; this.music.chime("evolve");
-      this.pendingChoices=this.tutorial?this._tutorialOffers():mutationOffer(p,Math.random,this.meta?.profile);
-      this.ui.evolve(this.pendingChoices,"mutation");
-    }
+    this._earnDnaMutation();
   }
 
   _endemicAI(e,dt){
@@ -1608,10 +1604,39 @@ export class Game {
     // Collection plays a note; the kick alone controls the rhythmic world pulse.
   }
 
+  // Deferred upgrades are earned, not applied. Charge the same escalating
+  // DNA curve as immediate upgrades; growth nodes still require an adaptation.
+  _nextDnaCost(){return dnaCost({nodes:(this.player.nodes||0)+(this.bankedMutationCount||0)});}
+  _earnDnaMutation(){
+    const p=this.player,cost=this._nextDnaCost();
+    if(p.dnaXP<cost||this.pendingEvolve||this.won||this.over||(!this.tutorial&&this.time<this.nextMutationAt))return false;
+    p.dnaXP-=cost;this.music.chime("evolve");
+    if(this.deferMutations&&!this.tutorial&&this.instrumentRun){
+      this.bankedMutationCount=(this.bankedMutationCount||0)+1;this.nextMutationAt=this.time+3;
+      this.ui.hud(this._hudState());return true;
+    }
+    this.pendingEvolve=true;this.pendingChoices=this.tutorial?this._tutorialOffers():mutationOffer(p,Math.random,this.meta?.profile);
+    this.ui.evolve(this.pendingChoices,"mutation");return true;
+  }
+  openBankedMutation(){
+    if(!this.running||this.paused||this.pendingEvolve||this.over||this.won||this.formRewardPending||!(this.bankedMutationCount>0))return false;
+    this.bankedMutationChoices??=mutationOffer(this.player,Math.random,this.meta?.profile);
+    this.pendingChoices=this.bankedMutationChoices;this.bankedMutationOpen=true;this.pendingEvolve=true;
+    this.ui.evolve(this.pendingChoices,"mutation");return true;
+  }
+  closeBankedMutation(){
+    if(!this.bankedMutationOpen||!this.pendingEvolve)return false;
+    this.bankedMutationOpen=false;this.pendingEvolve=false;this.pendingChoices=null;return true;
+  }
+  _consumeBankedMutation(){
+    if(!this.bankedMutationOpen)return false;
+    this.bankedMutationCount=Math.max(0,this.bankedMutationCount-1);this.bankedMutationChoices=null;this.bankedMutationOpen=false;return true;
+  }
+  _finishDnaMutation(){if(!this._consumeBankedMutation())this.nextMutationAt=this.time+3;}
   skipMutation(){
     if(!this.pendingEvolve||this.pendingSecret||this.formRewardPending||this.pendingChoices?.some(m=>m.form)||this.won||this.over)return false;
     const p=this.player;p.maxHp+=15;p.hp=p.maxHp;p.nodes++;
-    this.pendingEvolve=false;this.pendingChoices=null;this.nextMutationAt=this.time+3;
+    this.pendingEvolve=false;this.pendingChoices=null;this._finishDnaMutation();
     this._recordDepthNode();this.ui.toast("Vitality adaptation · +15 max HP · Fully healed");
     this._burst(p.x,p.y,"#a5ffcc",24,180);this.ui.hud(this._hudState());return true;
   }
@@ -1619,15 +1644,15 @@ export class Game {
     if(!this.pendingEvolve||!this.pendingChoices?.includes(m)||this.won||this.over)return;
     const p=this.player;
     if(m.form&&!this.formRewardPending)return;
-    if(m.component){if(!p.sequence||!placeComponent(p.sequence,replaceIndex,m.id,sequencePositions(this.meta?.profile)))return;p.componentHistory=[...new Set([...p.componentHistory,m.id])];this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;if(!m.secretReward){p.nodes++;p.mass+=2;this.nextMutationAt=this.time+3;this._recordDepthNode();}this._checkCollection();this._syncR(p);this.ui.toast(m.name+" · sequence evolved");this.ui.hud(this._hudState());return;}
-    if(m.weapon){if(this.needsReplacement(m.id)&&(!Number.isInteger(replaceIndex)||replaceIndex<0||replaceIndex>=this.loadout().length))return;if(!this.acquireWeapon(m.id,replaceIndex))return;const secret=!!m.secretReward;this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;if(!secret){p.nodes++;this._recordDepthNode();this.nextMutationAt=this.time+3;}this.ui.toast(m.glyph+' '+m.name+' equipped · mutations retained');this.ui.hud(this._hudState());return;}
+    if(m.component){if(!p.sequence||!placeComponent(p.sequence,replaceIndex,m.id,sequencePositions(this.meta?.profile)))return;p.componentHistory=[...new Set([...p.componentHistory,m.id])];this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;if(!m.secretReward){p.nodes++;p.mass+=2;this._finishDnaMutation();this._recordDepthNode();}this._checkCollection();this._syncR(p);this.ui.toast(m.name+" · sequence evolved");this.ui.hud(this._hudState());return;}
+    if(m.weapon){if(this.needsReplacement(m.id)&&(!Number.isInteger(replaceIndex)||replaceIndex<0||replaceIndex>=this.loadout().length))return;if(!this.acquireWeapon(m.id,replaceIndex))return;const secret=!!m.secretReward;this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;if(!secret){p.nodes++;this._finishDnaMutation();this._recordDepthNode();}this.ui.toast(m.glyph+' '+m.name+' equipped · mutations retained');this.ui.hud(this._hudState());return;}
     if(!m.form&&(!availableContent(m.id,this.tutorial?null:this.meta?.profile)||mastery(p,m.id)||mutationLevel(p,m.id)>=10&&!m.super||m.super&&mutationLevel(p,m.id)!==10))return;
     m.apply(p);
     if(m.form){
       p.forms.push(m.id);p.form=formSummary(p);p.stage++;this.formRewardPending=false;this.formRewardClaimed=true;
       this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this.ui.toast("Metamorphosis: "+m.name+" · Tier "+(m.level||1)+" · Anatomy retained"+(this.zone===7?" · Ascension":" · Dive unlocked!"));
     }else{
-      p.muts.push(m);p.nodes++;p.mass+=2;this.nextMutationAt=this.time+3;this._checkCollection();
+      p.muts.push(m);p.nodes++;p.mass+=2;this._finishDnaMutation();this._checkCollection();
       const newSynergies=synergies(p);
       this.ui.toast((m.super?"✦ SUPER EVOLUTION · ":"")+m.glyph+" "+m.name+(newSynergies.length?" · "+newSynergies.join(" · "):""));
       this._recordDepthNode();

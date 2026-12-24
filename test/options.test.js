@@ -9,11 +9,11 @@ test("all twelve themes are available; unknown choices fall back",()=>{
 });
 test("settings persist separately from progression and accept zero",()=>{
  const data=new Map([["echogenesis.meta.v1","unchanged"]]);const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
- const a=new GameOptions(storage);assert.deepEqual(a.values,{theme:"original",musicVolume:1,sfxVolume:1});
+ const a=new GameOptions(storage);assert.deepEqual(a.values,{theme:"original",musicVolume:1,sfxVolume:1,upgradeMode:"automatic"});
  assert.equal(a.update({musicVolume:0,sfxVolume:.37,theme:"missing"}),true);
- assert.deepEqual(new GameOptions(storage).values,{theme:"original",musicVolume:0,sfxVolume:.37});
+ assert.deepEqual(new GameOptions(storage).values,{theme:"original",musicVolume:0,sfxVolume:.37,upgradeMode:"automatic"});
  assert.equal(data.get("echogenesis.meta.v1"),"unchanged");
- assert.ok(data.has(OPTIONS_KEY));assert.deepEqual(normalizeOptions({musicVolume:-1,sfxVolume:3}),{theme:"original",musicVolume:0,sfxVolume:1});
+ assert.ok(data.has(OPTIONS_KEY));assert.deepEqual(normalizeOptions({musicVolume:-1,sfxVolume:3}),{theme:"original",musicVolume:0,sfxVolume:1,upgradeMode:"automatic"});
  data.set(OPTIONS_KEY,"invalid");assert.equal(new GameOptions(storage).values.musicVolume,1);
 });
 test("audio settings control independent outputs without disabling the rhythmic clock",()=>{
@@ -26,3 +26,5 @@ test("audio settings control independent outputs without disabling the rhythmic 
 test("Pulse keeps all existing scores and unknown themes cannot replace them",()=>{
  const m=new FluxMusic();m.setTheme("missing");m.setMenu();assert.equal(m.score(),MENU_SCORE);m.setZone(3);assert.equal(m.score(),ZONE_SCORES[3]);m.setLabyrinth(2);assert.equal(m.score(),LAB_SCORES[2]);
 });
+
+test("upgrade mode persists independently and defaults to automatic",()=>{const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)},o=new GameOptions(storage);assert.equal(o.values.upgradeMode,"automatic");o.update({upgradeMode:"passive"});assert.equal(new GameOptions(storage).values.upgradeMode,"passive");assert.equal(normalizeOptions({upgradeMode:"invalid"}).upgradeMode,"automatic");});

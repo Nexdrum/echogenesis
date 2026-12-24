@@ -82,7 +82,9 @@ const ui = {
       box.appendChild(d);
     });
     $("skipMutationBtn").hidden=type==="form";$("skipMutationBtn").textContent=type==="secret"?"Leave organ · keep loadout":"Skip · +15 max HP · Full heal";
-    $("evolveSequence").hidden=!game.instrumentRun;ov.hidden = false;ov.querySelector(".panel").scrollTop=0;
+    $("evolveSequence").hidden=!game.instrumentRun;
+    $("deferMutationBtn").hidden=!game.bankedMutationOpen;$("bankedMutationLabel").hidden=!game.bankedMutationOpen;$("bankedMutationLabel").textContent=game.bankedMutationOpen?(game.bankedMutationCount+" saved upgrade"+(game.bankedMutationCount===1?"":"s")):"";
+    ov.hidden = false;ov.querySelector(".panel").scrollTop=0;
   },
   metaChanged(){refreshMeta();},
   slotUnlocked(name,n){const el=$("slotNotice");el.textContent="✦ "+name+" · Sequence expansion unlocked!";el.hidden=false;clearTimeout(el._h);el._h=setTimeout(()=>el.hidden=true,4500);},
@@ -101,20 +103,23 @@ const ui = {
 };
 
 const game = new Game(canvas, music, ui, meta);
+let bankedUpgradeSession=false;
 function applyOptions(){
  const theme=resolveTheme(options.values.theme);
  document.documentElement.dataset.theme=theme.visual;
- game.theme=theme;music.setTheme(theme.id);
+ game.theme=theme;game.deferMutations=options.values.upgradeMode==="passive";music.setTheme(theme.id);
  music.setVolumes(options.values.musicVolume,options.values.sfxVolume);
 }
 applyOptions();
 function renderWeaponSlots(slots){
- if(game.instrumentRun){const strip=$("weaponSlots");strip.hidden=!game.running||game.over||game.won||game.pendingEvolve;const key="sequence:"+sequencePositions(meta.profile).length;if(lastLoadout!==key){lastLoadout=key;strip.style.setProperty("--slot-columns",1);const btn=document.createElement("button");btn.className="weapon-slot";btn.textContent="♫";btn.title="Edit sequence";btn.setAttribute("aria-label","Edit sequence");bindChoiceButton(btn,()=>{if(canPlay())openSequence();});strip.replaceChildren(btn);}return;}
+ if(game.instrumentRun){const strip=$("weaponSlots"),count=game.bankedMutationCount||0;strip.hidden=!game.running||game.over||game.won||game.pendingEvolve;const key="sequence:"+sequencePositions(meta.profile).length+":"+count;if(lastLoadout!==key){lastLoadout=key;strip.style.setProperty("--slot-columns",count?2:1);const btn=document.createElement("button");btn.className="weapon-slot";btn.textContent="♫";btn.title="Edit sequence";btn.setAttribute("aria-label","Edit sequence");bindChoiceButton(btn,()=>{if(canPlay())openSequence();});strip.replaceChildren(btn);
+  if(count){const upgrade=document.createElement("button"),badge=document.createElement("span");upgrade.className="weapon-slot upgrade-slot";upgrade.textContent="✦";badge.className="upgrade-count";badge.textContent=String(count);upgrade.append(badge);upgrade.title=count+" saved upgrades";upgrade.setAttribute("aria-label","Open "+count+" saved upgrades");bindChoiceButton(upgrade,()=>{if(canPlay()){bankedUpgradeSession=true;if(!game.openBankedMutation())bankedUpgradeSession=false;}});strip.append(upgrade);}
+ }return;}
  if(!Array.isArray(slots))return;const strip=$("weaponSlots"),key=slots.map(w=>w?w.id+":"+w.active:"empty").join("|");strip.hidden=!game.running||!!game.tutorial||game.hard||game.over||(game.won&&!game.postAscension);
  if(key===lastLoadout)return;lastLoadout=key;strip.style.setProperty("--slot-columns",Math.max(1,Math.min(7,slots.length)));strip.replaceChildren();
  slots.forEach((w,i)=>{const btn=document.createElement("button");btn.className="weapon-slot"+(w?.active?" equipped":"")+(w?"":" empty");btn.textContent=w?.glyph||"+";btn.title=w?.name||"Empty weapon slot";btn.setAttribute("aria-label",w?(w.active?"Equipped ":"Equip ")+w.name:"Empty weapon slot "+(i+1));btn.setAttribute("aria-pressed",String(!!w?.active));if(w){btn.style.setProperty("--weapon-hue",w.hue);if(w.id==="resonator")btn.classList.add("resonator-icon");}btn.disabled=!w;bindChoiceButton(btn,()=>{if(game.switchWeapon(i)){lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}});strip.append(btn);});
 }
-function finishChoice(){if(!game.pendingEvolve){replacement=null;$("evolveOverlay").hidden=true;$("replacementActions").hidden=true;$("evolveCards").classList.remove("replacement-grid");resumeMutationControls();if(game.tutorial)$("tutorialGuide").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}}
+function finishChoice(){if(!game.pendingEvolve){if(bankedUpgradeSession&&game.openBankedMutation())return;bankedUpgradeSession=false;replacement=null;$("evolveOverlay").hidden=true;$("replacementActions").hidden=true;$("evolveCards").classList.remove("replacement-grid");resumeMutationControls();if(game.tutorial)$("tutorialGuide").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}}
 function showReplacement(m,type){
  replacement={m,type,index:null};
  $("evoHeading").textContent="Replace a weapon";
@@ -230,11 +235,13 @@ function refreshOptions(){
   const status=document.createElement("small");status.textContent=selected?"Active":theme.enabled?"Available":"Coming soon";
   button.append(name,status);button.onclick=()=>{if(!theme.enabled)return;const saved=options.update({theme:theme.id});applyOptions();refreshOptions();$("optionsStatus").textContent=saved?"":"Settings could not be saved on this device.";};choices.append(button);
  }
+ $("upgradeMode").value=options.values.upgradeMode;
  for(const key of ["musicVolume","sfxVolume"]){const value=Math.round(options.values[key]*100);$(key).value=value;$(key+"Value").textContent=value+"%";}
 }
 for(const key of ["musicVolume","sfxVolume"]){
  $(key).addEventListener("input",()=>{const value=Number($(key).value);const saved=options.update({[key]:value/100});music.setVolumes(options.values.musicVolume,options.values.sfxVolume);$(key+"Value").textContent=value+"%";$("optionsStatus").textContent=saved?"":"Settings could not be saved on this device.";});
 }
+$("upgradeMode").onchange=()=>{const saved=options.update({upgradeMode:$("upgradeMode").value});game.deferMutations=options.values.upgradeMode==="passive";$("optionsStatus").textContent=saved?"":"Settings could not be saved on this device.";};
 $("optionsBtn").onclick=()=>{refreshOptions();$("saveStatus").textContent="";$("menuOverlay").hidden=true;$("optionsOverlay").hidden=false;$("optionsOverlay").querySelector(".panel").scrollTop=0;};
 $("optionsBack").onclick=()=>{$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();};
 function showStartingWeapons(){
@@ -265,11 +272,12 @@ function beginGame(tutorial=false,initialWeapon=null,confirmed=false) {
   $("pauseOverlay").hidden = true;
   game.paused = false;
   replacement=null;$("replacementActions").hidden=true;$("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
-  game.start(0,tutorial,tutorial?null:(initialWeapon||selectedInstrument),false);renderWeaponSlots(game._hudState().weaponSlots);
+  bankedUpgradeSession=false;game.start(0,tutorial,tutorial?null:(initialWeapon||selectedInstrument),false);renderWeaponSlots(game._hudState().weaponSlots);
   if(!tutorial)ui.toast(game.player.weaponId==="vox"?"Swim to aim · hold right stick to sing · up/down opens mouth · left/right shapes vowel":game.player.weaponId==="arco"?"Swim and hold to bow · tap at rest or when the bow runs out":game.player.weaponId==="polyrhythm"?"Swim anywhere · tap Kick and Snare to grow colonies":"Left stick: swim · Right stick: aim and attack");
 }
 
 bindChoiceButton($("skipMutationBtn"),()=>{if(game.pendingSecret?game.declineSecret():game.skipMutation())finishChoice();});
+bindChoiceButton($("deferMutationBtn"),()=>{if(game.closeBankedMutation()){bankedUpgradeSession=false;finishChoice();}});
 $("playBtn").onclick=()=>{hardSelected=false;beginGame(false);};
 $("hardPlayBtn").onclick=()=>{if(hardModeUnlocked(meta.profile)){hardSelected=true;beginGame(false);}};
 $("arcoPlayBtn").onclick=()=>{if(hardModeUnlocked(meta.profile)){hardSelected="arco";beginGame(false);}};
@@ -281,7 +289,7 @@ $("tutorialMenuBtn").onclick=returnToMenu;
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){stopSequencePreview();sequenceEdit=null;$("startingWeaponOverlay").hidden=true;$("sequenceOverlay").hidden=true;replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
+function returnToMenu(){bankedUpgradeSession=false;stopSequencePreview();sequenceEdit=null;$("startingWeaponOverlay").hidden=true;$("sequenceOverlay").hidden=true;replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
 $("labWinMenuBtn").onclick=returnToMenu;
 $("exportSave").onclick=()=>{const el=$("saveText");el.value=meta.exportBackup();el.focus();el.select();$("saveStatus").textContent="Copy this text and store it privately."};
@@ -359,4 +367,4 @@ addEventListener("keydown",e=>{if(!e.repeat&&["1","2","3"].includes(e.key)&&canP
  function updateSequencePlayhead(){const i=music.sequencePreviewIndex(),grid=$("sequenceGrid"),old=grid.querySelector(".playing");if(old&&old.dataset.sequenceIndex!==String(i))old.classList.remove("playing");if(i!==null&&(!old||old.dataset.sequenceIndex!==String(i)))grid.querySelector('[data-sequence-index="'+i+'"]')?.classList.add("playing");}
  $("sequencePlay").onclick=()=>{if(!sequenceEdit)return;if(music.sequencePreview){stopSequencePreview();return;}try{music.ensure();if(music.muted){ui.toast("Unmute audio to preview your sequence.");return;}if(music.startSequencePreview(game.player,meta.profile)){$("sequencePlay").textContent="■ Stop";$("sequencePlay").setAttribute("aria-pressed","true");}}catch(error){ui.toast("Unable to start audio preview.");}};
  $("sequenceMeasureToggle").onclick=()=>{if(!sequenceEdit||!sequencePositions(meta.profile).some(i=>i>=16))return;game.player.secondMeasureEnabled=game.player.secondMeasureEnabled===false;drawSequenceEditor();};
- $("sequenceBack").onclick=closeSequence;$("pauseSequence").onclick=()=>openSequence();$("evolveSequence").onclick=()=>openSequence(null,game.formRewardPending?"form":game.pendingSecret?"secret":"mutation");
+ $("sequenceBack").onclick=closeSequence;$("pauseSequence").onclick=()=>openSequence();$("evolveSequence").onclick=()=>openSequence(null,game.pendingSecret?"secret":game.pendingChoices?.some(m=>m.form)?"form":"mutation");
