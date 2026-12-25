@@ -29,3 +29,21 @@ test("changing scale preserves every stored note, rest and mutation",()=>{
  for(const scale of [[0,2,4,7,9],[0,2,4,6,8,10],[0,2,4,5,7,9,11]]){const d=sequenceDegree(n.pitch,scale);assert.equal(d.index,6%scale.length);assert.equal(d.octaves,Math.floor(6/scale.length));}
  const p={sequence:s,sequenceUnlocked:sequencePositions({})};syncSequenceUnlocks(p,{});assert.equal(JSON.stringify(s),before);
 });
+
+test("artist-authored default melodies reproduce all 384 supplied pitch slots",()=>{
+ const expected={
+  "original": "11113333555533331112333355543337",
+  "metal": "11611611411111121161161151111112",
+  "jazz": "11315171513171715131517154343212",
+  "alternative": "13513523543232121351354676543212",
+  "industrial": "11151173114113111117555255455355",
+  "primordial": "11122233344455671112226712345432",
+  "neoclassical": "13532464357546161356542424676545",
+  "spectral": "51151151161161316116116113113151",
+  "chiptune": "15351545152515351535153546564321",
+  "dub": "11111122222233332222221111112222",
+  "funk": "56541151115111517151415111511454",
+  "flamenco": "12123212143232121212321214321212"
+};
+ for(const t of THEMES){assert.equal(newSequence({},t.id).map(n=>n.pitch+1).join(""),expected[t.id]);}
+});

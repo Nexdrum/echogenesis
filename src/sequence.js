@@ -31,20 +31,20 @@ export function sequencePositions(profile){const n=cap(new Set(profile?.achievem
 // The loop length is independent of permanent slot unlocks and the stored notes.
 export function activeSequencePositions(player,profile){const positions=sequencePositions(profile);return player?.secondMeasureEnabled===false?positions.filter(i=>i<16):positions;}
 // Each theme has a two-measure motif. Downbeats form a viable phrase before
-// subdivision unlocks; the shorter collections have their own melodic limits.
+// subdivision unlocks; overflow pitch slots adapt to the current scale's octave.
 export const THEME_SEQUENCE_PATTERNS=Object.freeze({
- original:"1111 3333 5555 3333 | 1112 3332 5554 3321",
- metal:"1112 1131 5514 3112 | 1111 1312 5154 3111",
- jazz:"1323 5375 2645 3421 | 3576 5342 2465 3212",
- alternative:"1232 3453 5432 3212 | 1353 2345 6543 2321",
- industrial:"1112 1211 1141 2111 | 1113 1121 4141 2111",
- primordial:"1121 3353 5532 3211 | 1132 3532 5432 2111",
- neoclassical:"1353 2464 3575 4321 | 1356 5432 2465 3212",
- spectral:"1352 5313 2453 3212 | 1353 3245 5313 2321",
- chiptune:"1235 3532 5654 4321 | 1356 5432 2345 3211",
- dub:"1113 3231 5553 2321 | 1131 2323 5353 2111",
- funk:"1132 5313 3532 5131 | 1353 2321 5313 3211",
- flamenco:"1213 4321 5432 3211 | 1234 5432 3432 1211"
+ original:"1111 3333 5555 3333 | 1112 3333 5554 3337",
+ metal:"1161 1611 4111 1112 | 1161 1611 5111 1112",
+ jazz:"1131 5171 5131 7171 | 5131 5171 5434 3212",
+ alternative:"1351 3523 5432 3212 | 1351 3546 7654 3212",
+ industrial:"1115 1173 1141 1311 | 1117 5552 5545 5355",
+ primordial:"1112 2233 3444 5567 | 1112 2267 1234 5432",
+ neoclassical:"1353 2464 3575 4616 | 1356 5424 2467 6545",
+ spectral:"5115 1151 1611 6131 | 6116 1161 1311 3151",
+ chiptune:"1535 1545 1525 1535 | 1535 1535 4656 4321",
+ dub:"1111 1122 2222 3333 | 2222 2211 1111 2222",
+ funk:"5654 1151 1151 1151 | 7151 4151 1151 1454",
+ flamenco:"1212 3212 1432 3212 | 1212 3212 1432 1212"
 });
 export function sequenceDegreeCount(scale){return Array.isArray(scale)&&scale.length>0?scale.length:7;}
 // Keep seven ascending sequence positions independent of scale cardinality.
