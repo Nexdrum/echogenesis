@@ -125,7 +125,7 @@ export const THEME_MIX=Object.freeze({
  primordial:[1.38,.76],neoclassical:[1.32,.78],spectral:[1.42,.74],
  chiptune:[1.20,.82],dub:[1.34,.76],funk:[1.24,.80],flamenco:[1.35,.76]
 });
-export const POLY_COLONY_MIX_GAIN=.45;
+export const POLY_COLONY_MIX_GAIN=.65;
 export function themeMix(id){const [music,effects]=THEME_MIX[id]||[1,1];return {music,effects,pad:id==="original" ? 1.02 : .38/effects};}
 export class FluxMusic {
   constructor() {

@@ -192,7 +192,7 @@ export function updateArcoAudio(m,active,level,components=[]){
    m.arcoPluckVoices=m.arcoPluckVoices||[null,null,null];let v=m.arcoPluckVoices[i];
    if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();applyInstrumentWave(m,o,"arco","triangle",true);o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1*timbre.q;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
    const envelope=v.gain.gain,filter=v.f.frequency,mod=componentTimbre(component);
-   v.o.frequency.setValueAtTime(freq,t);envelope.cancelScheduledValues(t);envelope.setValueAtTime(.001,t);envelope.linearRampToValueAtTime(.85*timbre.level*ARCO_MIX_GAIN,t+.005);envelope.exponentialRampToValueAtTime(.001,t+.19*mod.tail);envelope.setValueAtTime(0,t+.20*mod.tail);
+   v.o.frequency.setValueAtTime(freq,t);envelope.cancelScheduledValues(t);envelope.setValueAtTime(.001,t);envelope.linearRampToValueAtTime(.85*timbre.level,t+.005);envelope.exponentialRampToValueAtTime(.001,t+.19*mod.tail);envelope.setValueAtTime(0,t+.20*mod.tail);
    filter.cancelScheduledValues(t);filter.setValueAtTime((2000+i*600)*mod.brightness*timbre.brightness,t);filter.exponentialRampToValueAtTime((350+i*240)*mod.brightness*timbre.brightness,t+.13);
   }catch(error){stopArcoPizzicato(m,true);if(!m.arcoPluckError){m.arcoPluckError=String(error);globalThis.console?.warn?.("Arco pizzicato unavailable",error);}}
  }

@@ -1,5 +1,5 @@
 import {staticHarmonicWave} from "./audio-waves.js";
-export const ARCO_MIX_GAIN=.55;
+export const ARCO_MIX_GAIN=.75;
 // Four weighted harmonic regions plus the even/odd balance give each living
 // instrument its own material/resonance without changing its pitch or rhythm.
 // Pulse deliberately retains the original synthesis. Other profiles use a

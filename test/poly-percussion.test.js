@@ -34,3 +34,5 @@ test("every theme preserves exact requested onset, volume scaling, mutations and
  }}
  assert.ok(!m.polyCymbalError);
 });
+
+test("colony gain retains 65 percent of the original mix",()=>assert.equal(POLY_COLONY_MIX_GAIN,.65));
