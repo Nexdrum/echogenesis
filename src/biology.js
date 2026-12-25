@@ -147,6 +147,39 @@ export function morphology(p){
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const unit=(x,y,fa=0)=>{const d=Math.hypot(x,y);return d>1e-6?{x:x/d,y:y/d}:{x:Math.cos(fa),y:Math.sin(fa)};};
+// Distance from a point to a closed segment; clearance is used only for
+// non-neighboring tissue, so the connected joints remain overlapping.
+function spinePointDistance(p,a,b){
+ const dx=b.x-a.x,dy=b.y-a.y,t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/Math.max(1e-9,dx*dx+dy*dy),0,1);
+ return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);
+}
+function spineSegmentsDistance(a,b,c,d){
+ const cross=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+ if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)return 0;
+ return Math.min(spinePointDistance(a,c,d),spinePointDistance(b,c,d),spinePointDistance(c,a,b),spinePointDistance(d,a,b));
+}
+// Keep the desired world-space tangent whenever it is safe. Search only
+// nearby headings when a thick segment would cross earlier tissue.
+function cornuSpineLink(points,desired,lead,length,p){
+ const a=points.at(-1),n=points.length,base=lead+clamp(angleDiff(desired,lead),-1.10,1.10);
+ const candidate=heading=>{
+  const b={x:a.x+Math.cos(heading)*length,y:a.y+Math.sin(heading)*length};
+  let clearance=n>2?spinePointDistance(p,a,b)-p.r*.74:Infinity;
+  for(let j=0;j<n-2;j++){
+   const gap=p.r*(.22+.12*(1-j/Math.max(1,n-2)));
+   clearance=Math.min(clearance,spineSegmentsDistance(a,b,points[j],points[j+1])-gap);
+  }
+  return {b,heading,clearance};
+ };
+ let best=candidate(base);if(best.clearance>=0)return best;
+ for(let k=1;k<=22;k++)for(const sign of [-1,1]){
+  const h=base+sign*k*.10;if(Math.abs(angleDiff(h,lead))>1.10001)continue;
+  const q=candidate(h);if(q.clearance>=0)return q;if(q.clearance>best.clearance)best=q;
+ }
+ // When the head itself moves into the spine, unwind the least-overlapping
+ // direction rather than teleport or reverse the entire chain.
+ return best;
+}
 export function resetBodyRig(p){
  const m=morphology(p),a=Number.isFinite(p.face)?p.face:0,r=p.r||20,dx=Math.cos(a),dy=Math.sin(a),nodes=[];
  for(let i=0;i<m.segments;i++){const d=r*(.70+(i+1)*m.spacing),x=p.x-dx*d,y=p.y-dy*d;nodes.push({x,y,px:x,py:y});}
@@ -189,8 +222,8 @@ export function advanceBodyRig(p,dt){
    // Do not clamp the physical chain to the current head axis.
    const u=(i+1)/rig.nodes.length,moving=clamp(speed/150,0,1);
    const pull=Math.hypot(q.x-prev.x,q.y-prev.y)>.001?actual:carried;
-   const target=heading+angleDiff(pull,heading)*moving*(.22+.38*u);
-   const rate=i===0?19:9-4*u;
+   const target=heading+angleDiff(pull,heading)*moving*(.38+.47*u);
+   const rate=i===0?13:5.8-3.1*u;
    q.heading=carried+angleDiff(target,carried)*(1-Math.exp(-rate*h));
    q.x=prev.x+Math.cos(q.heading)*length;q.y=prev.y+Math.sin(q.heading)*length;
    q.px=oldX;q.py=oldY;prev=q;heading=q.heading;continue;
@@ -206,26 +239,25 @@ export function advanceBodyRig(p,dt){
  // Never feed its displaced points back into the passive trailing solver.
  // This preserves the damped spine's inertia and avoids accumulating whip.
  const moving=sat((speed-5)/38),burst=p.kind==="player"?sat(rig.swimBurst||0):0;
- const targetRate=moving*(.95+3.65*burst),targetAmplitude=moving*(.18+.17*burst);
+ const targetRate=moving*(cornu?1.55+3.9*burst:.95+3.65*burst),targetAmplitude=moving*(cornu?.49+.34*burst:.18+.17*burst);
  rig.swimRate+=(targetRate-rig.swimRate)*(1-Math.exp(-h*(burst>0?24:9)));
  rig.swimAmplitude+=(targetAmplitude-rig.swimAmplitude)*(1-Math.exp(-h*(burst>0?17:7)));
  rig.swimPhase=(rig.swimPhase+TAU*rig.swimRate*h)%TAU;
  rig.swimBurst=Math.max(0,burst-h/.65);
- let drawPrev=root,drawLead=rest,firstTangent=rest;
+ let drawPrev=root,drawLead=rest;const drawPoints=[root];
  for(let i=0;i<rig.nodes.length;i++){
   const q=rig.nodes[i],u=(i+1)/rig.nodes.length,baseHeading=q.heading;
   // Alternating left/right strokes propagate from the base toward the tip.
   // Root motion is subtle; distal segments have a larger excursion.
-  const offset=rig.swimAmplitude*(.48+.52*u)*Math.sin(rig.swimPhase-i*.62);
+  const offset=rig.swimAmplitude*(cornu?(.18+.82*u):(.48+.52*u))*Math.sin(rig.swimPhase-i*(cornu?.91:.62));
   let waveAngle=baseHeading+offset;
   if(cornu){
-   // Vox's proximal attachment restraint, plus a thicker spine's anti-fold
-   // constraint. Distal tangents are limited relative to the first link,
-   // NOT the head. Every link advances along that axis, so the visible
-   // chain cannot loop across itself. A local bend limit keeps segments joined.
-   if(i===0){waveAngle=rest+clamp(angleDiff(waveAngle,rest),-.82,.82);firstTangent=waveAngle;}
-   else{const target=firstTangent+clamp(angleDiff(waveAngle,firstTangent),-1.25,1.25);waveAngle=drawLead+clamp(angleDiff(target,drawLead),-.48,.48);}
-   drawLead=waveAngle;
+   // Only the root stays rear-facing. All distal links retain independent
+   // headings, even when they curl past 90 degrees relative to the head.
+   if(i===0)waveAngle=rest+clamp(angleDiff(waveAngle,rest),-.90,.90);
+   const link=cornuSpineLink(drawPoints,waveAngle,drawLead,length,p);
+   q.drawX=link.b.x;q.drawY=link.b.y;drawLead=link.heading;
+   drawPrev=link.b;drawPoints.push(link.b);continue;
   }
   q.drawX=drawPrev.x+Math.cos(waveAngle)*length;
   q.drawY=drawPrev.y+Math.sin(waveAngle)*length;
