@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {THEMES} from "../src/themes.js";
-import {INSTRUMENT_TIMBRES,instrumentPartials,applyInstrumentWave} from "../src/instrument-timbres.js";
+import {INSTRUMENT_TIMBRES,instrumentPartials,applyInstrumentWave,ARCO_MIX_GAIN} from "../src/instrument-timbres.js";
 import {FluxMusic} from "../src/audio.js";
 import {updateArcoAudio,playArcoPizzicato} from "../src/arco.js";
 import {playVoxVoice,voxShape,retargetVoxVoice} from "../src/vox.js";
@@ -20,7 +20,7 @@ test("all 12 actual note, bow, pluck and formant paths use bounded carrier count
  for(const t of THEMES){const {m,oscillators}=fixture(t.id),entry={t:1.2,period:.5,root:48,chord:[0,4,7],scale:[0,2,4,5,7,9,11]};
  const cancel=m.sequenceVoice(entry,0,null,"cornu",1,1.2);assert.equal(typeof cancel,"function");assert.equal(oscillators.length,1);assert.equal(oscillators[0].started,1.2);assert.ok(Math.abs(oscillators[0].frequency.value-261.625565)<.001);if(t.id!=="original")assert.ok(oscillators[0].wave);else assert.equal(oscillators[0].type,"sawtooth");
  m.sequenceVoice(entry,0,null,"previewLow",1,1.2);if(t.id!=="original")assert.ok(oscillators[1].wave);
- updateArcoAudio(m,[true,false,false],.7);const bow=m.arcoVoices[0];assert.ok(bow);updateArcoAudio(m,[true,false,false],.8);assert.equal(m.arcoVoices[0],bow);if(t.id!=="original")assert.equal(bow.o.wave,oscillators[1].wave);
+ updateArcoAudio(m,[true,false,false],.7);const bow=m.arcoVoices[0];assert.ok(bow);assert.ok(Math.abs(bow.gain.gain.value-(.08+.30*.7)*INSTRUMENT_TIMBRES[t.id].arco.level*ARCO_MIX_GAIN)<1e-9);updateArcoAudio(m,[true,false,false],.8);assert.equal(m.arcoVoices[0],bow);if(t.id!=="original")assert.equal(bow.o.wave,oscillators[1].wave);
  playArcoPizzicato(m,0);assert.ok(m.arcoPluckVoices[0]);if(t.id!=="original")assert.ok(m.arcoPluckVoices[0].o.wave);
  const shape=voxShape(0,1);playVoxVoice(m,entry,48,null,shape,1.2);const v=m.voxSustains.get("combat");assert.ok(v);assert.equal(v.oscillators.length,3);assert.equal(v.o.started,1.2);retargetVoxVoice(m,shape);assert.ok(Math.abs(v.filters[0].frequency.value-shape.formants[0]*INSTRUMENT_TIMBRES[t.id].vox.formants[0])<1e-9);playVoxVoice(m,entry,50,null,shape,1.3);assert.equal(m.voxSustains.get("combat"),v);assert.equal(oscillators.length,7);
  }

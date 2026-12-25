@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {FluxMusic} from "../src/audio.js";
+import {FluxMusic,POLY_COLONY_MIX_GAIN} from "../src/audio.js";
 import {THEMES} from "../src/themes.js";
 import {POLY_PERCUSSION,polyPercussionLabels,polyPercussionProfile,synthPolyPercussion} from "../src/poly-percussion.js";
 const styles=["heavy","hybrid","rapid"];
@@ -30,7 +30,7 @@ test("every theme preserves exact requested onset, volume scaling, mutations and
  m.ctx={currentTime:1,sampleRate:24000,createBuffer(ch,n){const data=new Float32Array(n);return {getChannelData:()=>data};},createGain(){const n=node();gains.push(n);return n;},createBiquadFilter(){const n=node();filters.push(n);return n;},createWaveShaper:node,createBufferSource(){const n=node();sources.push(n);return n;}};
  m.weaponInstrumentBus=node();
  for(const t of THEMES){m.theme=t;for(const style of styles){const p=polyPercussionProfile(t.id,style),n=sources.length,k=gains.length;
-  const cancel=m.polyCymbal(style,{fission:1},.5,2);assert.equal(sources.length,n+2);assert.equal(sources[n].started,2);assert.equal(sources[n].buffer,m._polyCymbalBuffer(style));assert.equal(gains[k].gain.peak,p.peak*.5);assert.ok(filters.at(-2).frequency.value>0);cancel();assert.equal(sources[n].stopped,1);assert.equal(sources[n+1].stopped,1);
+  const cancel=m.polyCymbal(style,{fission:1},.5,2);assert.equal(sources.length,n+2);assert.equal(sources[n].started,2);assert.equal(sources[n].buffer,m._polyCymbalBuffer(style));assert.equal(gains[k].gain.peak,p.peak*.5*POLY_COLONY_MIX_GAIN);assert.ok(filters.at(-2).frequency.value>0);cancel();assert.equal(sources[n].stopped,1);assert.equal(sources[n+1].stopped,1);
  }}
  assert.ok(!m.polyCymbalError);
 });

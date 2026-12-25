@@ -35,7 +35,7 @@ test("automatic remains the default and still opens immediately",()=>{
 test("new theme mix emphasizes background while preserving independent pad output and sliders",()=>{
  const m=new FluxMusic(),gain=()=>({gain:{setTargetAtTime(v){this.value=v;}}});
  m.ctx={currentTime:1};m.musicOutput=gain();m.sfxOutput=gain();m.polyPadBus=gain();
- for(const t of THEMES){m.theme=t;const mix=themeMix(t.id);m.setVolumes(.5,.8);assert.equal(m.musicOutput.gain.value,.5*mix.music);assert.equal(m.sfxOutput.gain.value,.8*mix.effects);assert.equal(m.polyPadBus.gain.value,mix.pad);if(mix.music>1)assert.ok(Math.abs(mix.effects*mix.pad-.18)<1e-9);m.setVolumes(0,0);assert.equal(m.musicOutput.gain.value,0);assert.equal(m.sfxOutput.gain.value,0);}
+ for(const t of THEMES){m.theme=t;const mix=themeMix(t.id);m.setVolumes(.5,.8);assert.equal(m.musicOutput.gain.value,.5*mix.music);assert.equal(m.sfxOutput.gain.value,.8*mix.effects);assert.equal(m.polyPadBus.gain.value,mix.pad);if(t.id!=="original")assert.ok(Math.abs(mix.effects*mix.pad-.38)<1e-9);else assert.equal(mix.pad,1.02);m.setVolumes(0,0);assert.equal(m.musicOutput.gain.value,0);assert.equal(m.sfxOutput.gain.value,0);}
 });
 
 test("skip restores only 15 HP and caps healing at the new maximum",()=>{const {g}=fixture();g.player.hp=100;g.bankedMutationCount=1;assert.ok(g.openBankedMutation());assert.ok(g.skipMutation());assert.equal(g.player.maxHp,110);assert.equal(g.player.hp,110);assert.equal(g.bankedMutationCount,0);});

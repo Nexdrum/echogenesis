@@ -1,4 +1,4 @@
-import {instrumentTimbre,applyInstrumentWave} from "./instrument-timbres.js";
+import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect} from "./sequence.js";
 import {formLevels} from "./biology.js";
 // Arco: fixed-length sliding bow and bidirectional biological ray.
@@ -157,7 +157,7 @@ export function updateArcoAudio(m,active,level,components=[]){
    if(!active[i]){silenceVoice(c,v);continue;}
    const interval=Number.isFinite(chord[i])?chord[i]:Number.isFinite(chord[0])?chord[0]:0,
     note=clamp(root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),
-    mod=componentTimbre(components[i]),cutoff=((i===0?650:i===1?1150:1850)+pressure*1400)*mod.brightness*timbre.brightness,volume=(.08+.30*pressure)/Math.sqrt(count)*timbre.level;
+    mod=componentTimbre(components[i]),cutoff=((i===0?650:i===1?1150:1850)+pressure*1400)*mod.brightness*timbre.brightness,volume=(.08+.30*pressure)/Math.sqrt(count)*timbre.level*ARCO_MIX_GAIN;
    if(!v){
     const o=c.createOscillator(),filter=c.createBiquadFilter(),gain=c.createGain();
     applyInstrumentWave(m,o,"arco");o.frequency.value=freq;filter.type="lowpass";filter.Q.value=.8*timbre.q;filter.frequency.value=cutoff;gain.gain.value=0;
@@ -192,7 +192,7 @@ export function updateArcoAudio(m,active,level,components=[]){
    m.arcoPluckVoices=m.arcoPluckVoices||[null,null,null];let v=m.arcoPluckVoices[i];
    if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();applyInstrumentWave(m,o,"arco","triangle",true);o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1*timbre.q;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
    const envelope=v.gain.gain,filter=v.f.frequency,mod=componentTimbre(component);
-   v.o.frequency.setValueAtTime(freq,t);envelope.cancelScheduledValues(t);envelope.setValueAtTime(.001,t);envelope.linearRampToValueAtTime(.85*timbre.level,t+.005);envelope.exponentialRampToValueAtTime(.001,t+.19*mod.tail);envelope.setValueAtTime(0,t+.20*mod.tail);
+   v.o.frequency.setValueAtTime(freq,t);envelope.cancelScheduledValues(t);envelope.setValueAtTime(.001,t);envelope.linearRampToValueAtTime(.85*timbre.level*ARCO_MIX_GAIN,t+.005);envelope.exponentialRampToValueAtTime(.001,t+.19*mod.tail);envelope.setValueAtTime(0,t+.20*mod.tail);
    filter.cancelScheduledValues(t);filter.setValueAtTime((2000+i*600)*mod.brightness*timbre.brightness,t);filter.exponentialRampToValueAtTime((350+i*240)*mod.brightness*timbre.brightness,t+.13);
   }catch(error){stopArcoPizzicato(m,true);if(!m.arcoPluckError){m.arcoPluckError=String(error);globalThis.console?.warn?.("Arco pizzicato unavailable",error);}}
  }
