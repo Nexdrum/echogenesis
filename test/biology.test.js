@@ -35,4 +35,21 @@ test("drawn tail preserves exact segment lengths throughout propulsion",()=>{con
 
 test("guardian form descriptions reflect mode anatomy without changing effects",async()=>{const {formAnatomyDescription}=await import("../src/biology.js");assert.match(formAnatomyDescription({weaponId:"polyrhythm"},"serpentine"),/flagella/);assert.match(formAnatomyDescription({weaponId:"arco"},"serpentine"),/wings/);assert.match(formAnatomyDescription({weaponId:"arco"},"raptorial"),/both heads/);assert.match(formAnatomyDescription({weaponId:"scythe"},"serpentine"),/spine/);for(const weaponId of ["scythe","arco","polyrhythm"]){const p={weaponId,muts:Array(10).fill({id:"fins"}),forms:[],speedMul:1};const form=formsFor(p).find(x=>x.id==="serpentine");assert.ok(form);form.apply(p);assert.equal(p.speedMul,1.18);}});
 
-test("Cornu long spine trails rapid turns with bounded curvature and settles",()=>{const p={kind:"player",weaponId:"cornu",x:0,y:0,r:20,face:0,vx:160,vy:0,forms:Array(8).fill("serpentine"),muts:[]};resetBodyRig(p);const h=.016,angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));p.face=Math.PI;let maxTipRotation=0,prevHeading=Math.PI;for(let i=0;i<240;i++){if(i===40)p.face=-Math.PI/2;if(i===80)p.face=0;p.vx=160*Math.cos(p.face);p.vy=160*Math.sin(p.face);p.x+=p.vx*h;p.y+=p.vy*h;advanceBodyRig(p,h);const rest=p.bodyRig.angle+Math.PI;let prev={x:p.x-Math.cos(p.bodyRig.angle)*p.r*.69,y:p.y-Math.sin(p.bodyRig.angle)*p.r*.69};for(const q of p.bodyRig.nodes){assert.ok(Math.abs(angle(q.heading,rest))<=1.261);assert.ok(Math.abs(angle(Math.atan2(q.drawY-prev.y,q.drawX-prev.x),rest))<=1.431);assert.ok(Math.abs(Math.hypot(q.drawX-prev.x,q.drawY-prev.y)-p.r*p.bodyRig.morph.spacing)<1e-6);prev={x:q.drawX,y:q.drawY};}const tip=p.bodyRig.nodes.at(-1);maxTipRotation=Math.max(maxTipRotation,Math.abs(angle(tip.heading,prevHeading)));prevHeading=tip.heading;}assert.ok(maxTipRotation<.15);p.vx=p.vy=0;for(let i=0;i<500;i++)advanceBodyRig(p,h);assert.ok(p.bodyRig.nodes.every(q=>Math.abs(q.y-p.y)<3));});
+test("Cornu uses a Vox-like world-space chain with a non-folding visible spine",()=>{
+ const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+ for(const segments of [0,2,8]){
+  const p={kind:"player",weaponId:"cornu",x:0,y:0,r:20,face:0,vx:160,vy:0,forms:Array(segments).fill("serpentine"),muts:[]};resetBodyRig(p);
+  const h=.016,tip=p.bodyRig.nodes.at(-1),initial={x:tip.x,y:tip.y};p.face=Math.PI;p.vx=-160;p.x+=p.vx*h;advanceBodyRig(p,h);
+  assert.ok(Math.hypot(tip.x-initial.x,tip.y-initial.y)<p.r);
+  for(let i=0;i<300;i++){
+   if(i%40===0)p.face=[Math.PI,-Math.PI/2,0,Math.PI/2][Math.floor(i/40)%4];
+   p.vx=160*Math.cos(p.face);p.vy=160*Math.sin(p.face);p.x+=p.vx*h;p.y+=p.vy*h;advanceBodyRig(p,h);
+   const rig=p.bodyRig,rest=rig.angle+Math.PI,length=p.r*rig.morph.spacing;let prev={x:p.x+Math.cos(rest)*p.r*.69,y:p.y+Math.sin(rest)*p.r*.69},first,lead;
+   for(const q of rig.nodes){const dx=q.drawX-prev.x,dy=q.drawY-prev.y,a=Math.atan2(dy,dx);assert.ok(Math.abs(Math.hypot(dx,dy)-length)<1e-6);
+    if(first===undefined){first=a;assert.ok(Math.abs(angle(a,rest))<=.821);}else{assert.ok(Math.abs(angle(a,lead))<=.481);assert.ok(dx*Math.cos(first)+dy*Math.sin(first)>length*.30);}
+    lead=a;prev={x:q.drawX,y:q.drawY};
+   }
+  }
+  p.face=0;p.vx=p.vy=0;for(let i=0;i<650;i++)advanceBodyRig(p,h);assert.ok(p.bodyRig.nodes.every(q=>Math.abs(q.drawY-p.y)<3));
+ }
+});

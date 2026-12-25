@@ -184,18 +184,16 @@ export function advanceBodyRig(p,dt){
   const q=rig.nodes[i],oldX=q.x,oldY=q.y;
   const actual=Math.atan2(q.y-prev.y,q.x-prev.x),carried=Number.isFinite(q.heading)?q.heading:actual;
   if(cornu){
-   // Retain world-space tangent and angular velocity. The next joint follows
-   // the preceding joint, rather than every segment chasing the head at once.
-   const localLimit=i===0?.54:.31,globalLimit=1.26;
-   const target=heading+.24*drift*clamp(angleDiff(actual,heading),-.60,.60)+.12*angleDiff(rest,heading);
-   const error=angleDiff(target,carried),rate=(i===0?4.1:2.8),maxRate=i===0?3.2:2.25;
-   const desired=clamp(error*rate,-maxRate,maxRate),oldVelocity=q.angularVelocity||0;
-   const velocity=oldVelocity+(desired-oldVelocity)*(1-Math.exp(-h*9));
-   const next=carried+velocity*h,limited=rest+clamp(angleDiff(next,rest),-globalLimit,globalLimit);
-   const nextHeading=heading+clamp(angleDiff(limited,heading),-localLimit,localLimit);
-   q.angularVelocity=h>0?clamp(angleDiff(nextHeading,carried)/h,-maxRate,maxRate):oldVelocity;
-   heading=nextHeading;q.x=prev.x+Math.cos(heading)*length;q.y=prev.y+Math.sin(heading)*length;
-   q.heading=heading;q.px=oldX;q.py=oldY;prev=q;continue;
+   // Same passive world-space chain as Vox: the old link position supplies
+   // the pull, and each link follows the preceding tangent with a phase lag.
+   // Do not clamp the physical chain to the current head axis.
+   const u=(i+1)/rig.nodes.length,moving=clamp(speed/150,0,1);
+   const pull=Math.hypot(q.x-prev.x,q.y-prev.y)>.001?actual:carried;
+   const target=heading+angleDiff(pull,heading)*moving*(.22+.38*u);
+   const rate=i===0?19:9-4*u;
+   q.heading=carried+angleDiff(target,carried)*(1-Math.exp(-rate*h));
+   q.x=prev.x+Math.cos(q.heading)*length;q.y=prev.y+Math.sin(q.heading)*length;
+   q.px=oldX;q.py=oldY;prev=q;heading=q.heading;continue;
   }
   const target=rest+.55*angleDiff(heading,rest)+.40*drift*clamp(angleDiff(actual,rest),-.72,.72);
   const response=1+launch*Math.max(0,1.15-i*.40),diff=angleDiff(target,carried),next=carried+clamp(diff*(1-Math.exp(-h*(4.8+i*.08)*m.stiffness*response)),-h*4*response,h*4*response);
@@ -213,14 +211,22 @@ export function advanceBodyRig(p,dt){
  rig.swimAmplitude+=(targetAmplitude-rig.swimAmplitude)*(1-Math.exp(-h*(burst>0?17:7)));
  rig.swimPhase=(rig.swimPhase+TAU*rig.swimRate*h)%TAU;
  rig.swimBurst=Math.max(0,burst-h/.65);
- let drawPrev=root;
+ let drawPrev=root,drawLead=rest,firstTangent=rest;
  for(let i=0;i<rig.nodes.length;i++){
   const q=rig.nodes[i],u=(i+1)/rig.nodes.length,baseHeading=q.heading;
   // Alternating left/right strokes propagate from the base toward the tip.
   // Root motion is subtle; distal segments have a larger excursion.
   const offset=rig.swimAmplitude*(.48+.52*u)*Math.sin(rig.swimPhase-i*.62);
-  // Keep every rendered Cornu segment behind the body even at peak stroke.
-  const waveAngle=cornu?rest+clamp(angleDiff(baseHeading+offset,rest),-1.43,1.43):baseHeading+offset;
+  let waveAngle=baseHeading+offset;
+  if(cornu){
+   // Vox's proximal attachment restraint, plus a thicker spine's anti-fold
+   // constraint. Distal tangents are limited relative to the first link,
+   // NOT the head. Every link advances along that axis, so the visible
+   // chain cannot loop across itself. A local bend limit keeps segments joined.
+   if(i===0){waveAngle=rest+clamp(angleDiff(waveAngle,rest),-.82,.82);firstTangent=waveAngle;}
+   else{const target=firstTangent+clamp(angleDiff(waveAngle,firstTangent),-1.25,1.25);waveAngle=drawLead+clamp(angleDiff(target,drawLead),-.48,.48);}
+   drawLead=waveAngle;
+  }
   q.drawX=drawPrev.x+Math.cos(waveAngle)*length;
   q.drawY=drawPrev.y+Math.sin(waveAngle)*length;
   drawPrev={x:q.drawX,y:q.drawY};
