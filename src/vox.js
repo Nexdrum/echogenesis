@@ -1,3 +1,4 @@
+import {instrumentTimbre,applyInstrumentWave} from "./instrument-timbres.js";
 import {activeSequencePositions,noteAt,componentStats,instrumentBeatStats,describeComponent,drawDirectionalWave,componentTimbre} from "./sequence.js";
 import {formLevels} from "./biology.js";
 import {themedHue} from "./metal.js";
@@ -207,27 +208,27 @@ function at(param,value,t){if(param.setValueAtTime)param.setValueAtTime(value,t)
 function sweep(param,from,to,t){at(param,from,t);if(param.exponentialRampToValueAtTime)param.exponentialRampToValueAtTime(Math.max(1,to),t+OPEN_SWEEP);else target(param,to,t,.025);}
 function voiceShape(v,shape,now,opening=false){
  const s=shape?.formants?shape:voxShape(0,0),closed=voxShape(0,0,false),t=opening?v.start:Math.max(now,v.sweepEnd);
- for(let i=0;i<3;i++){if(opening)sweep(v.filters[i].frequency,closed.formants[i],s.formants[i],t);else{v.filters[i].frequency.cancelScheduledValues?.(t);target(v.filters[i].frequency,s.formants[i],t,.024);}}
+ for(let i=0;i<3;i++){if(opening)sweep(v.filters[i].frequency,closed.formants[i]*v.timbre.formants[i],s.formants[i]*v.timbre.formants[i],t);else{v.filters[i].frequency.cancelScheduledValues?.(t);target(v.filters[i].frequency,s.formants[i]*v.timbre.formants[i],t,.024);}}
  if(opening)sweep(v.mouth.frequency,170,s.cutoff,t);else{v.mouth.frequency.cancelScheduledValues?.(t);target(v.mouth.frequency,s.cutoff,t,.024);}
 }
 export function playVoxVoice(m,entry,midi,component,shape,when,output){
- if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),mod=componentTimbre(component),freq=440*2**((midi-69)/12),out=output||m.weaponInstrumentBus||m.weaponOut;
+ if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),mod=componentTimbre(component),timbre=instrumentTimbre(m,"vox"),freq=440*2**((midi-69)/12),out=output||m.weaponInstrumentBus||m.weaponOut;
  if(!out)return;const key=output||"combat",voices=m.voxSustains||(m.voxSustains=new Map());let v=voices.get(key);
  if(!v){
   const o=c.createOscillator(),twin=c.createOscillator(),blend=c.createGain(),g=c.createGain(),mix=c.createGain(),mouth=c.createBiquadFilter(),tone=c.createBiquadFilter(),dry=c.createGain(),wet=c.createGain(),filters=[];
-  o.type="sawtooth";twin.type="sawtooth";o.frequency.value=freq;twin.frequency.value=freq*2**(8/1200);blend.gain.value=0;
+  applyInstrumentWave(m,o,"vox");applyInstrumentWave(m,twin,"vox");o.frequency.value=freq;twin.frequency.value=freq*2**(8/1200);blend.gain.value=0;
   mouth.type="lowpass";mouth.Q.value=.8;o.connect(mouth);twin.connect(blend);blend.connect(mouth);
-  for(let j=0;j<3;j++){const filter=c.createBiquadFilter(),level=c.createGain();filter.type="bandpass";filter.Q.value=[7.5,10,13][j];level.gain.value=[1.35,.95,.58][j];mouth.connect(filter);filter.connect(level);level.connect(mix);filters.push(filter);}
+  for(let j=0;j<3;j++){const filter=c.createBiquadFilter(),level=c.createGain();filter.type="bandpass";filter.Q.value=[7.5,10,13][j]*timbre.q;level.gain.value=[1.35,.95,.58][j];mouth.connect(filter);filter.connect(level);level.connect(mix);filters.push(filter);}
   tone.type="lowpass";tone.frequency.value=5200;mix.connect(tone);tone.connect(dry);dry.connect(g);dry.gain.value=1;wet.gain.value=0;
   if(c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(3*(i/64-1))/Math.tanh(3));tone.connect(sh);sh.connect(wet);wet.connect(g);}
-  g.connect(out);g.gain.value=0;at(g.gain,.001,t);g.gain.linearRampToValueAtTime(.82,t+.045);
+  g.connect(out);g.gain.value=0;at(g.gain,.001,t);g.gain.linearRampToValueAtTime(.82*timbre.level,t+.045);
   const oscillators=[o,twin];
-  if(o.detune&&twin.detune){const lfo=c.createOscillator(),depth=c.createGain();lfo.type="sine";lfo.frequency.value=4.8;depth.gain.value=9;lfo.connect(depth);depth.connect(o.detune);depth.connect(twin.detune);oscillators.push(lfo);}
-  v={o,twin,blend,g,mouth,tone,dry,wet,filters,oscillators,start:t,sweepEnd:t+OPEN_SWEEP};voices.set(key,v);voiceShape(v,shape,t,true);
+  if(o.detune&&twin.detune){const lfo=c.createOscillator(),depth=c.createGain();lfo.type="sine";lfo.frequency.value=timbre.vibrato[0];depth.gain.value=timbre.vibrato[1];lfo.connect(depth);depth.connect(o.detune);depth.connect(twin.detune);oscillators.push(lfo);}
+  v={o,twin,blend,g,mouth,tone,dry,wet,filters,oscillators,timbre,start:t,sweepEnd:t+OPEN_SWEEP};voices.set(key,v);voiceShape(v,shape,t,true);
   for(const osc of oscillators)osc.start(t);
  }
  if(v.freq!==freq){target(v.o.frequency,freq,t,.012);target(v.twin.frequency,freq*2**(8/1200),t,.012);v.freq=freq;}
- target(v.tone.frequency,clamp(5200*mod.brightness,500,9500),t,.016);target(v.blend.gain,mod.chorus*.26,t,.016);
+ target(v.tone.frequency,clamp(5200*mod.brightness*timbre.brightness,500,9500),t,.016);target(v.blend.gain,mod.chorus*.26,t,.016);
  const drive=clamp(mod.drive*.65,0,.85);target(v.wet.gain,drive,t,.016);target(v.dry.gain,1-drive*.6,t,.016);
  return ()=>{}; // Stop the phrase, not individual notes.
 }

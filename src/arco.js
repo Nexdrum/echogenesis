@@ -1,3 +1,4 @@
+import {instrumentTimbre,applyInstrumentWave} from "./instrument-timbres.js";
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect} from "./sequence.js";
 import {formLevels} from "./biology.js";
 // Arco: fixed-length sliding bow and bidirectional biological ray.
@@ -150,23 +151,23 @@ export function updateArcoAudio(m,active,level,components=[]){
   const z=m.score(),grid=m.resonatorGridState?.(),chord=Array.isArray(grid?.chord)?grid.chord:z?.pad?.[0],root=Number.isFinite(grid?.root)?grid.root:z?.root,t=c.currentTime;
   if(!Number.isFinite(root)||!Array.isArray(chord)||!Number.isFinite(t)){stopArcoAudio(m);return;}
   m.arcoVoices=m.arcoVoices||[null,null,null];
-  const count=active.filter(Boolean).length,pressure=clamp(level,0,1);
+  const count=active.filter(Boolean).length,pressure=clamp(level,0,1),timbre=instrumentTimbre(m,"arco");
   for(let i=0;i<3;i++){
    let v=m.arcoVoices[i];
    if(!active[i]){silenceVoice(c,v);continue;}
    const interval=Number.isFinite(chord[i])?chord[i]:Number.isFinite(chord[0])?chord[0]:0,
     note=clamp(root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),
-    mod=componentTimbre(components[i]),cutoff=((i===0?650:i===1?1150:1850)+pressure*1400)*mod.brightness,volume=(.08+.30*pressure)/Math.sqrt(count);
+    mod=componentTimbre(components[i]),cutoff=((i===0?650:i===1?1150:1850)+pressure*1400)*mod.brightness*timbre.brightness,volume=(.08+.30*pressure)/Math.sqrt(count)*timbre.level;
    if(!v){
     const o=c.createOscillator(),filter=c.createBiquadFilter(),gain=c.createGain();
-    o.type="sawtooth";o.frequency.value=freq;filter.type="lowpass";filter.Q.value=.8;filter.frequency.value=cutoff;gain.gain.value=0;
+    applyInstrumentWave(m,o,"arco");o.frequency.value=freq;filter.type="lowpass";filter.Q.value=.8*timbre.q;filter.frequency.value=cutoff;gain.gain.value=0;
     // One oscillator per string; avoid an additional audio-rate modulation graph
     // on mobile WebView. Bow pressure controls the continuous filter envelope.
     o.connect(filter);gain.connect(out);o.start(t);
     v={o,f:filter,gain,note,active:false,cutoff,volume:0,drive:0,chorus:0};
     if(c.createWaveShaper){const sh=c.createWaveShaper(),dry=c.createGain(),wet=c.createGain();sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(2.8*(i/64-1))/Math.tanh(2.8));dry.gain.value=1;wet.gain.value=0;filter.connect(dry);filter.connect(sh);sh.connect(wet);dry.connect(gain);wet.connect(gain);Object.assign(v,{dry,wet});}else filter.connect(gain);m.arcoVoices[i]=v;
    }
-   if(mod.chorus>0&&!v.chorusOsc){const o=c.createOscillator(),mix=c.createGain();o.type="sawtooth";o.frequency.value=freq*Math.pow(2,9/1200);mix.gain.value=0;o.connect(mix);mix.connect(v.f);o.start(t);v.chorusOsc=o;v.chorusGain=mix;}
+   if(mod.chorus>0&&!v.chorusOsc){const o=c.createOscillator(),mix=c.createGain();applyInstrumentWave(m,o,"arco");o.frequency.value=freq*Math.pow(2,9/1200);mix.gain.value=0;o.connect(mix);mix.connect(v.f);o.start(t);v.chorusOsc=o;v.chorusGain=mix;}
    if(v.note!==note){v.o.frequency.setTargetAtTime(freq,t,.035);v.chorusOsc?.frequency.setTargetAtTime(freq*Math.pow(2,9/1200),t,.035);v.note=note;}
    if(v.wet&&Math.abs(v.drive-mod.drive)>.001){v.wet.gain.setTargetAtTime(mod.drive*.65,t,.012);v.dry.gain.setTargetAtTime(1-mod.drive*.65,t,.012);v.drive=mod.drive;}
    if(v.chorusGain&&Math.abs(v.chorus-mod.chorus)>.001){v.chorusGain.gain.setTargetAtTime(mod.chorus*.22,t,.012);v.chorus=mod.chorus;}
@@ -187,12 +188,12 @@ export function updateArcoAudio(m,active,level,components=[]){
   try{
    const z=m.score(),grid=m.resonatorGridState?.(),chord=Array.isArray(grid?.chord)?grid.chord:z?.pad?.[0],root=Number.isFinite(grid?.root)?grid.root:z?.root;
    if(!Number.isFinite(root)||!Array.isArray(chord))return;
-   const interval=Number.isFinite(chord[i])?chord[i]:0,note=clamp(root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),t=c.currentTime;
+   const interval=Number.isFinite(chord[i])?chord[i]:0,note=clamp(root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),t=c.currentTime,timbre=instrumentTimbre(m,"arco");
    m.arcoPluckVoices=m.arcoPluckVoices||[null,null,null];let v=m.arcoPluckVoices[i];
-   if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();o.type="triangle";o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
+   if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();applyInstrumentWave(m,o,"arco","triangle",true);o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1*timbre.q;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
    const envelope=v.gain.gain,filter=v.f.frequency,mod=componentTimbre(component);
-   v.o.frequency.setValueAtTime(freq,t);envelope.cancelScheduledValues(t);envelope.setValueAtTime(.001,t);envelope.linearRampToValueAtTime(.85,t+.005);envelope.exponentialRampToValueAtTime(.001,t+.19*mod.tail);envelope.setValueAtTime(0,t+.20*mod.tail);
-   filter.cancelScheduledValues(t);filter.setValueAtTime((2000+i*600)*mod.brightness,t);filter.exponentialRampToValueAtTime((350+i*240)*mod.brightness,t+.13);
+   v.o.frequency.setValueAtTime(freq,t);envelope.cancelScheduledValues(t);envelope.setValueAtTime(.001,t);envelope.linearRampToValueAtTime(.85*timbre.level,t+.005);envelope.exponentialRampToValueAtTime(.001,t+.19*mod.tail);envelope.setValueAtTime(0,t+.20*mod.tail);
+   filter.cancelScheduledValues(t);filter.setValueAtTime((2000+i*600)*mod.brightness*timbre.brightness,t);filter.exponentialRampToValueAtTime((350+i*240)*mod.brightness*timbre.brightness,t+.13);
   }catch(error){stopArcoPizzicato(m,true);if(!m.arcoPluckError){m.arcoPluckError=String(error);globalThis.console?.warn?.("Arco pizzicato unavailable",error);}}
  }
  export function stopArcoPizzicato(m,dispose=false){
