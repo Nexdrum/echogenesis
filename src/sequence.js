@@ -1,7 +1,7 @@
 // Instrument-era run-local sequence and recursive biological components.
 // Legacy weapon IDs are retained as permanent unlock IDs for save compatibility.
 export const INSTRUMENTS=[{id:"cornu",name:"Cornu",glyph:"◉",hue:166,desc:"Wind · aim directional horn blasts and compose a repeating melody."},{id:"polyrhythm",name:"Polyrhythm",glyph:"♫",hue:276,desc:"Percussion · play kick and snare patterns to grow colonies."},{id:"arco",name:"Arco",glyph:"♪",hue:177,desc:"Strings · swim to bow, tap to pluck."},{id:"vox",name:"Vox",glyph:"◖",hue:322,secret:true,desc:"Voice · shape vowels, project frontal waves and swallow prey."}];
-export const CORNU_WEAPON={id:"cornu",name:"Cornu",glyph:"◉",hue:166,damage:85,range:650,interval:.25,speed:700};
+export const CORNU_WEAPON={id:"cornu",name:"Cornu",glyph:"◉",hue:166,damage:155,range:650,interval:.25,speed:700};
 export const COMPONENTS=[
  {id:"scythe",key:"rupture",name:"Rupture",glyph:"✹",hue:33,desc:"Impact erupts in a damaging area."},
  {id:"needle",key:"pierce",name:"Piercing",glyph:"➵",hue:48,desc:"Penetrates prey and bypasses armor."},
@@ -86,8 +86,11 @@ export function componentImpact(g,e,hit,st,angle){const c=st.component;if(!c)ret
  if(c.echo&&g.hazards.length<40)g.hazards.push({kind:"echo",x,y,r:70,dmg:hit*.27*v("echo"),stats:clean,angle,life:1.3,tick:.34,repeats:Math.min(3,Math.ceil(v("echo")))});
  if(c.fission&&g.player.weaponId!=="cornu")area(55+v("fission")*12,hit*.18*v("fission"),"#c0f2ce");
 }
+// All instruments gain the same total damage from Multistrike. Projectile
+// volleys distribute that budget across their existing emitters.
+export function multistrikeGain(count=1){return Math.sqrt(Math.max(1,count||1));}
 export function fireCornu(g,entry,base,roots){const p=g.player,positions=activeSequencePositions(p,g.meta?.profile),note=noteAt(p.sequence,entry,positions);if(!note?.enabled)return false;const st=componentStats(instrumentBeatStats(base,entry),note.component),appearance=describeComponent(note.component),aim=Math.atan2(g.aim.y,g.aim.x),active=positions.filter(i=>p.sequence[i]?.enabled).length,barCount=positions.some(i=>i>=16)?2:1,energy=Math.pow(4*barCount/Math.max(1,active),.55),split=Math.min(7,1+2*Math.ceil(strength(note.component?.fission))),speed=700*(base.propagation||1);
- for(const root of roots.slice(0,st.count)){if(!g._lineClear(p.x,p.y,root.x,root.y))continue;for(let j=0;j<split;j++){const angle=aim+(j-(split-1)/2)*.14,range=st.reach;g.shots.push({x:root.x,y:root.y,launchX:p.x,launchY:p.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,angle,r:10,hue:appearance.hue,organ:"cornu",dmg:st.damage*energy/Math.sqrt(split),stats:st,pierceLeft:st.pierce,hit:new Set(),remaining:range,life:range/speed});}}
+ for(const root of roots.slice(0,st.count)){if(!g._lineClear(p.x,p.y,root.x,root.y))continue;for(let j=0;j<split;j++){const angle=aim+(j-(split-1)/2)*.14,range=st.reach;g.shots.push({x:root.x,y:root.y,launchX:p.x,launchY:p.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,angle,r:10,hue:appearance.hue,organ:"cornu",dmg:st.damage*energy/(Math.sqrt(split)*multistrikeGain(st.count)),stats:st,pierceLeft:st.pierce,hit:new Set(),remaining:range,life:range/speed});}}
  p.cornuFlash={time:g.time,hue:appearance.hue,ids:roots.slice(0,st.count).map(q=>q.id)};if(!entry.audioScheduled)g.music.cornuNote?.(entry,note.pitch,note.component);return true;
 }
 

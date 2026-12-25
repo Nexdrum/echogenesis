@@ -1,4 +1,4 @@
-import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats} from "./sequence.js";
+import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,multistrikeGain} from "./sequence.js";
 import {formLevels} from "./biology.js";
 // Audible bar recorder and persistent rhythmic colonies.
 export const POLY_STYLES=Object.freeze({
@@ -63,13 +63,13 @@ export function polyStep(g,entry,stats){
   if(!targets.length)continue;
   for(let n=0;n<st.count;n++){
    const e=targets[n%targets.length],angle=Math.atan2(e.y-q.y,e.x-q.x),speed=style.speed*(st.propagation||1),range=st.reach;
-   g.shots.push({x:q.x,y:q.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:style.r,hue:note?.component?describeComponent(note.component).hue:style.hue,angle,organ:"polyrhythm",polyStyle:q.style,stats:st,dmg:st.damage*style.damage*(q.power??1)*(q.timing??1)*(.55+.45*q.accuracy),pierceLeft:st.pierce+(q.style==="rapid"?1:0),hit:new Set(),remaining:range,life:range/speed});
+   g.shots.push({x:q.x,y:q.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,r:style.r,hue:note?.component?describeComponent(note.component).hue:style.hue,angle,organ:"polyrhythm",polyStyle:q.style,stats:st,dmg:st.damage*style.damage*(q.power??1)*(q.timing??1)*(.55+.45*q.accuracy)/multistrikeGain(st.count),pierceLeft:st.pierce+(q.style==="rapid"?1:0),hit:new Set(),remaining:range,life:range/speed});
   }
  }
 }
 export function polyWave(g,pad,st){
  const p=g.player,state=g.poly||(g.poly=newPolyState());
- const wave={x:p.x,y:p.y,r:0,max:st.reach*(pad==="kick"?.58:.43),speed:(pad==="kick"?360:820)*(st.propagation||1),dmg:st.damage*(pad==="kick"?.4:.25),stats:st,pad,hit:new Set()};
+ const wave={x:p.x,y:p.y,r:0,max:st.reach*(pad==="kick"?.58:.43),speed:(pad==="kick"?360:820)*(st.propagation||1),dmg:st.damage*(pad==="kick"?.4:.25)*multistrikeGain(st.count),stats:st,pad,hit:new Set()};
  state.waves.push(wave);
  // Mirror each actual pad attack, not the sequencer or the previous measure.
  // Independent hit sets let both waves damage the same enemy if they overlap.

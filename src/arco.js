@@ -1,8 +1,8 @@
 import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
-import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect} from "./sequence.js";
+import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect,multistrikeGain} from "./sequence.js";
 import {formLevels} from "./biology.js";
 // Arco: fixed-length sliding bow and bidirectional biological ray.
-export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:85,interval:.18,range:650,speed:820,hue:165});
+export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:45,interval:.18,range:650,speed:820,hue:165});
 export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
 export const ARCO_STROKE_DISTANCE=1600;
 export const ARCO_LAYOUT_KEY="echogenesis.arcoPads.v1";
@@ -61,7 +61,7 @@ export function arcoCombat(g,s,base,dt,entry=null){
  };
  for(const i of s.plucks.splice(0)){
   const st=statsFor(i,false);
-  s.waves.push({string:i,pizzicato:true,x:p.x,y:p.y,r:0,max:st.reach*.20,speed:720*(st.propagation||1),dmg:st.damage*.16*(1+.20*(st.count-1)),stats:{...st},hit:new Set()});
+  s.waves.push({string:i,pizzicato:true,x:p.x,y:p.y,r:0,max:st.reach*.20,speed:720*(st.propagation||1),dmg:st.damage*.16*multistrikeGain(st.count),stats:{...st},hit:new Set()});
   s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i,st.component);
  }
  for(let i=0;i<3;i++){
@@ -69,11 +69,11 @@ export function arcoCombat(g,s,base,dt,entry=null){
   s.ticks[i]-=dt;if(s.ticks[i]>0)continue;
   s.ticks[i]=Math.max(.075,.18/(base.effectRate||1));
   const st=statsFor(i,true),power=.52+.48*s.level,range=st.reach;
-  if(i===0||i===2){const high=i===2;s.waves.push({string:i,x:p.x,y:p.y,r:0,max:range*(high?.84:.62),speed:(high?1100:450)*(st.propagation||1),dmg:st.damage*(high?.65:.85)*power*(1+.22*(st.count-1)),stats:{...st},hit:new Set()});}
+  if(i===0||i===2){const high=i===2;s.waves.push({string:i,x:p.x,y:p.y,r:0,max:range*(high?.84:.62),speed:(high?1100:450)*(st.propagation||1),dmg:st.damage*(high?.65:.85)*power*multistrikeGain(st.count),stats:{...st},hit:new Set()});}
   else if(i===1){const radius=range*.43*Math.sqrt(st.propagation||1);
    // Middle string remains a fast area pulse, with a distinct component tint.
    g.rings.push({x:p.x,y:p.y,r:radius*.91,grow:radius*.30,life:.21,max:.21,component:st.component,color:st.component?"hsl("+describeComponent(st.component).hue+",85%,72%)":ARCO_STRINGS[1].color});
-   for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||Math.hypot(e.x-p.x,e.y-p.y)>radius+e.r*.5||!g._lineClear(p.x,p.y,e.x,e.y))continue;g._weaponHit(e,st.damage*.58*power*(1+.20*(st.count-1)),st,Math.atan2(e.y-p.y,e.x-p.x));}}
+   for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||Math.hypot(e.x-p.x,e.y-p.y)>radius+e.r*.5||!g._lineClear(p.x,p.y,e.x,e.y))continue;g._weaponHit(e,st.damage*.58*power*multistrikeGain(st.count),st,Math.atan2(e.y-p.y,e.x-p.x));}}
  }
  g.music.updateArcoVoice?.(s.sounding,s.level,mods.map(m=>m?.component||null));
 }

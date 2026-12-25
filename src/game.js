@@ -49,7 +49,7 @@ export const WEAPONS=[
  {id:"cryospike",name:"Cryo Spike",glyph:"❄",desc:"Piercing ice shards with innate slowing",damage:48,interval:.29,range:590,speed:570,hue:207},
  {id:"echobud",name:"Echo Bud",glyph:"◌",desc:"Seed bursts on impact, then echoes twice",damage:47,interval:.56,range:460,speed:390,hue:326},
  {id:"resonator",name:"Resonator",glyph:"✺",desc:"Super weapon · eight beat-locked special attacks with silver sixteenth-note needles between them. Fire Rate accelerates secondary effects.",damage:155,interval:.25,range:650,speed:540,hue:46},
- {id:"polyrhythm",name:"Polyrhythm",glyph:"♫",desc:"Drum pads summon rhythmic autonomous colonies · no directional aiming",damage:85,interval:.25,range:650,speed:590,hue:165}
+ {id:"polyrhythm",name:"Polyrhythm",glyph:"♫",desc:"Drum pads summon rhythmic autonomous colonies · no directional aiming",damage:56,interval:.25,range:650,speed:590,hue:165}
 ];
 // One endemic species per depth, including its own silhouette and attack style.
 export const DEPTH_SPECIES=[
@@ -106,7 +106,7 @@ export const MUTATIONS=[
 ];
 // Instrument runs use only non-duplicating passive adaptations. Keep the old catalog for the legacy practice tutorial.
 const COMPONENT_ONLY=new Set(["venom","frost","resonance","vampire","piercing","force"]);
-export function passivesFor(p){if(!p.sequence)return MUTATIONS;return MUTATIONS.filter(m=>!COMPONENT_ONLY.has(m.id)).map(m=>m.id==="over"?{...m,name:"Pressure Conduits",desc:"+18% sound-wave travel speed per level",superName:"Supersonic Conduits",superDesc:"Sound-wave travel speed ×1.5"}:m.id==="offbeat"?{...m,name:"Offbeat Amplifier",desc:"+4% damage per level on offbeat eighth notes",superName:"Syncopated Current",superDesc:"Double offbeat damage bonus"}:m.id==="multi"?{...m,desc:"More active sound apertures, colony emitters or stronger radial waves every two levels",superDesc:"All nine apertures / emitters or maximum radial power"}:m);}
+export function passivesFor(p){if(!p.sequence)return MUTATIONS;return MUTATIONS.filter(m=>!COMPONENT_ONLY.has(m.id)).map(m=>m.id==="over"?{...m,name:"Pressure Conduits",desc:"+18% sound-wave travel speed per level",superName:"Supersonic Conduits",superDesc:"Sound-wave travel speed ×1.5"}:m.id==="offbeat"?{...m,name:"Offbeat Amplifier",desc:"+4% damage per level on offbeat eighth notes",superName:"Syncopated Current",superDesc:"Double offbeat damage bonus"}:m.id==="multi"?{...m,desc:"Every two levels add an emitter; total attack damage scales with the square root of emitter count",superDesc:"Nine emitters; all attacks deal 3× total damage"}:m);}
 export const SUPER_MUTATIONS=Object.fromEntries(MUTATIONS.map(m=>[m.id,[m.superName,m.superDesc,m.superApply]]));
 export const mutationLevel=(p,id)=>p.muts.filter(m=>m.id===id&&!m.super).length;
 const mastery=(p,id)=>p.muts.some(m=>m.id===id&&m.super);

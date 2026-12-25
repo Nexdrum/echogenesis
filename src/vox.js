@@ -1,9 +1,9 @@
 import {instrumentTimbre,applyInstrumentWave} from "./instrument-timbres.js";
-import {activeSequencePositions,noteAt,componentStats,instrumentBeatStats,describeComponent,drawDirectionalWave,componentTimbre} from "./sequence.js";
+import {activeSequencePositions,noteAt,componentStats,instrumentBeatStats,describeComponent,drawDirectionalWave,componentTimbre,multistrikeGain} from "./sequence.js";
 import {formLevels} from "./biology.js";
 import {themedHue} from "./metal.js";
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
-export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:76,range:470,interval:.25,speed:610};
+export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:158,range:470,interval:.25,speed:610};
 export function newVoxState(){return {open:0,front:0,active:false,waves:[],prey:[],jaw:0,finPhase:0,finDrive:0,finTurn:0,flashAt:-100,swallowAt:-100};}
 export function voxShape(x=0,y=0,active=true){x=clamp(Number(x)||0,-1,1);y=clamp(Number(y)||0,-1,1);const open=active?.28+.72*(y+1)/2:0,front=-x;return {open,front,active,halfAngle:.52+open*.72,rangeMul:1.10-.47*open,damageMul:1.13-.23*open,formants:[190+open*720,1440+front*(930-210*open)+open*100,2750+front*520],cutoff:420+4800*Math.pow(open,1.65)};}
 export function setVoxShape(p,x,y,active=true){const s=p.vox||(p.vox=newVoxState());Object.assign(s,voxShape(x,y,active));return s;}
@@ -126,7 +126,7 @@ export function fireVox(g,entry,base){
  if(!g._lineClear(p.x,p.y,x,y))return false;
  st.force=(st.force||100)*(1-.28*shape.front);st.bypass=Math.min(1,(st.bypass||0)+Math.max(0,shape.front)*.18);
  const count=Math.max(1,st.count||1),split=Math.min(3,Math.ceil(Math.log2(1+(note.component?.fission||0)))),half=clamp(shape.halfAngle+.035*(count-1),.45,1.38),range=st.reach*shape.rangeMul;
- const dmg=st.damage*shape.damageMul*energy*(1+.18*(count-1));
+ const dmg=st.damage*shape.damageMul*energy*multistrikeGain(count);
  s.waves.push({x,y,angle:a,half,r:0,max:range,speed:VOX_WEAPON.speed*(st.propagation||1),dmg,stats:st,hue:note.component?describeComponent(note.component).hue:322,hit:new Set()});
  // Fission on a vocal wave gives a slightly delayed trailing front, not a new glyph.
  if(split>0)s.waves.push({x,y,angle:a,half:half*.92,r:-24,max:range*.84,speed:VOX_WEAPON.speed*(st.propagation||1),dmg:dmg*.34*Math.sqrt(split),stats:{...st,component:null},hue:note.component?describeComponent(note.component).hue:322,hit:new Set()});
