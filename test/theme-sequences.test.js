@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {THEMES} from "../src/themes.js";
 import {FluxMusic,sequencePitch} from "../src/audio.js";
 import {newSequence,sequencePositions,THEME_SEQUENCE_PATTERNS,sequenceDegreeCount,SEQUENCE_PITCH_CHOICES,sequencePitchSlot,sequenceDegree,syncSequenceUnlocks,placeComponent} from "../src/sequence.js";
-test("twelve distinct, complete two-measure themes with original quarter-note unlocking",()=>{
+test("twelve distinct, complete two-measure themes with seven starting positions",()=>{
  const motifs=new Set();
  for(const t of THEMES){const p=THEME_SEQUENCE_PATTERNS[t.id].replace(/[^0-9]/g,"");assert.equal(p.length,32);assert.notEqual(p.slice(0,16),p.slice(16));motifs.add(p);
  const seq=newSequence({},t.id);assert.equal(seq.length,32);assert.deepEqual(seq.flatMap((n,i)=>n.enabled?[i]:[]),sequencePositions({}));assert.deepEqual(seq.map(n=>n.pitch),Array.from(p,Number).map(n=>n-1));}

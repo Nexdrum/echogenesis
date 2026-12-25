@@ -27,11 +27,19 @@ export function newComponent(id){const c=COMPONENTS.find(c=>c.id===id);return c?
 export function fuseComponents(a,b){const result={};for(const k of Object.keys(byKey)){const n=(a?.[k]||0)+(b?.[k]||0);if(n>0)result[k]=n;}return result;}
 const names={"inferno+venom":"Toxic Flame","inferno+vortex":"Firestorm","frost+rupture":"Glacial Shatter","chain+fission":"Chain Storm","echo+rupture":"Aftershock","parasite+venom":"Infection","rupture+vortex":"Implosion","fission+refraction":"Prismatic Cascade"};
 export function describeComponent(c){const keys=Object.keys(c||{}).filter(k=>byKey[k]&&c[k]>0).sort();if(!keys.length)return {name:"Pure Tone",glyph:"●",hue:166,detail:"Unmodified sound"};const label=keys.map(k=>byKey[k].name+(c[k]>1?" "+c[k]:"")).join(" + "),named=names[keys.join("+")];return {name:named||(keys.length===1?label:keys.length===2?label:"Hybrid · "+keys.length+" traits"),glyph:keys.length===1?byKey[keys[0]].glyph:"✣",hue:Math.round(keys.reduce((n,k)=>n+byKey[k].hue,0)/keys.length),detail:label};}
-export function sequencePositions(profile){const n=cap(new Set(profile?.achievements||[]).size,0,12),out=[0,4,8,12];for(let j=0;j<Math.min(n,4);j++)out.push(2+j*4);for(let j=0;j<Math.min(Math.max(n-4,0)*2,8);j++)out.push(1+j*2);for(let j=0;j<Math.max(0,n-8)*4;j++)out.push(16+[0,4,8,12,2,6,10,14,1,3,5,7,9,11,13,15][j]);return out.sort((a,b)=>a-b);}
+// Start with every rhythmic layer represented in beat one, plus the
+// remaining quarter notes. Preserve all old achievement entitlements.
+export function sequencePositions(profile){
+ const n=cap(new Set(profile?.achievements||[]).size,0,12),out=[0,1,2,3,4,8,12];
+ const remaining=[6,10,14,5,7,9,11,13,15];
+ out.push(...remaining.slice(0,n>=8?9:Math.min(n,7)));
+ for(let j=0;j<Math.max(0,n-8)*4;j++)out.push(16+[0,4,8,12,2,6,10,14,1,3,5,7,9,11,13,15][j]);
+ return out.sort((a,b)=>a-b);
+}
 // The loop length is independent of permanent slot unlocks and the stored notes.
 export function activeSequencePositions(player,profile){const positions=sequencePositions(profile);return player?.secondMeasureEnabled===false?positions.filter(i=>i<16):positions;}
-// Each theme has a two-measure motif. Downbeats form a viable phrase before
-// subdivision unlocks; overflow pitch slots adapt to the current scale's octave.
+// Each theme has a two-measure motif. Beat one has every subdivision;
+// overflow pitch slots adapt to the current scale's octave.
 export const THEME_SEQUENCE_PATTERNS=Object.freeze({
  original:"1111 3333 5555 3333 | 1112 3333 5554 3337",
  metal:"1161 1611 4111 1112 | 1161 1611 5111 1112",

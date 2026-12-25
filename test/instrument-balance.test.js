@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {weaponStats} from "../src/game.js";
-import {newSequence,fireCornu,multistrikeGain} from "../src/sequence.js";
+import {newSequence,fireCornu,multistrikeGain,sequencePositions} from "../src/sequence.js";
 import {newArcoState,arcoCombat} from "../src/arco.js";
 import {newVoxState,setVoxShape,fireVox} from "../src/vox.js";
 import {newPolyState,polyStep,polyWave,polyImpact} from "../src/polyrhythm.js";
@@ -22,7 +22,7 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
   const p={weaponId:"cornu",x:0,y:0,r:20,sequence:newSequence()},g={player:p,aim:{x:1,y:0},music:{},shots:[],time:1,_lineClear:()=>true};
   const roots=Array.from({length:9},(_,id)=>({x:0,y:0,id}));
   assert.ok(fireCornu(g,entry,base(155,count),roots));assert.equal(g.shots.length,count);
-  close(g.shots.reduce((s,q)=>s+q.dmg,0),155*gain);
+  close(g.shots.reduce((s,q)=>s+q.dmg,0),155*gain*Math.pow(4/7,.55));
   const arco=newArcoState(),hits=[],ag={player:{x:0,y:0},music:{},rings:[],critters:[{x:5,y:0,r:10,mass:100}],_lineClear:()=>true,_weaponHit(e,d){hits.push(d);}};
   arco.sounding.fill(true);arco.level=1;arco.plucks.push(0,1,2);
   for(const [id,step] of [[1,0],[2,2],[3,1]])arcoCombat(ag,arco,base(45,count),.01,{id,step,period:.5});
@@ -32,7 +32,7 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
   const vp={weaponId:"vox",x:0,y:0,r:20,face:0,sequence:newSequence(),vox:newVoxState()},vg={player:vp,music:{},_lineClear:()=>true};
   for(const y of [-1,1]){
    setVoxShape(vp,0,y);assert.ok(fireVox(vg,entry,base(158,count)));
-   close(vp.vox.waves.at(-1).dmg,158*(1.13-.23*vp.vox.open)*gain);
+   close(vp.vox.waves.at(-1).dmg,158*(1.13-.23*vp.vox.open)*gain*Math.pow(4/7,.55));
   }
   const poly=newPolyState(),pg={poly,player:{weaponId:"polyrhythm",x:0,y:0},music:{},shots:[],rings:[],critters:[{x:100,y:0,r:10,mass:100}],_lineClear:()=>true};
   for(const [style,step,mul] of [["heavy",0,1.55],["hybrid",2,1.1],["rapid",1,.85]]){
@@ -78,4 +78,26 @@ test("radial reach at maximum Extended Nerves equals former starting radius; Vox
  }
  assert.equal(weaponStats({weaponId:"vox",muts:[],sequence:newSequence()}).reach,400);
  assert.equal(weaponStats({weaponId:"polyrhythm",muts:[],sequence:newSequence()}).reach,650);
+});
+
+test("fresh sequencer enables all three Arco and colony layers; achievement growth preserves prior unlocks",()=>{
+ const seq=newSequence(),counts=[0,0,0],s=newArcoState(),hits=[],g={player:{x:0,y:0,sequence:seq,weaponId:"arco"},music:{ctx:{}},rings:[],critters:[{x:5,y:0,r:1,mass:1}],_lineClear:()=>true,_weaponHit(e,d){hits.push(d);}};
+ s.sounding.fill(true);s.level=1;
+ const poly=newPolyState(),pg={...g,player:{...g.player,weaponId:"polyrhythm"},poly,shots:[]};
+ for(const style of ["heavy","hybrid","rapid"])poly.turrets.push({style,x:0,y:0,accuracy:1});
+ for(let step=0;step<16;step++){
+  const entry={id:step+1,step,bar:0,period:.5},before=s.waves.length+hits.length,shots=pg.shots.length;
+  arcoCombat(g,s,base(45,1),.016,entry);polyStep(pg,entry,base(56,1));
+  assert.equal(s.waves.length+hits.length-before,seq[step].enabled?1:0);
+  assert.equal(pg.shots.length-shots,seq[step].enabled?1:0);
+  if(seq[step].enabled)counts[step%4===0?0:step%2===0?1:2]++;
+ }
+ assert.deepEqual(counts,[4,1,2]);assert.equal(pg.shots.length,7);
+ for(let n=0;n<=12;n++){
+  const profile={achievements:Array.from({length:n},(_,i)=>"slot"+i)},slots=sequencePositions(profile),old=[0,4,8,12];
+  for(let j=0;j<Math.min(n,4);j++)old.push(2+j*4);
+  for(let j=0;j<Math.min(Math.max(n-4,0)*2,8);j++)old.push(1+j*2);
+  for(let j=0;j<Math.max(0,n-8)*4;j++)old.push(16+[0,4,8,12,2,6,10,14,1,3,5,7,9,11,13,15][j]);
+  assert.ok(old.every(i=>slots.includes(i)));assert.equal(slots.length,n<8?7+n:n===8?16:16+(n-8)*4);
+ }
 });
