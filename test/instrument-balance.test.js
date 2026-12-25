@@ -25,10 +25,10 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
   close(g.shots.reduce((s,q)=>s+q.dmg,0),155*gain);
   const arco=newArcoState(),hits=[],ag={player:{x:0,y:0},music:{},rings:[],critters:[{x:5,y:0,r:10,mass:100}],_lineClear:()=>true,_weaponHit(e,d){hits.push(d);}};
   arco.sounding.fill(true);arco.level=1;arco.plucks.push(0,1,2);
-  arcoCombat(ag,arco,base(45,count),.01,entry);
+  for(const [id,step] of [[1,0],[2,2],[3,1]])arcoCombat(ag,arco,base(45,count),.01,{id,step,period:.5});
   assert.equal(arco.waves.filter(w=>w.pizzicato).length,3);
-  for(const w of arco.waves)close(w.dmg,45*(w.pizzicato?.16:w.string===0?.85:.65)*gain);
-  close(hits[0],45*.58*gain);
+  for(const w of arco.waves)close(w.dmg,45*(w.pizzicato?.16:w.string===0?.85*.5/.18:.65*.25/.18)*gain);
+  close(hits[0],45*.58*gain*.5/.18);
   const vp={weaponId:"vox",x:0,y:0,r:20,face:0,sequence:newSequence(),vox:newVoxState()},vg={player:vp,music:{},_lineClear:()=>true};
   for(const y of [-1,1]){
    setVoxShape(vp,0,y);assert.ok(fireVox(vg,entry,base(158,count)));
@@ -46,4 +46,36 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
    close(direct.dmg,56*mul*gain);close(amp.dmg,direct.dmg*.5);close(amp.max,direct.max*.5);
   }
  }
+});
+
+test("Arco's three bowed strings partition the enabled grid and preserve each full-coverage DPS",()=>{
+ const profile={achievements:Array.from({length:12},(_,i)=>"slot"+i)};
+ for(const period of [.33,.5,.75]){
+  const s=newArcoState(),seq=newSequence(profile),hits=[],g={player:{x:0,y:0,sequence:seq},meta:{profile},music:{ctx:{}},rings:[],critters:[{x:5,y:0,r:1,mass:1}],_lineClear:()=>true,_weaponHit(e,d){hits.push(d);}};
+  seq.forEach(n=>n.enabled=true);s.sounding.fill(true);s.level=1;
+  const sums=[0,0,0],counts=[0,0,0],st=base(45,9);
+  for(let step=0;step<32;step++){
+   const entry={id:step+1,step:step%16,bar:Math.floor(step/16),period},old=s.waves.length,h=hits.length;
+   arcoCombat(g,s,st,.016,entry);arcoCombat(g,s,st,.016,entry);
+   const i=step%4===0?0:step%2===0?1:2;
+   assert.equal(s.waves.length-old,i===1?0:1);assert.equal(hits.length-h,i===1?1:0);
+   sums[i]+=i===1?hits.at(-1):s.waves.at(-1).dmg;counts[i]++;
+  }
+  assert.deepEqual(counts,[8,8,16]);
+  for(let i=0;i<3;i++)close(sums[i]/(8*period),45*[.85,.58,.65][i]*3/.18);
+  const old=s.waves.length;seq[0].enabled=false;arcoCombat(g,s,st,.016,{id:33,step:0,bar:0,period});assert.equal(s.waves.length,old);
+  s.sounding[2]=false;arcoCombat(g,s,st,.016,{id:34,step:1,bar:0,period});assert.equal(s.waves.length,old);
+ }
+});
+test("radial reach at maximum Extended Nerves equals former starting radius; Vox remains broad",()=>{
+ for(const mult of [1,3]){
+  const st={...base(45,1),reach:650*mult},s=newArcoState(),g={player:{x:0,y:0},music:{},rings:[],critters:[],_lineClear:()=>true};
+  s.sounding.fill(true);s.level=1;s.plucks.push(0);
+  for(const [id,step] of [[1,0],[2,2],[3,1]])arcoCombat(g,s,st,.016,{id,step,period:.5});
+  close(s.waves[0].max,130*mult/3);close(s.waves[1].max,403*mult/3);close(s.waves[2].max,546*mult/3);close(g.rings[0].r/.91,279.5*mult/3);
+  g.poly=newPolyState();g.poly.amp={x:0,y:0};
+  for(const [pad,r] of [["kick",377],["snare",279.5]]){polyWave(g,pad,st);const [w,amp]=g.poly.waves.slice(-2);close(w.max,r*mult/3);close(amp.max,w.max*.5);}
+ }
+ assert.equal(weaponStats({weaponId:"vox",muts:[],sequence:newSequence()}).reach,400);
+ assert.equal(weaponStats({weaponId:"polyrhythm",muts:[],sequence:newSequence()}).reach,650);
 });

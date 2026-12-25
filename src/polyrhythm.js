@@ -69,7 +69,7 @@ export function polyStep(g,entry,stats){
 }
 export function polyWave(g,pad,st){
  const p=g.player,state=g.poly||(g.poly=newPolyState());
- const wave={x:p.x,y:p.y,r:0,max:st.reach*(pad==="kick"?.58:.43),speed:(pad==="kick"?360:820)*(st.propagation||1),dmg:st.damage*(pad==="kick"?.4:.25)*multistrikeGain(st.count),stats:st,pad,hit:new Set()};
+ const wave={x:p.x,y:p.y,r:0,max:st.reach*(pad==="kick"?.58:.43)/3,speed:(pad==="kick"?360:820)*(st.propagation||1),dmg:st.damage*(pad==="kick"?.4:.25)*multistrikeGain(st.count),stats:st,pad,hit:new Set()};
  state.waves.push(wave);
  // Mirror each actual pad attack, not the sequencer or the previous measure.
  // Independent hit sets let both waves damage the same enemy if they overlap.

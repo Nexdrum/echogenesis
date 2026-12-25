@@ -3,7 +3,7 @@ import {activeSequencePositions,noteAt,componentStats,instrumentBeatStats,descri
 import {formLevels} from "./biology.js";
 import {themedHue} from "./metal.js";
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
-export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:158,range:470,interval:.25,speed:610};
+export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:158,range:400,interval:.25,speed:610};
 export function newVoxState(){return {open:0,front:0,active:false,waves:[],prey:[],jaw:0,finPhase:0,finDrive:0,finTurn:0,flashAt:-100,swallowAt:-100};}
 export function voxShape(x=0,y=0,active=true){x=clamp(Number(x)||0,-1,1);y=clamp(Number(y)||0,-1,1);const open=active?.28+.72*(y+1)/2:0,front=-x;return {open,front,active,halfAngle:.52+open*.72,rangeMul:1.10-.47*open,damageMul:1.13-.23*open,formants:[190+open*720,1440+front*(930-210*open)+open*100,2750+front*520],cutoff:420+4800*Math.pow(open,1.65)};}
 export function setVoxShape(p,x,y,active=true){const s=p.vox||(p.vox=newVoxState());Object.assign(s,voxShape(x,y,active));return s;}
