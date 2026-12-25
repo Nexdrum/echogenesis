@@ -18,7 +18,17 @@ export function analyzePattern(kick,snare){
  return {style:near[0],kick:[...kick],snare:[...snare],density:n,power:1,timing:exact?1:.85};
 
 }
-export const newPolyState=()=>({bars:new Map(),last:null,turrets:[],waves:[],amp:null});
+export const POLY_EGG_DISSOLVE=.65;
+export const newPolyState=()=>({bars:new Map(),last:null,turrets:[],waves:[],amp:null,retiring:[]});
+// Only a snapshot of the shell remains. It is never a member of the live
+// turret list and cannot be scheduled, target prey, or mirror a drum hit.
+function retireEgg(state,q,time,amp=false){
+ if(!q)return;const retiring=state.retiring||(state.retiring=[]);
+ retiring.push({...q,stats:q.stats?{...q.stats}:undefined,amp,retiredAt:Number.isFinite(time)?time:0});
+ if(retiring.length>12)retiring.splice(0,retiring.length-12);
+}
+function pruneRetiring(state,time){if(Number.isFinite(time)&&state.retiring)state.retiring=state.retiring.filter(q=>time-q.retiredAt<POLY_EGG_DISSOLVE);}
+export function polyEggFade(q,time){return Number.isFinite(q.retiredAt)?Math.max(0,1-Math.max(0,time-q.retiredAt)/POLY_EGG_DISSOLVE)**1.4:1;}
 // The three earned colonies follow the swimmer into a new arena or chamber;
 // only the local position, old attacks and incomplete drum bar reset.
 export function carryPolyState(previous,player){const next=newPolyState();if(player?.weaponId==="polyrhythm"){next.turrets=(previous?.turrets||[]).filter(q=>!q.fallback).map(q=>({...q,x:player.x,y:player.y,phase:0,firedAt:undefined}));if(previous?.amp)next.amp={x:player.x,y:player.y,firedAt:undefined,pad:null};}return next;}
@@ -31,13 +41,13 @@ export function recordPolyHit(state,entry,pad,accuracy){
 }
 export function polyStep(g,entry,stats){
  if(!entry||!Number.isFinite(entry.id))return;
- const state=g.poly||(g.poly=newPolyState());if(state.last?.id===entry.id){g.music.syncPolyTurrets?.(g);return;}
+ const state=g.poly||(g.poly=newPolyState());pruneRetiring(state,g.time);if(state.last?.id===entry.id){g.music.syncPolyTurrets?.(g);return;}
  const key=entry.id-entry.step,old=state.last&&state.last.id-state.last.step;
  // A single stationary amplifier is planted on each downbeat, independently of rhythm grading.
- if(g.player.weaponId==="polyrhythm"&&((old===null&&entry.step===0)||(old!==null&&old!==key))){state.amp={x:g.player.x,y:g.player.y,firedAt:undefined,pad:null};}
+ if(g.player.weaponId==="polyrhythm"&&((old===null&&entry.step===0)||(old!==null&&old!==key))){retireEgg(state,state.amp,g.time,true);state.amp={x:g.player.x,y:g.player.y,firedAt:undefined,pad:null};}
  if(old!==null&&old!==key){
   const bar=state.bars.get(old)||{kick:Array(16).fill(0),snare:Array(16).fill(0)},pattern=analyzePattern(bar.kick,bar.snare);
-  if(pattern&&g.player.weaponId==="polyrhythm"){const acc=[...bar.kick,...bar.snare].filter(Boolean);const colony={...pattern,x:g.player.x,y:g.player.y,age:0,accuracy:acc.length?acc.reduce((a,b)=>a+b,0)/acc.length:1,stats:{...stats},phase:0};const existing=state.turrets.findIndex(q=>q.style===pattern.style);if(existing>=0)state.turrets[existing]=colony;else state.turrets.push(colony);}
+  if(pattern&&g.player.weaponId==="polyrhythm"){const acc=[...bar.kick,...bar.snare].filter(Boolean);const colony={...pattern,x:g.player.x,y:g.player.y,age:0,accuracy:acc.length?acc.reduce((a,b)=>a+b,0)/acc.length:1,stats:{...stats},phase:0};const existing=state.turrets.findIndex(q=>q.style===pattern.style);if(existing>=0){retireEgg(state,state.turrets[existing],g.time);state.turrets[existing]=colony;}else state.turrets.push(colony);}
   for(const k of state.bars.keys())if(k<key)state.bars.delete(k);
  }
  state.last=entry;
@@ -66,7 +76,7 @@ export function polyWave(g,pad,st){
  if(state.amp){const a=state.amp;state.waves.push({...wave,x:a.x,y:a.y,max:wave.max*.5,dmg:wave.dmg*.5,hit:new Set(),amp:true});a.firedAt=Number.isFinite(g.time)?g.time:0;a.pad=pad;}
 }
 export function updatePolyWaves(g,dt){
- const state=g.poly;if(!state)return;
+ const state=g.poly;if(!state)return;pruneRetiring(state,g.time);
  for(let i=state.waves.length-1;i>=0;i--){const w=state.waves[i],prev=w.r;w.r=Math.min(w.max,w.r+w.speed*dt);
   for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
   if(w.r>=w.max)state.waves.splice(i,1);
@@ -87,50 +97,50 @@ export function polyOrganGeometry(q,time=0){
  pierce=cap(finite(st.pierce,0),0,6),count=Math.round(cap(finite(st.count,1),1,9)),
  elapsed=Number.isFinite(q.firedAt)?Math.max(0,time-q.firedAt):Infinity,
  flash=Math.max(0,1-elapsed/.19),breath=1+.022*Math.sin(time*(3+rate*2)),
- core=(17+damage*1.15)*breath*(1-.12*flash),pool=43+reach*8,
+ core=(7.6+damage*.52)*breath*(1-.08*flash),pool=core*1.28+reach*.48,
  poreRadius=count===1?core*.14:Math.min(core*.11,core*.55*Math.sin(Math.PI/count)*.45);
  const pores=Array.from({length:count},(_,i)=>{const a=-Math.PI/2+i*Math.PI*2/count,orbit=count===1?0:core*.55;return {x:Math.cos(a)*orbit,y:Math.sin(a)*orbit,r:poreRadius};});
- return {core,pool,pores,flash,damage,rate,reach,pierce,fade:1};
+ return {core,pool,pores,flash,damage,rate,reach,pierce,fade:polyEggFade(q,time)};
 }
 export function drawPoly(c,state,time=0){
  if(!state)return;
  const tau=Math.PI*2;
  for(const w of state.waves){c.save();c.strokeStyle=w.pad==="kick"?"#ffd052":"#f563cd";c.globalAlpha=(w.amp?.62:.85)*(1-w.r/w.max*.75);c.lineWidth=(w.pad==="kick"?5:2)*(w.amp?.65:1);c.beginPath();c.arc(w.x,w.y,w.r,0,tau);c.stroke();c.restore();}
- if(state.amp){const a=state.amp,flash=Number.isFinite(a.firedAt)?Math.max(0,1-Math.max(0,time-a.firedAt)/.19):0;const color=a.pad==="kick"?"#ffd052":"#f563cd";c.save();c.translate(a.x,a.y);const disk=(r,fill)=>{c.beginPath();c.arc(0,0,r,0,tau);c.fillStyle=fill;c.fill();},ring=(r,stroke,width)=>{c.beginPath();c.arc(0,0,r,0,tau);c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};disk(28,"rgba(100,215,196,.12)");ring(28,"rgba(139,239,220,.6)",1.4);disk(16,"rgba(28,80,77,.8)");ring(16,"#8de4d3",1.5);ring(11,"#87cfc3",1.4);disk(6+3*flash,"#b8f1e5");if(flash){c.globalAlpha=flash;ring(21,color,2.5);disk(6+3*flash,color);}c.restore();}
- for(const q of state.turrets){
-  const st=q.stats||{},h=POLY_STYLES[q.style].hue,{core,pool,pores,flash,damage,rate,reach,pierce,fade}=polyOrganGeometry(q,time);
-  const col=(l,a=1,hue=h)=>"hsla("+hue+" 78% "+l+"% / "+a+")";
-  const disk=(r,fill)=>{c.beginPath();c.arc(0,0,r,0,tau);c.fillStyle=fill;c.fill();};
-  const ring=(r,stroke,width)=>{c.beginPath();c.arc(0,0,r,0,tau);c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};
+ // Egg shells are small and translucent, with a soft yolk/nucleus instead
+ // of a large targeting pool. Retired shells render behind new living eggs.
+ const disk=(x,y,r,fill)=>{c.beginPath();c.arc(x,y,Math.max(0,r),0,tau);c.fillStyle=fill;c.fill();};
+ const ring=(x,y,r,stroke,width)=>{c.beginPath();c.arc(x,y,Math.max(0,r),0,tau);c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};
+ const fluid=(x,y,r,h,opaque)=>{const col=(l,a)=>"hsla("+h+" 72% "+l+"% / "+a+")";if(!c.createRadialGradient)return col(58,.52);
+  const gr=c.createRadialGradient(x-r*.24,y-r*.32,0,x,y,r);gr.addColorStop(0,col(91,.60));gr.addColorStop(.42,col(64,opaque?.65:.37));gr.addColorStop(.78,col(42,opaque?.48:.24));gr.addColorStop(1,col(70,.24));return gr;};
+ const drawAmp=a=>{const fade=polyEggFade(a,time);if(fade<=0)return;const flash=Number.isFinite(a.firedAt)?Math.max(0,1-Math.max(0,time-a.firedAt)/.19):0,r=(8.4+.35*Math.sin(time*3))*(.84+.16*fade),h=a.pad==="kick"?46:320;
+  c.save();c.translate(a.x,a.y);c.globalAlpha=fade;
+  // Unfertilized egg: pale, homogeneous yolk, no embryo or firing pores.
+  disk(0,0,r,fluid(0,0,r,153,false));ring(0,0,r,"rgba(200,244,210,.72)",.85);
+  disk(.7,1,r*.63,fluid(.7,1,r*.63,58,true));disk(-r*.31,-r*.40,r*.15,"rgba(255,255,220,.55)");
+  if(flash>0)ring(0,0,r*(1.12+.30*(1-flash)),"hsla("+h+" 85% 74% / "+(.8*flash)+")",1.1);
+  c.restore();};
+ const drawColony=q=>{const st=q.stats||{},style=POLY_STYLES[q.style];if(!style)return;
+  const {core,pool,pores,flash,damage,rate,pierce,fade}=polyOrganGeometry(q,time);if(fade<=0)return;
+  const h=style.hue,scale=.84+.16*fade,r=pool*scale,n=core*scale,col=(l,a=1,hue=h)=>"hsla("+hue+" 78% "+l+"% / "+a+")";
   c.save();c.translate(q.x,q.y);c.globalAlpha=fade;
-  // A translucent round pool with perfectly concentric membranes.
-  const fluid=c.createRadialGradient(0,0,0,0,0,pool);
-  fluid.addColorStop(0,col(48,.25));fluid.addColorStop(.65,col(42,.17));fluid.addColorStop(.9,col(55,.10));fluid.addColorStop(1,col(65,.035));
-  disk(pool,fluid);ring(pool,col(70,.48),1.2);ring(pool*.84,col(64,.18),1);
-  if(reach>.05)ring(pool*.93,col(77,.24+Math.min(.28,reach*.09)),1.1);
-  if(flash>0)ring(core+(pool-core)*(1-flash),col(84,.75*flash),1.8);
-  // Single central circular tissue organ. No barrel, tendril, rotation or aiming part.
-  const tissue=c.createRadialGradient(0,0,0,0,0,core);
-  tissue.addColorStop(0,col(53+damage*5+flash*10,.92));tissue.addColorStop(.55,col(35+damage*4,.92));tissue.addColorStop(1,col(19,.96));
-  disk(core,tissue);ring(core,col(79,.85),1.5+damage*.45);
-  ring(core*.84,col(65,.35+damage*.10),.9+damage*.18);
-  // Fire-rate detail is a concentric membrane; breathing remains smooth.
-  if(rate>1.01)ring(core*.72,col(82,.23+.28*(.5+.5*Math.sin(time*(4+rate*4)))),.8);
-  // Multishot grows flush pores entirely within the core, evenly spaced and fixed.
-  for(const pore of pores){
-   c.beginPath();c.arc(pore.x,pore.y,pore.r,0,tau);c.fillStyle=col(16,.88);c.fill();
-   c.strokeStyle=col(88,.72+.22*flash);c.lineWidth=.75;c.stroke();
-   c.beginPath();c.arc(pore.x,pore.y,pore.r*.43,0,tau);c.fillStyle=col(87,.42+.5*flash);c.fill();
-  }
-  // Other offensive mutations color concentric tissue layers, not appendages.
-  if(st.poison>0)ring(core*.96,col(72,.65,115),1);
-  if(st.slow>0)ring(core*.90,col(80,.58,200),1);
-  if(st.drain>0)ring(core*.32,col(73,.64,344),1);
-  if(st.resonance>0)ring(core*.41,col(82,.62,275),.9);
-  if(st.crit>0)ring(core*.23,col(86,.48,46),.9);
-  if(pierce>0||st.bypass>0){ring(core*.18,col(92,.8),1+Math.min(1,pierce*.12));ring(core*.12,col(95,.55),.65);}
-  c.restore();
- }
+  disk(0,0,r,fluid(0,0,r,h,false));ring(0,0,r,col(84,.78),.9);
+  // Embryo and yolk are visible through the chorion; no mechanical shell.
+  disk(.7,.6,n,fluid(.7,.6,n,h,true));ring(.7,.6,n*.88,col(72,.32),.6);
+  disk(-n*.33,-n*.36,n*.20,col(94,.46));
+  disk(0,0,n*.31,col(31,.62));ring(0,0,n*.34,col(82,.48),.65);
+  if(rate>1.01)ring(0,0,n*.73,col(83,.18+.22*(.5+.5*Math.sin(time*(4+rate*4)))),.65);
+  for(const pore of pores){const x=pore.x*scale,y=pore.y*scale,z=pore.r*scale;disk(x,y,z,col(20,.66));ring(x,y,z,col(88,.64+.25*flash),.5);disk(x,y,z*.47,col(90,.48+.45*flash));}
+  if(st.poison>0)ring(0,0,n*.96,col(72,.60,115),.65);
+  if(st.slow>0)ring(0,0,n*.88,col(80,.55,200),.65);
+  if(st.drain>0)ring(0,0,n*.35,col(73,.62,344),.65);
+  if(st.resonance>0)ring(0,0,n*.43,col(82,.59,275),.65);
+  if(st.crit>0)ring(0,0,n*.25,col(86,.48,46),.65);
+  if(pierce>0||st.bypass>0){ring(0,0,n*.20,col(92,.8),.75);ring(0,0,n*.12,col(95,.55),.5);}
+  if(flash>0)ring(0,0,r*(1.08+.24*(1-flash)),col(90,.76*flash),1.2);
+  c.restore();};
+ for(const q of state.retiring||[]){if(q.amp)drawAmp(q);else drawColony(q);}
+ if(state.amp)drawAmp(state.amp);
+ for(const q of state.turrets)drawColony(q);
 }
 // Polyrhythm is a distinct radial swimmer, not a directional weapon chassis.
 const PLAYER_PALETTES=Object.freeze({

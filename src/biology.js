@@ -157,7 +157,9 @@ export function advanceBodyRig(p,dt){
  const r=p.r||20;
  if(!p.bodyRig||Math.hypot(p.x-p.bodyRig.x,p.y-p.bodyRig.y)>Math.max(120,r*7))resetBodyRig(p);
  const rig=p.bodyRig,m=bodyMorph(p),h=clamp(dt||0,0,.08),a=Number.isFinite(p.face)?p.face:rig.angle,delta=angleDiff(a,rig.angle);
- rig.angle+=delta*(1-Math.exp(-h*7));rig.turn+=(delta-rig.turn)*(1-Math.exp(-h*4));
+ const cornu=p.weaponId==="cornu";
+ // A sharp turn cannot instantly rotate the whole long Cornu spine.
+ const rotation=delta*(1-Math.exp(-h*7));rig.angle+=cornu?clamp(rotation,-h*4.2,h*4.2):rotation;rig.turn+=(delta-rig.turn)*(1-Math.exp(-h*4));
  const speed=Math.hypot(p.vx||0,p.vy||0),prevSpeed=rig.previousSpeed??speed,accel=h>0?(speed-prevSpeed)/h:0;
  // Arm only at rest. A real displacement and rising scalar speed start
  // one brief propulsion response. Steering at speed cannot retrigger it.
@@ -181,6 +183,20 @@ export function advanceBodyRig(p,dt){
  for(let i=0;i<rig.nodes.length;i++){
   const q=rig.nodes[i],oldX=q.x,oldY=q.y;
   const actual=Math.atan2(q.y-prev.y,q.x-prev.x),carried=Number.isFinite(q.heading)?q.heading:actual;
+  if(cornu){
+   // Retain world-space tangent and angular velocity. The next joint follows
+   // the preceding joint, rather than every segment chasing the head at once.
+   const localLimit=i===0?.54:.31,globalLimit=1.26;
+   const target=heading+.24*drift*clamp(angleDiff(actual,heading),-.60,.60)+.12*angleDiff(rest,heading);
+   const error=angleDiff(target,carried),rate=(i===0?4.1:2.8),maxRate=i===0?3.2:2.25;
+   const desired=clamp(error*rate,-maxRate,maxRate),oldVelocity=q.angularVelocity||0;
+   const velocity=oldVelocity+(desired-oldVelocity)*(1-Math.exp(-h*9));
+   const next=carried+velocity*h,limited=rest+clamp(angleDiff(next,rest),-globalLimit,globalLimit);
+   const nextHeading=heading+clamp(angleDiff(limited,heading),-localLimit,localLimit);
+   q.angularVelocity=h>0?clamp(angleDiff(nextHeading,carried)/h,-maxRate,maxRate):oldVelocity;
+   heading=nextHeading;q.x=prev.x+Math.cos(heading)*length;q.y=prev.y+Math.sin(heading)*length;
+   q.heading=heading;q.px=oldX;q.py=oldY;prev=q;continue;
+  }
   const target=rest+.55*angleDiff(heading,rest)+.40*drift*clamp(angleDiff(actual,rest),-.72,.72);
   const response=1+launch*Math.max(0,1.15-i*.40),diff=angleDiff(target,carried),next=carried+clamp(diff*(1-Math.exp(-h*(4.8+i*.08)*m.stiffness*response)),-h*4*response,h*4*response);
   const global=rest+clamp(angleDiff(next,rest),-.70,.70);
@@ -203,7 +219,8 @@ export function advanceBodyRig(p,dt){
   // Alternating left/right strokes propagate from the base toward the tip.
   // Root motion is subtle; distal segments have a larger excursion.
   const offset=rig.swimAmplitude*(.48+.52*u)*Math.sin(rig.swimPhase-i*.62);
-  const waveAngle=baseHeading+offset;
+  // Keep every rendered Cornu segment behind the body even at peak stroke.
+  const waveAngle=cornu?rest+clamp(angleDiff(baseHeading+offset,rest),-1.43,1.43):baseHeading+offset;
   q.drawX=drawPrev.x+Math.cos(waveAngle)*length;
   q.drawY=drawPrev.y+Math.sin(waveAngle)*length;
   drawPrev={x:q.drawX,y:q.drawY};
