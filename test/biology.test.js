@@ -35,23 +35,29 @@ test("drawn tail preserves exact segment lengths throughout propulsion",()=>{con
 
 test("guardian form descriptions reflect mode anatomy without changing effects",async()=>{const {formAnatomyDescription}=await import("../src/biology.js");assert.match(formAnatomyDescription({weaponId:"polyrhythm"},"serpentine"),/flagella/);assert.match(formAnatomyDescription({weaponId:"arco"},"serpentine"),/wings/);assert.match(formAnatomyDescription({weaponId:"arco"},"raptorial"),/both heads/);assert.match(formAnatomyDescription({weaponId:"scythe"},"serpentine"),/spine/);for(const weaponId of ["scythe","arco","polyrhythm"]){const p={weaponId,muts:Array(10).fill({id:"fins"}),forms:[],speedMul:1};const form=formsFor(p).find(x=>x.id==="serpentine");assert.ok(form);form.apply(p);assert.equal(p.speedMul,1.18);}});
 
-test("Cornu retains distal world-space motion, allows open bends and swims without changing link lengths",()=>{
+test("Cornu turns propagate without snapping and straighten promptly",()=>{
  const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
- let curled=false;
- for(const segments of [0,2,8]){
+ for(const segments of [0,2,8])for(const dt of [.008,.016,.033]){
   const p={kind:"player",weaponId:"cornu",x:0,y:0,r:20,face:0,vx:160,vy:0,forms:Array(segments).fill("serpentine"),muts:[]};resetBodyRig(p);
-  const h=.016,tip=p.bodyRig.nodes.at(-1),initial={x:tip.x,y:tip.y};p.face=Math.PI;p.vx=-160;p.x+=p.vx*h;advanceBodyRig(p,h);
-  assert.ok(Math.hypot(tip.x-initial.x,tip.y-initial.y)<p.r);
-  for(let i=0;i<300;i++){
-   if(i%40===0)p.face=[Math.PI,-Math.PI/2,0,Math.PI/2][Math.floor(i/40)%4];
-   p.vx=160*Math.cos(p.face);p.vy=160*Math.sin(p.face);p.x+=p.vx*h;p.y+=p.vy*h;advanceBodyRig(p,h);
-   const rig=p.bodyRig,rest=rig.angle+Math.PI,length=p.r*rig.morph.spacing;let prev={x:p.x+Math.cos(rest)*p.r*.69,y:p.y+Math.sin(rest)*p.r*.69},lead=rest;
-   for(const q of rig.nodes){const dx=q.drawX-prev.x,dy=q.drawY-prev.y,a=Math.atan2(dy,dx);assert.ok(Math.abs(Math.hypot(dx,dy)-length)<1e-6);assert.ok(Math.abs(angle(a,lead))<=1.101);if(Math.abs(angle(a,rest))>1.6)curled=true;lead=a;prev={x:q.drawX,y:q.drawY};}
-  }
-  p.face=0;p.vx=160;p.vy=0;let maxSwim=0;
-  for(let i=0;i<500;i++){p.x+=p.vx*h;advanceBodyRig(p,h);const q=p.bodyRig.nodes.at(-1);if(i>250)maxSwim=Math.max(maxSwim,Math.abs(q.drawY-q.y));}
-  assert.ok(p.bodyRig.swimAmplitude>.45);assert.ok(maxSwim>3);
-  p.vx=p.vy=0;for(let i=0;i<650;i++)advanceBodyRig(p,h);assert.ok(p.bodyRig.nodes.every(q=>Math.abs(q.drawY-p.y)<3));
+  let last=null,maxTurn=0,curled=false;
+  const step=(heading,speed=160)=>{
+   p.face=heading;p.vx=speed*Math.cos(heading);p.vy=speed*Math.sin(heading);p.x+=p.vx*dt;p.y+=p.vy*dt;advanceBodyRig(p,dt);
+   const rig=p.bodyRig,rest=rig.angle+Math.PI,L=p.r*rig.morph.spacing,angles=[];let prev={x:p.x+Math.cos(rest)*p.r*.69,y:p.y+Math.sin(rest)*p.r*.69},lead=rest;
+   for(const q of rig.nodes){const dx=q.drawX-prev.x,dy=q.drawY-prev.y,a=lead+angle(Math.atan2(dy,dx),lead);assert.ok(Math.abs(Math.hypot(dx,dy)-L)<1e-6);assert.ok(Math.abs(a-lead)<=.761);angles.push(a);if(Math.abs(a-rest)>1.6)curled=true;lead=a;prev={x:q.drawX,y:q.drawY};}
+   assert.ok(Math.max(rest,...angles)-Math.min(rest,...angles)<=2.781);
+   if(last)for(let j=0;j<angles.length;j++)maxTurn=Math.max(maxTurn,Math.abs(angle(angles[j],last[j]))/dt);
+   last=angles;
+  };
+  for(let t=0;t<3;t+=dt)step(t*8);
+  for(let t=0;t<3;t+=dt)step(24-t*11);
+  // Repeated abrupt changes of direction, including the angle wrap.
+  for(let t=0;t<2;t+=dt)step(Math.floor(t/.15)%2?Math.PI:0);
+  for(let t=0;t<1.3;t+=dt)step(0);
+  assert.ok(p.bodyRig.nodes.every(q=>Math.abs(angle(q.heading,Math.PI))<.05));
+  assert.ok(p.bodyRig.swimAmplitude>.45);
+  assert.ok(maxTurn<28);
+  if(segments===8)assert.ok(curled);
+  for(let t=0;t<1.3;t+=dt)step(0,0);
+  assert.ok(p.bodyRig.nodes.every(q=>Math.abs(q.drawY-p.y)<3));
  }
- assert.ok(curled);
 });

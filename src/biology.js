@@ -147,38 +147,33 @@ export function morphology(p){
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const unit=(x,y,fa=0)=>{const d=Math.hypot(x,y);return d>1e-6?{x:x/d,y:y/d}:{x:Math.cos(fa),y:Math.sin(fa)};};
-// Distance from a point to a closed segment; clearance is used only for
-// non-neighboring tissue, so the connected joints remain overlapping.
-function spinePointDistance(p,a,b){
- const dx=b.x-a.x,dy=b.y-a.y,t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/Math.max(1e-9,dx*dx+dy*dy),0,1);
- return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);
-}
-function spineSegmentsDistance(a,b,c,d){
- const cross=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
- if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)return 0;
- return Math.min(spinePointDistance(a,c,d),spinePointDistance(b,c,d),spinePointDistance(c,a,b),spinePointDistance(d,a,b));
-}
-// Keep the desired world-space tangent whenever it is safe. Search only
-// nearby headings when a thick segment would cross earlier tissue.
-function cornuSpineLink(points,desired,lead,length,p){
- const a=points.at(-1),n=points.length,base=lead+clamp(angleDiff(desired,lead),-1.10,1.10);
- const candidate=heading=>{
-  const b={x:a.x+Math.cos(heading)*length,y:a.y+Math.sin(heading)*length};
-  let clearance=n>2?spinePointDistance(p,a,b)-p.r*.74:Infinity;
-  for(let j=0;j<n-2;j++){
-   const gap=p.r*(.22+.12*(1-j/Math.max(1,n-2)));
-   clearance=Math.min(clearance,spineSegmentsDistance(a,b,points[j],points[j+1])-gap);
-  }
-  return {b,heading,clearance};
+// A short world-space tangent history propagates turning motion along the
+// spine with a finite delay. Angles are unwrapped, so crossing +/-pi cannot
+// flip a joint. Old turns expire instead of becoming trapped in the chain.
+function cornuTangentHistory(rig,oldAngle,h){
+ const history=rig.cornuHistory||(rig.cornuHistory=[{t:0,a:oldAngle}]);
+ const t=(rig.cornuClock||0)+h;rig.cornuClock=t;
+ if(h>0)history.push({t,a:rig.angle});
+ while(history.length>2&&history[1].t<t-.55)history.shift();
+ return lag=>{
+  const at=t-lag;let j=history.length-1;
+  while(j>0&&history[j].t>at)j--;
+  const a=history[j],b=history[j+1];if(!b||at<=a.t)return a.a+Math.PI;
+  return a.a+(b.a-a.a)*clamp((at-a.t)/Math.max(.000001,b.t-a.t),0,1)+Math.PI;
  };
- let best=candidate(base);if(best.clearance>=0)return best;
- for(let k=1;k<=22;k++)for(const sign of [-1,1]){
-  const h=base+sign*k*.10;if(Math.abs(angleDiff(h,lead))>1.10001)continue;
-  const q=candidate(h);if(q.clearance>=0)return q;if(q.clearance>best.clearance)best=q;
+}
+// Limit adjacent bending smoothly and constrain the total tangent span,
+// not each link relative to the head. The centerline remains monotone
+// along the bisector of its tangent range (< pi), hence cannot self-cross.
+// Open curls past 90 degrees remain possible; no discrete angle search.
+function cornuDrawHeadings(rig,rest,desired){
+ let lead=rest;const bends=[];
+ for(let i=0;i<desired.length;i++){
+  lead+=clamp(desired[i]-lead,i===0?-.76:-.60,i===0?.76:.60);bends.push(lead-rest);
  }
- // When the head itself moves into the spine, unwind the least-overlapping
- // direction rather than teleport or reverse the entire chain.
- return best;
+ const lo=Math.min(0,...bends),hi=Math.max(0,...bends),span=hi-lo;
+ const scale=span>2.78?2.78/span:1;
+ return bends.map(x=>rest+x*scale);
 }
 export function resetBodyRig(p){
  const m=morphology(p),a=Number.isFinite(p.face)?p.face:0,r=p.r||20,dx=Math.cos(a),dy=Math.sin(a),nodes=[];
@@ -192,7 +187,7 @@ export function advanceBodyRig(p,dt){
  const rig=p.bodyRig,m=bodyMorph(p),h=clamp(dt||0,0,.08),a=Number.isFinite(p.face)?p.face:rig.angle,delta=angleDiff(a,rig.angle);
  const cornu=p.weaponId==="cornu";
  // A sharp turn cannot instantly rotate the whole long Cornu spine.
- const rotation=delta*(1-Math.exp(-h*7));rig.angle+=cornu?clamp(rotation,-h*4.2,h*4.2):rotation;rig.turn+=(delta-rig.turn)*(1-Math.exp(-h*4));
+ const oldAngle=rig.angle,rotation=delta*(1-Math.exp(-h*7));rig.angle+=cornu?clamp(rotation,-h*7,h*7):rotation;rig.turn+=(delta-rig.turn)*(1-Math.exp(-h*4));
  const speed=Math.hypot(p.vx||0,p.vy||0),prevSpeed=rig.previousSpeed??speed,accel=h>0?(speed-prevSpeed)/h:0;
  // Arm only at rest. A real displacement and rising scalar speed start
  // one brief propulsion response. Steering at speed cannot retrigger it.
@@ -211,20 +206,15 @@ export function advanceBodyRig(p,dt){
  rig.nodes.length=m.segments;
  // A damped trailing spine. World-space drift contributes only while
  // moving, and global and local angular limits prevent accumulated whipping.
- const rest=rig.angle+Math.PI,drift=Math.min(1,speed/140);
+ const rest=rig.angle+Math.PI,drift=Math.min(1,speed/140),sampleCornu=cornu?cornuTangentHistory(rig,oldAngle,h):null;
  let prev=root,heading=rest;
  for(let i=0;i<rig.nodes.length;i++){
   const q=rig.nodes[i],oldX=q.x,oldY=q.y;
   const actual=Math.atan2(q.y-prev.y,q.x-prev.x),carried=Number.isFinite(q.heading)?q.heading:actual;
   if(cornu){
-   // Same passive world-space chain as Vox: the old link position supplies
-   // the pull, and each link follows the preceding tangent with a phase lag.
-   // Do not clamp the physical chain to the current head axis.
-   const u=(i+1)/rig.nodes.length,moving=clamp(speed/150,0,1);
-   const pull=Math.hypot(q.x-prev.x,q.y-prev.y)>.001?actual:carried;
-   const target=heading+angleDiff(pull,heading)*moving*(.38+.47*u);
-   const rate=i===0?13:5.8-3.1*u;
-   q.heading=carried+angleDiff(target,carried)*(1-Math.exp(-rate*h));
+   // Each link remembers a progressively older tangent. Long bodies
+   // retain more of a turn, but even the tip forgets it within .40 s.
+   q.heading=sampleCornu(Math.min(.40,.018+.028*(i+1)));
    q.x=prev.x+Math.cos(q.heading)*length;q.y=prev.y+Math.sin(q.heading)*length;
    q.px=oldX;q.py=oldY;prev=q;heading=q.heading;continue;
   }
@@ -244,21 +234,14 @@ export function advanceBodyRig(p,dt){
  rig.swimAmplitude+=(targetAmplitude-rig.swimAmplitude)*(1-Math.exp(-h*(burst>0?17:7)));
  rig.swimPhase=(rig.swimPhase+TAU*rig.swimRate*h)%TAU;
  rig.swimBurst=Math.max(0,burst-h/.65);
- let drawPrev=root,drawLead=rest;const drawPoints=[root];
+ let drawPrev=root;
+ const cornuHeadings=cornu?cornuDrawHeadings(rig,rest,rig.nodes.map((q,i)=>q.heading+rig.swimAmplitude*(.18+.82*(i+1)/rig.nodes.length)*Math.sin(rig.swimPhase-i*Math.min(.91,TAU*1.30/rig.nodes.length)))):null;
  for(let i=0;i<rig.nodes.length;i++){
   const q=rig.nodes[i],u=(i+1)/rig.nodes.length,baseHeading=q.heading;
   // Alternating left/right strokes propagate from the base toward the tip.
   // Root motion is subtle; distal segments have a larger excursion.
   const offset=rig.swimAmplitude*(cornu?(.18+.82*u):(.48+.52*u))*Math.sin(rig.swimPhase-i*(cornu?.91:.62));
-  let waveAngle=baseHeading+offset;
-  if(cornu){
-   // Only the root stays rear-facing. All distal links retain independent
-   // headings, even when they curl past 90 degrees relative to the head.
-   if(i===0)waveAngle=rest+clamp(angleDiff(waveAngle,rest),-.90,.90);
-   const link=cornuSpineLink(drawPoints,waveAngle,drawLead,length,p);
-   q.drawX=link.b.x;q.drawY=link.b.y;drawLead=link.heading;
-   drawPrev=link.b;drawPoints.push(link.b);continue;
-  }
+  const waveAngle=cornu?cornuHeadings[i]:baseHeading+offset;
   q.drawX=drawPrev.x+Math.cos(waveAngle)*length;
   q.drawY=drawPrev.y+Math.sin(waveAngle)*length;
   drawPrev={x:q.drawX,y:q.drawY};
