@@ -23,7 +23,7 @@ test("close preserves current choices and spending consumes exactly one credit",
 });
 test("component placements charge only on success, forms retain priority",()=>{
  const {g}=fixture();g.bankedMutationCount=2;g.bankedMutationChoices=[{id:"acid",name:"Venom",component:true}];assert.ok(g.openBankedMutation());const choice=g.pendingChoices[0];
- g.chooseMutation(choice,1);assert.equal(g.bankedMutationCount,2);assert.ok(g.pendingEvolve);
+ g.chooseMutation(choice,5);assert.equal(g.bankedMutationCount,2);assert.ok(g.pendingEvolve);
  g.chooseMutation(choice,0);assert.equal(g.bankedMutationCount,1);assert.equal(g.player.nodes,1);assert.equal(g.player.sequence[0].component.venom,1);
  g.formRewardPending=true;assert.equal(g.openBankedMutation(),false);assert.equal(g.bankedMutationCount,1);
 });
