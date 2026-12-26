@@ -69,9 +69,14 @@ test("Arco's three bowed strings partition the enabled grid and preserve each fu
 });
 test("radial reach at maximum Extended Nerves equals former starting radius; Vox remains broad",()=>{
  for(const mult of [1,3]){
-  const st={...base(45,1),reach:650*mult},s=newArcoState(),g={player:{x:0,y:0},music:{},rings:[],critters:[],_lineClear:()=>true};
-  s.sounding.fill(true);s.level=1;s.plucks.push(0);
+  const st={...base(45,1),reach:650*mult},s=newArcoState(),g={player:{x:0,y:0},music:{ctx:{}},rings:[],critters:[],_lineClear:()=>true};
+  // Sample pizzicato between grid slots, then measure all three bowed
+  // layers independently. A coincident onset must not double-fire.
+  s.plucks.push(0);arcoCombat(g,s,st,.016,null);
+  s.sounding.fill(true);s.level=1;
   for(const [id,step] of [[1,0],[2,2],[3,1]])arcoCombat(g,s,st,.016,{id,step,period:.5});
+  assert.equal(s.waves.length,3);assert.equal(g.rings.length,1);
+  assert.ok(s.waves[0].pizzicato);assert.equal(s.waves[1].string,0);assert.equal(s.waves[2].string,2);
   close(s.waves[0].max,130*mult/3);close(s.waves[1].max,403*mult/3);close(s.waves[2].max,546*mult/3);close(g.rings[0].r/.91,279.5*mult/3);
   g.poly=newPolyState();g.poly.amp={x:0,y:0};
   for(const [pad,r] of [["kick",377],["snare",279.5]]){polyWave(g,pad,st);const [w,amp]=g.poly.waves.slice(-2);close(w.max,r*mult/3);close(amp.max,w.max*.5);}
