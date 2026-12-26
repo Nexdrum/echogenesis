@@ -24,9 +24,10 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
   assert.ok(fireCornu(g,entry,base(155,count),roots));assert.equal(g.shots.length,count);
   close(g.shots.reduce((s,q)=>s+q.dmg,0),155*gain*Math.pow(4/7,.55));
   const arco=newArcoState(),hits=[],ag={player:{x:0,y:0},music:{},rings:[],critters:[{x:5,y:0,r:10,mass:100}],_lineClear:()=>true,_weaponHit(e,d){hits.push(d);}};
-  arco.sounding.fill(true);arco.level=1;arco.plucks.push(0,1,2);
+  arco.plucks.push(0,1,2);arcoCombat(ag,arco,base(45,count),.01,{id:0,step:3,period:.5});
+  arco.sounding.fill(true);arco.level=1;
   for(const [id,step] of [[1,0],[2,2],[3,1]])arcoCombat(ag,arco,base(45,count),.01,{id,step,period:.5});
-  assert.equal(arco.waves.filter(w=>w.pizzicato).length,3);
+  assert.equal(arco.waves.filter(w=>w.pizzicato).length,3);assert.equal(arco.waves.filter(w=>!w.pizzicato).length,2);assert.equal(hits.length,1);
   for(const w of arco.waves)close(w.dmg,45*(w.pizzicato?.16:w.string===0?.85*.5/.18:.65*.25/.18)*gain);
   close(hits[0],45*.58*gain*.5/.18);
   const vp={weaponId:"vox",x:0,y:0,r:20,face:0,sequence:newSequence(),vox:newVoxState()},vg={player:vp,music:{},_lineClear:()=>true};
