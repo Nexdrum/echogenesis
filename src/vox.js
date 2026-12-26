@@ -339,7 +339,7 @@ export function playVoxRest(m,entry,shape,when,output){
  if(v.mode==="inhale")return;
  const inhale=ensureVoxInhale(m,v,t);v.mode="inhale";v.lastScheduledTime=t;
  target(v.g.gain,0,t,.008);
- if(inhale){const s=shape?.formants?shape:voxShape(0,0);target(inhale.band.frequency,680+420*s.open,t,.025);target(inhale.gain.gain,.19*v.timbre.level,t,.018);}
+ if(inhale){const s=shape?.formants?shape:voxShape(0,0);target(inhale.band.frequency,680+420*s.open,t,.025);target(inhale.gain.gain,.095*v.timbre.level,t,.018);}
  return ()=>{}; // Release cancels the whole phrase, including future automation.
 }
 export function playVoxVoice(m,entry,midi,component,shape,when,output){

@@ -102,6 +102,17 @@ export function polyOrganGeometry(q,time=0){
  const pores=Array.from({length:count},(_,i)=>{const a=-Math.PI/2+i*Math.PI*2/count,orbit=count===1?0:core*.55;return {x:Math.cos(a)*orbit,y:Math.sin(a)*orbit,r:poreRadius};});
  return {core,pool,pores,flash,damage,rate,reach,pierce,fade:polyEggFade(q,time)};
 }
+// Short, gently flexing filaments on the egg chorion. Their roots stay
+// fixed, so stationary eggs read as living colonies rather than floating DNA.
+export function polyEggTendrils(r,time=0,flash=0){
+ const n=6,tau=Math.PI*2;
+ return Array.from({length:n},(_,i)=>{
+  const a=i*tau/n-Math.PI/2,len=r*(.65+.10*Math.sin(i*2.4))*(1+.10*flash);
+  const pt=(u)=>{const d=r*.92+len*u,side=r*.25*u*u*Math.sin(time*3.2+i*1.9-u*2.2);
+   return {x:Math.cos(a)*d-Math.sin(a)*side,y:Math.sin(a)*d+Math.cos(a)*side};};
+  return [pt(0),pt(.32),pt(.72),pt(1)];
+ });
+}
 export function drawPoly(c,state,time=0,theme="original"){
  if(!state)return;
  const tau=Math.PI*2;
@@ -112,9 +123,20 @@ export function drawPoly(c,state,time=0,theme="original"){
  const ring=(x,y,r,stroke,width)=>{c.beginPath();c.arc(x,y,Math.max(0,r),0,tau);c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};
  const fluid=(x,y,r,h,opaque)=>{const col=(l,a)=>"hsla("+h+" 72% "+l+"% / "+a+")";if(!c.createRadialGradient)return col(58,.52);
   const gr=c.createRadialGradient(x-r*.24,y-r*.32,0,x,y,r);gr.addColorStop(0,col(91,.60));gr.addColorStop(.42,col(64,opaque?.65:.37));gr.addColorStop(.78,col(42,opaque?.48:.24));gr.addColorStop(1,col(70,.24));return gr;};
+ const tendrils=(r,h,flash)=>{
+  c.lineCap="round";c.lineJoin="round";
+  for(const points of polyEggTendrils(r,time,flash)){
+   const [a,b,d,e]=points;
+   c.beginPath();c.moveTo(a.x,a.y);c.bezierCurveTo(b.x,b.y,d.x,d.y,e.x,e.y);
+   c.strokeStyle="hsla("+h+" 73% 69% / "+(.32+.12*flash)+")";c.lineWidth=Math.max(.85,r*.14);c.stroke();
+   c.beginPath();c.moveTo(a.x,a.y);c.bezierCurveTo(b.x,b.y,d.x,d.y,e.x,e.y);
+   c.strokeStyle="hsla("+h+" 82% 89% / "+(.58+.15*flash)+")";c.lineWidth=Math.max(.45,r*.055);c.stroke();
+  }
+ };
  const drawAmp=a=>{const fade=polyEggFade(a,time);if(fade<=0)return;const flash=Number.isFinite(a.firedAt)?Math.max(0,1-Math.max(0,time-a.firedAt)/.19):0,r=(8.4+.35*Math.sin(time*3))*(.84+.16*fade),h=a.pad==="kick"?46:320;
   c.save();c.translate(a.x,a.y);c.globalAlpha=fade;
   // Unfertilized egg: pale, homogeneous yolk, no embryo or firing pores.
+  tendrils(r,153,flash);
   disk(0,0,r,fluid(0,0,r,153,false));ring(0,0,r,"rgba(200,244,210,.72)",.85);
   disk(.7,1,r*.63,fluid(.7,1,r*.63,58,true));disk(-r*.31,-r*.40,r*.15,"rgba(255,255,220,.55)");
   // Keep the unfertilized yolk intact; theme structures belong to the chorion.
@@ -125,6 +147,7 @@ export function drawPoly(c,state,time=0,theme="original"){
   const {core,pool,pores,flash,damage,rate,pierce,fade}=polyOrganGeometry(q,time);if(fade<=0)return;
   const h=style.hue,scale=.84+.16*fade,r=pool*scale,n=core*scale,col=(l,a=1,hue=h)=>"hsla("+hue+" 78% "+l+"% / "+a+")";
   c.save();c.translate(q.x,q.y);c.globalAlpha=fade;
+  tendrils(r,h,flash);
   disk(0,0,r,fluid(0,0,r,h,false));ring(0,0,r,col(84,.78),.9);
   // Embryo and yolk are visible through the chorion; no mechanical shell.
   disk(.7,.6,n,fluid(.7,.6,n,h,true));ring(.7,.6,n*.88,col(72,.32),.6);

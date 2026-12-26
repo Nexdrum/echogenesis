@@ -100,7 +100,7 @@ const ui = {
     ui.toast("<b>ASCENSION COMPLETE</b> · "+(stats.labyrinthEligible?"Swim into Challenge the Labyrinth or Exit the Depths.":"Exit the Depths · future victories open the Labyrinth."));
   },
   exitDepths(){returnToMenu();},
-  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Polyrhythm conquered!"):"");$("labWinOverlay").hidden=false;},
+  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;},
 };
 
 const game = new Game(canvas, music, ui, meta);
@@ -324,7 +324,7 @@ for(let i=0;i<3;i++){const b=$("arcoPad"+i);let pointer=null;
 }
 addEventListener("keydown",e=>{if(!e.repeat&&["1","2","3"].includes(e.key)&&canPlay()&&game.player?.weaponId==="arco")game.setArcoString(Number(e.key)-1,true);});addEventListener("keyup",e=>{if(["1","2","3"].includes(e.key))game.setArcoString(Number(e.key)-1,false);});
 
- // Arco uses its own persistent layout, independent of Polyrhythm.
+ // Arco uses its own persistent layout, independent of Pulsus.
  function persistArcoLayout(){if(!saveArcoLayout(storage,arcoLayouts))$("arcoLayoutStatus").textContent="Arco layout could not be saved.";else $("arcoLayoutStatus").textContent="";}
  function refreshArcoEditor(){
   const section=$("arcoLayoutSection");section.hidden=!instrumentUnlocked("arco",meta.profile);if(section.hidden)return;

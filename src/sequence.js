@@ -1,6 +1,6 @@
 // Instrument-era run-local sequence and recursive biological components.
 // Legacy weapon IDs are retained as permanent unlock IDs for save compatibility.
-export const INSTRUMENTS=[{id:"cornu",name:"Cornu",glyph:"◉",hue:166,desc:"Wind · aim directional horn blasts and compose a repeating melody."},{id:"polyrhythm",name:"Polyrhythm",glyph:"♫",hue:276,desc:"Percussion · play kick and snare patterns to grow colonies."},{id:"arco",name:"Arco",glyph:"♪",hue:177,desc:"Strings · swim to bow, tap to pluck."},{id:"vox",name:"Vox",glyph:"◖",hue:322,secret:true,desc:"Voice · shape vowels, project frontal waves and swallow prey."}];
+export const INSTRUMENTS=[{id:"cornu",name:"Cornu",glyph:"◉",hue:166,desc:"Wind · aim directional horn blasts and compose a repeating melody."},{id:"polyrhythm",name:"Pulsus",glyph:"♫",hue:276,desc:"Percussion · play kick and snare patterns to grow colonies."},{id:"arco",name:"Arco",glyph:"♪",hue:177,desc:"Strings · swim to bow, tap to pluck."},{id:"vox",name:"Vox",glyph:"◖",hue:322,secret:true,desc:"Voice · shape vowels, project frontal waves and swallow prey."}];
 export const CORNU_WEAPON={id:"cornu",name:"Cornu",glyph:"◉",hue:166,damage:155,range:650,interval:.25,speed:700};
 export const COMPONENTS=[
  {id:"scythe",key:"rupture",name:"Rupture",glyph:"✹",hue:33,desc:"Impact erupts in a damaging area."},
