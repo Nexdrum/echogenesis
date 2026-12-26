@@ -1,5 +1,5 @@
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,multistrikeGain} from "./sequence.js";
-import {formLevels,instrumentMutationAnatomy} from "./biology.js";
+import {formLevels,instrumentMutationAnatomy,livingTissueAlpha} from "./biology.js";
 // Audible bar recorder and persistent rhythmic colonies.
 export const POLY_STYLES=Object.freeze({
  heavy:{name:"Half-time",hue:46,speed:360,r:12,damage:1.55},
@@ -192,7 +192,7 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
  const geom=polyPlayerGeometry(p,st,time,motionTime,beat),{body,damage,reach,rate,tissue,pods,flagella,kick,snare,both,forms,flagellaSegments,armorPlates,sensoryLobes,colonySacs,percussionRidges}=geom,
   [violet,cyan,sat,light]=PLAYER_PALETTES[theme]||PLAYER_PALETTES.original,
   r=Math.max(1,pNum(p.r,20)),sig=p.bioSignals||{},hit=pSat(pNum(sig.hit)),heal=pSat(pNum(sig.heal)),
-  col=(h,l,a=1,s=sat)=>"hsla("+h+" "+s+"% "+Math.min(96,Math.max(4,l))+"% / "+pSat(a)+")",
+  signal=(h,l,a=1,s=sat)=>"hsla("+h+" "+s+"% "+Math.min(96,Math.max(4,l))+"% / "+pSat(a)+")",col=(h,l,a=1,s=sat)=>signal(h,l,livingTissueAlpha(a),s),
   disk=(x,y,rr,fill)=>{c.beginPath();c.arc(x,y,rr,0,P_TAU);c.fillStyle=fill;c.fill();},
   ring=(rr,color,width)=>{c.beginPath();c.arc(0,0,rr,0,P_TAU);c.strokeStyle=color;c.lineWidth=width;c.stroke();},
   grad=(rr,stops)=>{const g=c.createRadialGradient(0,0,0,0,0,rr);for(const [pos,color] of stops)g.addColorStop(pos,color);return g;};
@@ -210,8 +210,9 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
  disk(0,0,aura,grad(aura,[[0,col(violet,light,.10)],[.7,col(304,60,.075)],[1,col(cyan,65,0)]]));
  ring(body*(1.09+.06*reach),col(violet,77,.17+.07*reach),.022);
  const G=id=>tissue[id].growth,S=id=>tissue[id].super;
- disk(0,0,body,grad(body,[[0,col(violet,light+13,.53)],[.61,col(violet,light,.55)],[.88,col(violet,light-10,.48)],[1,col(304,light+17,.30)]]));
- ring(body,col(violet,light+27,.88),.042+.10*G("membrane"));
+ disk(0,0,body,grad(body,[[0,col(violet,light+13,.42)],[.61,col(violet,light,.36)],[.88,col(violet,light-10,.30)],[1,col(304,light+17,.25)]]));
+ ring(body,col(violet,light+27,.65),.042);
+ if(G("membrane")){const g=G("membrane");ring(body*(.94-.07*g),col(violet,light+22,.30+.16*g),body*(.035+.09*g));}
  ring(body*.91,col(cyan,light+23,.29),.024);
  // Each Medusoid layer adds six translucent sensory lobes around the bell.
  for(const layer of sensoryLobes)for(const q of layer){const rr=.13*body;disk(q.x,q.y,rr,col(violet,light+10,.70));disk(q.x,q.y,rr*.78,col(cyan,80,.48));disk(q.x,q.y,rr*.32,col(cyan,94,.85));}
@@ -221,7 +222,7 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
  for(const pod of pods){
   const rr=pod.r;
   c.save();c.translate(pod.x,pod.y);
-  disk(0,0,rr,grad(rr,[[0,col(307,86,.78+.20*snare)],[.55,col(293,light+16,.70)],[1,col(violet,light-7,.64)]]));
+  disk(0,0,rr,grad(rr,[[0,col(307,86,.42+.15*snare)],[.55,col(293,light+16,.36)],[1,col(violet,light-7,.25)]]));
   ring(rr,col(302,87,.58+.35*snare+.18*G("multi")),.022+.025*G("multi"));
   disk(0,0,rr*(.42+.19*G("multi")),col(cyan,87,.48+.38*snare+.22*G("multi")));
   c.restore();
@@ -240,8 +241,8 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
  // Radial predatory ridges reinforce the percussion organ without creating a front.
  for(const layer of percussionRidges)for(const q of layer){const rr=Math.hypot(q.x,q.y);c.beginPath();c.moveTo(Math.cos(q.a-.12)*rr,Math.sin(q.a-.12)*rr);c.lineTo(Math.cos(q.a)*(rr+.12),Math.sin(q.a)*(rr+.12));c.lineTo(Math.cos(q.a+.12)*rr,Math.sin(q.a+.12)*rr);c.strokeStyle=col(violet,85,.90);c.lineWidth=.055;c.stroke();}
  const core=body*(.31+.115*G("muscle")+.025*forms.raptorial)*(1-.10*kick+.06*snare+.10*both);
- disk(0,0,core*1.20,col(violet,light-14,.84));ring(core*1.20,col(violet,79,.78),.028+damage*.008);
- disk(0,0,core,grad(core,[[0,col(cyan,94,.98,90)],[.42,col(cyan,72+damage*4,.96,86)],[1,col(cyan,34,.88,80)]]));
+ disk(0,0,core*1.20,col(violet,light-14,.28));ring(core*1.20,col(violet,79,.78),.028+damage*.008);
+ disk(0,0,core,grad(core,[[0,col(cyan,94,.42,90)],[.42,col(cyan,72+damage*4,.36,86)],[1,col(cyan,34,.25,80)]]));
  ring(core,col(cyan,91,.88),.028);ring(core*.60,col(cyan,93,.5+.32*(.5+.5*Math.sin(motionTime*(4+rate*2)))),.021);
  disk(0,0,core*.23,col(cyan,96,.88));
  // All new organs remain radial, aligned to the existing six chambers.
@@ -252,7 +253,7 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
   const a=i*P_TAU/6,at=(r,offset=0)=>[body*r*Math.cos(a+offset),body*r*Math.sin(a+offset)];
   if(G("muscle")){for(const off of [-.15,.15]){segment(...at(.32,off),...at(.60,off),col(25,79,.73+.18*G("muscle")),.035+.095*G("muscle"));}if(S("muscle"))disk(...at(.47),.068,col(25,94,.92));}
   if(G("conduit")){segment(...at(.42),...at(.86),col(49,88,.77),.025+.065*G("conduit"));disk(...at(.86),.033+.055*G("conduit"),col(49,94,.91));}
-  if(G("gill")){for(let j=0;j<3;j++){const rr=body*(.94-j*.075);c.beginPath();c.arc(0,0,rr,a-.16,a+.16);c.strokeStyle=col(176,85,.76+.15*G("gill"));c.lineWidth=.025+.052*G("gill");c.stroke();}}
+  if(G("gill")){const n=1+Math.min(3,Math.floor(tissue.gill.level/3));for(let j=0;j<n;j++){const rr=body*(.94-j*.075);c.beginPath();c.arc(0,0,rr,a-.16,a+.16);c.strokeStyle=col(176,85,.76+.15*G("gill"));c.lineWidth=.025+.052*G("gill");c.stroke();}}
   if(G("renewal")){const rr=.047+.096*G("renewal");disk(...at(.83,.26),rr,col(137,65,.86));disk(...at(.83,.26),rr*.43,col(145,94,.95));if(S("renewal"))disk(...at(.83,-.26),rr*.63,col(145,93,.91));}
   if(G("gut"))disk(...at(.50,.29),.043+.087*G("gut"),col(85,75,.85));
   if(G("precision"))disk(...at(.95,-.27),.035+.072*G("precision"),col(46,94,.91));
@@ -268,13 +269,13 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
  if(st.drain>0)ring(core*1.10,col(341,76,.65),.03);
  if(st.resonance>0)ring(core*1.35,col(282,86,.65),.022);
  if(st.crit>0)ring(core*.45,col(46,90,.50),.022);
- if(kick>0){ring(body*(1+.16*(1-kick)),col(46,82,kick*.90,95),.055);ring(body*.94,col(46,76,kick*.58,95),.035);}
- if(snare>0){ring(body*.73,col(320,83,snare*.92,96),.052);ring(core*1.2,col(320,89,snare*.8,96),.035);}
- if(both>0){disk(0,0,core*1.10,col(188,96,both*.83,90));ring(body*(1.03+.12*(1-both)),col(185,96,both*.92,90),.055);}
- if(hit>0)ring(body*1.04,col(350,78,.72*hit,90),.05);
- if(heal>0)ring(body*1.13,col(145,79,.68*heal,85),.04);
- if(sig.phase>0)ring(body*1.19,col(cyan,94,.6*sig.phase),.028);
- if(sig.dna>0)ring(body*.98,col(52,88,.48*sig.dna,85),.025);
+ if(kick>0){ring(body*(1+.16*(1-kick)),signal(46,82,kick*.90,95),.055);ring(body*.94,signal(46,76,kick*.58,95),.035);}
+ if(snare>0){ring(body*.73,signal(320,83,snare*.92,96),.052);ring(core*1.2,signal(320,89,snare*.8,96),.035);}
+ if(both>0){disk(0,0,core*1.10,signal(188,96,both*.83,90));ring(body*(1.03+.12*(1-both)),signal(185,96,both*.92,90),.055);}
+ if(hit>0)ring(body*1.04,signal(350,78,.72*hit,90),.05);
+ if(heal>0)ring(body*1.13,signal(145,79,.68*heal,85),.04);
+ if(sig.phase>0)ring(body*1.19,signal(cyan,94,.6*sig.phase),.028);
+ if(sig.dna>0)ring(body*.98,signal(52,88,.48*sig.dna,85),.025);
  c.restore();
 }
 

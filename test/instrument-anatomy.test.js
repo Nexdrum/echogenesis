@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {instrumentMutationAnatomy,INSTRUMENT_TISSUES,TRAIT_ANATOMY} from "../src/biology.js";
+import {instrumentMutationAnatomy,INSTRUMENT_TISSUES,TRAIT_ANATOMY,livingTissueAlpha} from "../src/biology.js";
 import {newArcoState,arcoGeometry,drawArcoPlayer} from "../src/arco.js";
 import {polyPlayerGeometry,drawPolyPlayer} from "../src/polyrhythm.js";
-import {newVoxState,voxFinGeometry,drawVoxPlayer} from "../src/vox.js";
+import {newVoxState,voxFinGeometry,drawVoxPlayer,voxJawGeometry} from "../src/vox.js";
 import {THEMES} from "../src/themes.js";
 const muts=(ids,n,superForm=false)=>ids.flatMap(id=>[...Array.from({length:n},()=>({id})),...(superForm?[{id,super:true}]:[])]);
 const player=m=>({x:0,y:0,r:20,face:0,forms:[],muts:m,vox:newVoxState()});
@@ -28,4 +28,17 @@ test("new tissue is visibly drawn from level one to super in every theme",()=>{
   const fresh=render(role,player([]),"original"),early=render(role,player(muts([id],1)),"original"),late=render(role,player(muts([id],10)),"original"),superForm=render(role,player(muts([id],10,true)),"original");
   assert.notEqual(fresh,early,role+" "+id+" level one");assert.notEqual(early,late,role+" "+id+" level ten");assert.notEqual(late,superForm,role+" "+id+" super");
  }
+});
+
+test("Cornu-like tissue alpha retains faint layers and softens formerly opaque fills",()=>{for(const a of [0,.1,.25,.36,.42])assert.equal(livingTissueAlpha(a),a);assert.ok(livingTissueAlpha(1)<.57);assert.ok(livingTissueAlpha(.86)<.54);});
+test("Vox jaw material coordinates track both actual mouth walls at every opening",()=>{
+ for(let j=0;j<=20;j++){const jaw=voxJawGeometry(j/20);for(let i=0;i<=80;i++){const x=-.48+1.58*i/80,q=jaw.section(x);assert.ok(q.outer>=q.inner&&q.inner>=0);
+ for(const u of [0,.2,.5,.8,1]){const a=jaw.point(x,u),b=jaw.point(x,u,-1);assert.ok(a[1]>=q.inner-1e-9&&a[1]<=q.outer+1e-9);assert.equal(a[0],b[0]);assert.equal(a[1],-b[1]);}}
+ assert.ok(Math.abs(jaw.point(1.1,.5)[1]-jaw.wide)<1e-9);}
+ assert.ok(voxJawGeometry(1).point(.8,.5)[1]>voxJawGeometry(0).point(.8,.5)[1]);
+});
+test("fully evolved Vox renders finite tissue through every mouth pose and fin stroke",()=>{
+ const p=player(muts(Object.keys(TRAIT_ANATOMY),10,true));p.forms=["carapace","colonial","serpentine","medusoid","raptorial"];p.vox.finDrive=1;
+ const c={createLinearGradient(){return {addColorStop(){}};}};for(const k of ["save","restore","translate","rotate","scale","beginPath","closePath","moveTo","lineTo","quadraticCurveTo","bezierCurveTo","arc","ellipse","fill","stroke"])c[k]=(...v)=>assert.ok(v.every(Number.isFinite));
+ for(const t of THEMES)for(let i=0;i<=10;i++){p.vox.jaw=i/10;p.vox.finPhase=i*.6;drawVoxPlayer(c,p,{count:9,damage:158,reach:400},i*.1,t.id);}
 });

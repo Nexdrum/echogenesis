@@ -1,6 +1,6 @@
 import {instrumentTimbre,applyInstrumentWave} from "./instrument-timbres.js";
 import {activeSequencePositions,noteAt,componentStats,instrumentBeatStats,describeComponent,drawDirectionalWave,componentTimbre,multistrikeGain} from "./sequence.js";
-import {formLevels,instrumentMutationAnatomy} from "./biology.js";
+import {formLevels,instrumentMutationAnatomy,livingTissueAlpha} from "./biology.js";
 import {themedHue} from "./metal.js";
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:158,range:400,interval:.25,speed:610};
@@ -148,22 +148,45 @@ export function drawVoxWaves(c,p,time,theme){
   drawDirectionalWave(c,{x:w.x+Math.cos(w.angle)*offset,y:w.y+Math.sin(w.angle)*offset,r:Math.max(1,w.r*Math.sin(w.half)),waveDepth:depth,angle:w.angle,stats:w.stats,organ:"vox",waveFade:Math.max(.12,1-w.r/w.max*.75)},themedHue(w.hue,theme),time);
  }
 }
+// Same curves as the moving body and intake. u=0 is the inner lip;
+// u=1 is the outer skin. Attached tissue uses material coordinates.
+export function voxJawGeometry(open=0){
+ const wide=.12+.86*clamp(Number(open)||0,0,1),cache=new Map();
+ const cubic=(a,b,c,d,t)=>{const v=1-t;return v*v*v*a+3*v*v*t*b+3*v*t*t*c+t*t*t*d;};
+ const quad=(a,b,c,t)=>{const v=1-t;return v*v*a+2*v*t*b+t*t*c;};
+ const solve=(x,fn)=>{let lo=0,hi=1;for(let i=0;i<14;i++){const mid=(lo+hi)/2;if(fn(mid)<x)lo=mid;else hi=mid;}return (lo+hi)/2;};
+ function section(x){
+  x=clamp(x,-.48,1.10);if(cache.has(x))return cache.get(x);
+  const t=solve(x,v=>cubic(-.48,-.13,.50,1.10,v)),outer=x===1.10?wide:x===-.48?.53:cubic(.53,.75,.88,wide,t);
+  const q=x<=.12?0:solve(x,v=>quad(.12,.15,1.10,v)),inner=x===1.10?wide:quad(0,wide*.74,wide,q);
+  const result={x,inner,outer:Math.max(inner,outer),thickness:Math.max(0,outer-inner)};cache.set(x,result);return result;
+ }
+ const point=(x,u,side=1)=>{const q=section(x);return [q.x,side*(q.inner+q.thickness*u)];};
+ return {wide,section,point};
+}
 // Top-down filter-feeding shark: translucent cartilage, paired gills, broad jaw,
 // flexible swimming tail. The same opening variable drives the swallow geometry.
 export function drawVoxPlayer(c,p,st,time,theme){
- const s=p.vox||newVoxState(),r=p.r,forms=formLevels(p),tissue=instrumentMutationAnatomy(p),h=themedHue(322,theme),open=s.jaw??s.open??0,wide=.12+.86*open,
+ const s=p.vox||newVoxState(),r=p.r,forms=formLevels(p),tissue=instrumentMutationAnatomy(p),h=themedHue(322,theme),open=s.jaw??s.open??0,jaw=voxJawGeometry(open),wide=jaw.wide,
  speed=Math.min(1,Math.hypot(p.vx||0,p.vy||0)/180),phase=p.bodyRig?.swimPhase??time*5,tail=Math.sin(phase)*.30*speed,
- flash=clamp(1-(time-s.flashAt)/.18,0,1),eat=clamp(1-(time-s.swallowAt)/.32,0,1),col=(l,alpha)=>"hsla("+h+",64%,"+l+"%,"+alpha+")";
+ flash=clamp(1-(time-s.flashAt)/.18,0,1),eat=clamp(1-(time-s.swallowAt)/.32,0,1),col=(l,alpha)=>"hsla("+h+",64%,"+l+"%,"+livingTissueAlpha(alpha)+")";
  c.save();c.translate(p.x,p.y);c.rotate(p.face||0);c.scale(r,r);c.lineJoin="round";c.lineCap="round";c.globalAlpha=p.iframes>0?.72:1;
  const membrane=(fill,stroke,width=.035)=>{c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=width;c.stroke();};
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
  const ellipse=(x,y,rx,ry,fill,stroke,width=.025)=>{c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
+ const G=id=>tissue[id].growth,S=id=>tissue[id].super,tone=(h,l,a)=>"hsla("+themedHue(h,theme)+",64%,"+l+"%,"+livingTissueAlpha(a)+")";
+ const jp=(side,x,u)=>jaw.point(x,u,side);
+ const jawCurve=(side,a,b,d,color,width)=>{c.beginPath();c.moveTo(...jp(side,...a));
+  for(let i=1;i<=10;i++){const t=i/10,v=1-t,x=v*v*a[0]+2*v*t*b[0]+t*t*d[0],u=v*v*a[1]+2*v*t*b[1]+t*t*d[1];c.lineTo(...jp(side,x,u));}
+  c.strokeStyle=color;c.lineWidth=width;c.stroke();};
+ const jawCell=(side,x,u,rx,ru,fill,stroke,width=.025)=>{c.beginPath();for(let i=0;i<=16;i++){const a=i*TAU/16,q=jp(side,x+rx*Math.cos(a),u+ru*Math.sin(a));if(i===0)c.moveTo(...q);else c.lineTo(...q);}c.closePath();c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
  const {points,segments,normals,edges,tip,widthAt}=voxTailRibbon(p);
  function smoothEdge(edge){for(let i=1;i<edge.length-1;i++){const q=edge[i],next=edge[i+1];c.quadraticCurveTo(q.x,q.y,(q.x+next.x)/2,(q.y+next.y)/2);}const q=edge.at(-1);c.lineTo(q.x,q.y);}
  for(const side of [-1,1]){
   const {deform,span}=voxFinGeometry(p,side,tissue),xy=(x,y)=>{const q=deform(x,y);return [q.x,q.y];};
   c.beginPath();c.moveTo(...xy(.08,.52));c.bezierCurveTo(...xy(-.14,span),...xy(-.58,span+.22),...xy(-1.04,span-.1));
   c.quadraticCurveTo(...xy(-.90,.72),...xy(-1.26,.83));c.quadraticCurveTo(...xy(-.86,.50),...xy(-.61,.35));membrane(col(50,.19),col(82,.32));
+  if(G("membrane")){const g=G("membrane"),inset=(x,y)=>xy(-.54+(x+.54)*(.82+.07*g),.48+(y-.48)*(.66+.22*g));c.beginPath();c.moveTo(...inset(.08,.52));c.bezierCurveTo(...inset(-.14,span),...inset(-.58,span+.22),...inset(-1.04,span-.1));c.quadraticCurveTo(...inset(-.90,.72),...inset(-1.26,.83));c.quadraticCurveTo(...inset(-.86,.50),...inset(-.61,.35));membrane(col(75,.10+.16*g),col(86,.28+.18*g),.019);if(S("membrane"))for(let i=0;i<3;i++){const x=-.27-i*.24,y=.64+(span-.64)*.36;const a=inset(x-.07,y),b=inset(x+.07,y),d=inset(x,y+.085),e=inset(x,y-.085);c.beginPath();c.moveTo(...a);c.lineTo(...d);c.lineTo(...b);c.lineTo(...e);membrane(col(78,.22),col(91,.42),.015);}}
   // Internal membrane ribs bend with the same stroke instead of sliding
   // independently of the skin.
   for(let j=0;j<3;j++){c.beginPath();c.moveTo(...xy(-.23-j*.18,.48));c.quadraticCurveTo(...xy(-.35-j*.24,.85),...xy(-.50-j*.22,span-.04));c.strokeStyle=col(82,.23);c.lineWidth=.022;c.stroke();}
@@ -179,46 +202,57 @@ export function drawVoxPlayer(c,p,st,time,theme){
  smoothEdge(edges[0]);c.quadraticCurveTo(tip.x,tip.y,edges[1].at(-1).x,edges[1].at(-1).y);
  smoothEdge([...edges[1]].reverse());
  c.quadraticCurveTo(-.76,.30,-.48,.53);
- c.bezierCurveTo(-.13,.75,.50,.88,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane(gr,col(80,.43+.34*tissue.membrane.growth),.032+.09*tissue.membrane.growth);
+ c.bezierCurveTo(-.13,.75,.50,.88,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane(gr,col(80,.43),.032);
+ // Reinforcement is a translucent internal lamina, not a heavier outline.
+ // Its front shares the jaw map and its rear follows the articulated tail.
+ if(G("membrane")){const g=G("membrane"),u=.90-.25*g;
+  for(const side of [-1,1]){
+   const edge=edges[side<0?0:1],inner=edge.map((q,i)=>({x:points[i].x+(q.x-points[i].x)*u,y:points[i].y+(q.y-points[i].y)*u}));
+   c.beginPath();c.moveTo(...jp(side,1.10,1));for(let i=1;i<=18;i++)c.lineTo(...jp(side,1.10-1.58*i/18,.97));
+   c.quadraticCurveTo(-.76,side*.29,edge[0].x,edge[0].y);smoothEdge(edge);c.lineTo(inner.at(-1).x,inner.at(-1).y);smoothEdge([...inner].reverse());
+   c.quadraticCurveTo(-.76,side*.29*u,...jp(side,-.48,u));for(let i=1;i<=18;i++)c.lineTo(...jp(side,-.48+1.58*i/18,u));
+   membrane(col(76,.12+.19*g),col(88,.22+.17*g),.014);
+   if(S("membrane")){for(let i=0;i<7;i++)jawCell(side,-.34+i*.16,.84,.063,.095,col(80,.22),col(92,.42),.014);
+    for(let i=1;i<points.length-1;i+=2){const q=points[i],n=normals[i],prev=points[i-1],a=Math.atan2(q.y-prev.y,q.x-prev.x),w=widthAt(i/segments),x=q.x+n.x*w*side*.81,y=q.y+n.y*w*side*.81;c.save();c.translate(x,y);c.rotate(a);ellipse(0,0,.08,w*.16,col(80,.19),col(92,.38),.013);c.restore();}
+   }
+  }
+ }
  // Tail ribs stop at the narrow joint rather than passing through the body.
  for(let i=1;i<points.length;i++){const q=points[i],prev=points[i-1],n=normals[i],w=widthAt(i/segments)*.82;line(prev.x,prev.y,q.x,q.y,col(76,.22),.026);if(forms.serpentine&&i%2===0)line(q.x-n.x*w,q.y-n.y*w,q.x+n.x*w,q.y+n.y*w,col(83,.42),.035);}
  // Visible inner vocal chambers and gill rakers.
  for(const side of [-1,1]){
-  ellipse(-.22,side*.29,.42,.20,col(60,.17+flash*.17),col(80,.25));
-  for(let j=0;j<5;j++){const x=.42-j*.16;c.beginPath();c.moveTo(x,side*.34);c.quadraticCurveTo(x-.12,side*.52,x-.08,side*.68);c.strokeStyle=col(78,.28+flash*.26);c.lineWidth=.032;c.stroke();}
-  for(let j=0;j<3;j++){const x=.62-j*.095;c.beginPath();c.moveTo(x,side*(.51+.1*open));c.quadraticCurveTo(x-.08,side*.66,x-.20,side*.68);c.strokeStyle=col(85,.22+flash*.15);c.lineWidth=.022;c.stroke();}
+  jawCell(side,-.15,.48,.26,.25,col(60,.17+flash*.17),col(80,.25));
+  for(let j=0;j<5;j++){const x=.42-j*.15;jawCurve(side,[x,.27],[x-.10,.53],[x-.06,.82],col(78,.28+flash*.26),.025);}
+  for(let j=0;j<3;j++){const x=.69-j*.095;jawCurve(side,[x,.31],[x-.07,.66],[x-.17,.80],col(85,.22+flash*.15),.022);}
  }
  // The wide frontal intake is an open bowl, not a circular ornament.
- c.beginPath();c.moveTo(1.12,-wide);c.quadraticCurveTo(.15,-wide*.74,.12,0);c.quadraticCurveTo(.15,wide*.74,1.12,wide);c.quadraticCurveTo(.83,0,1.12,-wide);membrane("rgba(9,18,30,.27)",col(78,.48+flash*.24),.055);
- ellipse(.39,0,.16,.15+.26*open,col(55,.30+flash*.40+eat*.15),col(88,.38));
- for(const side of [-1,1])for(let j=0;j<5;j++){const y=side*wide*(.20+j*.14),x=.69+.30*Math.abs(y)/Math.max(.15,wide);line(x,y,x-.18, y*.72,col(85,.35+flash*.14),.023);}
+ c.beginPath();c.moveTo(1.10,-wide);c.quadraticCurveTo(.15,-wide*.74,.12,0);c.quadraticCurveTo(.15,wide*.74,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane("rgba(9,18,30,.27)",col(78,.48+flash*.24),.042);
+ c.beginPath();for(let i=0;i<=24;i++){const a=i*TAU/24,x=.39+.14*Math.cos(a),y=jaw.section(x).inner*.74*Math.sin(a);if(i===0)c.moveTo(x,y);else c.lineTo(x,y);}membrane(col(55,.30+flash*.40+eat*.15),col(88,.38),.024);
+ for(const side of [-1,1])for(let j=0;j<5;j++){const x=.50+j*.10,q=jaw.section(x),end=jaw.section(x-.04);line(x,side*q.inner,x-.04,side*end.inner*.76,col(85,.35+flash*.14),.020);}
  // Guardian metamorphoses visibly add tissue without obscuring the mouth.
- if(forms.carapace)for(const side of [-1,1])for(let i=0;i<Math.min(6,forms.carapace+2);i++){const x=.42-i*.25;c.beginPath();c.moveTo(x+.13,side*.30);c.quadraticCurveTo(x+.30,side*.74,x-.05,side*.83);c.quadraticCurveTo(x-.23,side*.68,x-.12,side*.33);membrane(col(30,.40),col(85,.55),.042);}
+ if(forms.carapace)for(const side of [-1,1]){const n=Math.min(6,forms.carapace+2);for(let i=0;i<n;i++){const x=.53-i*.86/Math.max(1,n-1);jawCell(side,x,.68,.10,.23,col(30,.30),col(85,.55),.029);}}
  
- if(forms.raptorial)for(const side of [-1,1]){c.beginPath();c.moveTo(1.1,side*wide);c.lineTo(1.24,side*wide*.85);c.lineTo(.94,side*wide*.73);membrane(col(73,.42),col(87,.55));}
- if(forms.colonial)for(const side of [-1,1])for(let j=0;j<Math.min(6,forms.colonial+1);j++)ellipse(-.35+j*.13,side*.73,.065,.065,col(75,.34),col(90,.44));
+ if(forms.raptorial)for(const side of [-1,1]){c.beginPath();c.moveTo(1.1,side*wide);c.lineTo(1.24,side*(wide+.025));c.lineTo(...jp(side,.94,.62));membrane(col(73,.42),col(87,.55));}
+ if(forms.colonial)for(const side of [-1,1])for(let j=0;j<Math.min(6,forms.colonial+1);j++)jawCell(side,-.35+j*.13,.83,.058,.12,col(75,.34),col(90,.44));
  if(forms.medusoid)for(const side of [-1,1])for(let j=0;j<Math.min(5,2+forms.medusoid);j++){c.beginPath();c.moveTo(-.38-j*.14,side*.62);c.bezierCurveTo(-1.1-j*.13,side*(1.05+tail*.3),-1.9-j*.18,side*(.9+tail*.5),-2.2-j*.25,side*(.7+tail*.7));c.strokeStyle=col(83,.38);c.lineWidth=.04;c.stroke();}
- // Anatomy is built into the existing fins, vocal chambers, gills and
- // body membrane. No change to the mouth opening or flexible tail silhouette.
- const G=id=>tissue[id].growth,S=id=>tissue[id].super,tone=(h,l,a)=>"hsla("+h+",76%,"+l+"%,"+a+")";
+ // Mutations develop within the deforming jaw tissue instead of floating
+ // in front of the intake. Internal structures remain behind the lip.
  for(const side of [-1,1]){
-  if(G("muscle")){ellipse(-.23,side*.30,.38+.15*G("muscle"),.12+.13*G("muscle"),tone(25,59,.43+.34*G("muscle")),tone(25,84,.85),.025+.035*G("muscle"));
-   for(let i=0;i<3;i++){const x=-.51+i*.18;c.beginPath();c.moveTo(x,side*.23);c.quadraticCurveTo(x+.17,side*.37,x+.24,side*.48);c.strokeStyle=tone(25,83,.83);c.lineWidth=.033+.065*G("muscle");c.stroke();}}
-  if(G("conduit")){for(let j=0;j<3;j++){const y=side*(.17+j*.10);c.beginPath();c.moveTo(-.49,y);c.quadraticCurveTo(-.09,side*.12,.40,y);c.strokeStyle=tone(49,86,.62+.25*G("conduit"));c.lineWidth=.026+.052*G("conduit");c.stroke();ellipse(.40,y,.036+.044*G("conduit"),.027+.035*G("conduit"),tone(49,90,.84));}}
-  if(G("nerve")){const x=.62,y=side*(.49+.12*open);for(let j=0;j<2;j++){const tx=x+.12+j*.14,ty=y+side*(.08+.24*G("nerve"));c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(tx,y,tx,ty);c.strokeStyle=tone(185,85,.8);c.lineWidth=.032+.033*G("nerve");c.stroke();ellipse(tx,ty,.035+.05*G("nerve"),.035+.05*G("nerve"),tone(185,91,.90));}}
-  if(G("gill")){for(let j=0;j<4;j++){const x=.28-j*.19;c.beginPath();c.moveTo(x,side*.45);c.quadraticCurveTo(x-.05,side*(.62+.12*G("gill")),x-.14,side*.58);c.strokeStyle=tone(178,82,.87);c.lineWidth=.029+.064*G("gill");c.stroke();}}
-  if(G("renewal")){const rr=.055+.13*G("renewal");ellipse(-.36,side*.48,rr*1.3,rr,tone(138,59,.83),tone(145,89,.93));ellipse(-.36,side*.48,rr*.47,rr*.47,tone(145,94,.91));if(S("renewal"))ellipse(-.58,side*.37,.07,.06,tone(145,96,.88));}
-  if(G("gut"))ellipse(-.53,side*.13,.08+.14*G("gut"),.05+.07*G("gut"),tone(85,65,.8),tone(85,90,.83));
-  if(G("precision"))ellipse(.66,side*.38,.04+.075*G("precision"),.04+.075*G("precision"),tone(46,93,.90));
-  if(G("gland"))ellipse(-.11,side*.54,.045+.08*G("gland"),.04+.08*G("gland"),tone(275,69,.83),tone(275,91,.86));
-  if(S("membrane")){c.beginPath();c.moveTo(.66,side*.58);c.quadraticCurveTo(.04,side*.71,-.47,side*.47);c.strokeStyle=col(94,.83);c.lineWidth=.045;c.stroke();}
-  if(S("muscle"))ellipse(-.15,side*.38,.10,.055,tone(25,94,.91));
+  if(G("muscle")){const g=G("muscle"),n=1+Math.min(3,Math.floor(tissue.muscle.level/4));jawCell(side,-.16,.45,.16+.13*g,.13+.11*g,tone(25,59,.24+.16*g),tone(25,84,.53),.023);
+   for(let i=0;i<n;i++){const x=-.37+i*.18;jawCurve(side,[x,.23],[x+.12,.45],[x+.20,.70],tone(25,83,.39+.16*g),.026+.042*g);}if(S("muscle"))jawCell(side,-.14,.66,.07,.07,tone(25,94,.4),tone(25,84,.52));}
+  if(G("conduit")){const g=G("conduit"),n=1+Math.min(3,Math.floor(tissue.conduit.level/4));for(let j=0;j<n;j++){const u=.24+j*.14;jawCurve(side,[-.40,u],[-.09,u*.8],[.40,u],tone(49,86,.42+.13*g),.020+.035*g);jawCell(side,.40,u,.032+.028*g,.055+.03*g,tone(49,90,.40),tone(49,90,.52));}}
+  if(G("nerve")){const g=G("nerve"),n=1+Math.min(2,Math.floor(tissue.nerve.level/4));for(let j=0;j<n;j++){const x=.48+j*.17,root=[x,.76],tip=[x+.06,1.05+.20*g];jawCurve(side,root,[x+.07,.95],tip,tone(185,85,.52),.024+.022*g);jawCell(side,tip[0],tip[1],.030+.022*g,.055+.04*g,tone(185,91,.42),tone(185,91,.53));}}
+  if(G("gill")){const g=G("gill"),n=1+Math.min(3,Math.floor(tissue.gill.level/3));for(let j=0;j<n;j++){const x=.28-j*.19;jawCurve(side,[x,.45],[x-.05,.87],[x-.14,.70],tone(178,82,.52),.025+.042*g);}}
+  if(G("renewal")){const g=G("renewal"),rr=.05+.075*g;jawCell(side,-.29,.70,rr,.09+.08*g,tone(138,59,.38),tone(145,89,.55));jawCell(side,-.29,.70,rr*.45,.045,tone(145,94,.45));if(S("renewal"))jawCell(side,-.40,.54,.038,.08,tone(145,96,.42));}
+  if(G("gut"))jawCell(side,-.36,.23,.07+.06*G("gut"),.08+.08*G("gut"),tone(85,65,.38),tone(85,90,.54));
+  if(G("precision"))jawCell(side,.66,.43,.035+.035*G("precision"),.07+.06*G("precision"),tone(46,93,.43),tone(46,90,.55));
+  if(G("gland"))jawCell(side,-.11,.77,.04+.05*G("gland"),.07+.07*G("gland"),tone(275,69,.38),tone(275,91,.53));
  }
- if(G("heart")){const rr=(.07+.15*G("heart"))*(1+.10*Math.sin(time*5));ellipse(-.05,0,rr*1.23,rr,tone(345,55,.86),tone(345,89,.94),.034);ellipse(-.05,0,rr*(S("heart")?.68:.4),rr*.40,tone(350,94,.9));}
+ if(G("heart")){const rr=(.065+.13*G("heart"))*(1+.10*Math.sin(time*5));ellipse(-.24,0,rr*1.13,rr,tone(345,55,.36),tone(345,89,.56),.026);ellipse(-.24,0,rr*(S("heart")?.60:.36),rr*.40,tone(350,94,.42));}
  // Multistrike enlarges the vocal resonance nodes as well as adding them.
  const chambers=Math.min(9,Math.max(1,Math.round(st.count||1))),rr=.046+.041*G("multi"),chamber=(x,y)=>ellipse(x,y,rr,rr,col(86,.25+flash*.4+.38*G("multi")),G("multi")?col(92,.76):undefined,S("multi")?.037:.025);
  if(chambers%2)chamber(-.48,0);
- for(let j=0;j<Math.floor(chambers/2);j++){const x=-.48+(j%2)*.24,y=.15+Math.floor(j/2)*.13;chamber(x,y);chamber(x,-y);}
+ for(let j=0;j<Math.floor(chambers/2);j++){const x=-.39+(j%2)*.20,u=.27+Math.floor(j/2)*.25;for(const side of [-1,1])jawCell(side,x,u,rr*.78,.09+.06*G("multi"),col(86,.25+flash*.4+.38*G("multi")),G("multi")?col(92,.56):undefined,S("multi")?.027:.019);}
 
  c.restore();
 }

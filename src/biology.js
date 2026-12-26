@@ -152,6 +152,8 @@ export const INSTRUMENT_TISSUES=Object.freeze({
  gland:["adhesion","venom","resonance"],multi:["multi"]
 });
 const TISSUE_BY_ID=Object.fromEntries(Object.entries(INSTRUMENT_TISSUES).flatMap(([system,ids])=>ids.map(id=>[id,system])));
+// Match the original Cornu's living tissue, not opaque ornamentation.
+export function livingTissueAlpha(a=1){a=Math.max(0,Math.min(1,Number(a)||0));return a<=.42?a:.42+(a-.42)*.25;}
 export function instrumentMutationAnatomy(p){
  const out=Object.fromEntries(Object.keys(INSTRUMENT_TISSUES).map(id=>[id,{level:0,super:false,growth:0}]));
  for(const m of p.muts||[]){const q=out[TISSUE_BY_ID[m.id]];if(!q)continue;if(m.super){q.super=true;q.level+=5;}else q.level++;}

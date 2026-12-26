@@ -1,6 +1,6 @@
 import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect,multistrikeGain} from "./sequence.js";
-import {formLevels,instrumentMutationAnatomy} from "./biology.js";
+import {formLevels,instrumentMutationAnatomy,livingTissueAlpha} from "./biology.js";
 // Arco: fixed-length sliding bow and bidirectional biological ray.
 export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:45,interval:.18,range:650,speed:820,hue:165});
 export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
@@ -113,17 +113,18 @@ const PALETTE={original:[167,66,43],metal:[172,40,29],jazz:[160,54,41],alternati
 export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  if(!s||![p.x,p.y,p.r,s.axis,s.bow].every(Number.isFinite)||p.r<=0)return;
  const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,strings,bowY,bowHalf}=arcoGeometry(s,time,p),r=p.r||20;
- const col=(h,l,a=1,s=sat)=>"hsla("+h+","+s+"%,"+clamp(l,5,96)+"%,"+clamp(Number.isFinite(a)?a:0,0,1)+")";
+ const signal=(h,l,a=1,s=sat)=>"hsla("+h+","+s+"%,"+clamp(l,5,96)+"%,"+clamp(Number.isFinite(a)?a:0,0,1)+")",col=(h,l,a=1,s=sat)=>signal(h,l,livingTissueAlpha(a),s);
  const disk=(x,y,rr,fill,stroke,width=.025)=>{c.beginPath();c.arc(x,y,rr,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
  c.save();c.translate(p.x,p.y);c.rotate(s.axis+Math.PI/2);c.scale(r,r);c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.75:1;
  for(const points of wings){
-  const gr=c.createRadialGradient(0,0,.2,0,0,1.7);gr.addColorStop(0,col(h,light+12,.73));gr.addColorStop(.55,col(h,light,.55));gr.addColorStop(1,col(h+13,light+22,.20));
-  c.beginPath();c.moveTo(0,-1.16);for(const q of points)c.lineTo(q.x,q.y);c.lineTo(0,1.16);c.closePath();c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+28,.72);c.lineWidth=.037+.085*tissue.membrane.growth;c.stroke();
+  const gr=c.createRadialGradient(0,0,.2,0,0,1.7);gr.addColorStop(0,col(h,light+12,.42));gr.addColorStop(.55,col(h,light,.32));gr.addColorStop(1,col(h+13,light+22,.20));
+  c.beginPath();c.moveTo(0,-1.16);for(const q of points)c.lineTo(q.x,q.y);c.lineTo(0,1.16);c.closePath();c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+28,.72);c.lineWidth=.037;c.stroke();
+  if(tissue.membrane.growth){const g=tissue.membrane.growth;c.beginPath();for(let i=0;i<points.length;i++){const q=points[i],x=q.x*(.94-.14*g);if(i===0)c.moveTo(x,q.y);else c.lineTo(x,q.y);}for(let i=points.length-1;i>=0;i--){const q=points[i];c.lineTo(q.x*.96,q.y);}c.closePath();c.fillStyle=col(h,light+22,.14+.13*g);c.fill();c.strokeStyle=col(h,light+30,.30+.15*g);c.lineWidth=.018;c.stroke();}
  }
  // Additional Serpentine ribs follow the flexible wing membrane rather than the strings.
  for(const q of wingRibs){const side=Math.sign(q.x);c.beginPath();c.moveTo(side*.48,q.y*.72);c.quadraticCurveTo(q.x*.77,q.y*.55,q.x*.95,q.y);c.strokeStyle=col(43,73,forms.serpentine?.57:.32);c.lineWidth=forms.serpentine?.034:.022;c.stroke();if(forms.serpentine)disk(q.x*.9,q.y,.035,col(h,85,.66));}
- const gr=c.createRadialGradient(0,0,0,0,0,1.05);gr.addColorStop(0,col(h,light+9,.86));gr.addColorStop(1,col(h,light-12,.68));
+ const gr=c.createRadialGradient(0,0,0,0,0,1.05);gr.addColorStop(0,col(h,light+18,.42));gr.addColorStop(.55,col(h,light,.36));gr.addColorStop(1,col(h,light-12,.25));
  c.beginPath();c.ellipse(0,0,.99,1.03,0,0,TAU);c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+25,.65);c.lineWidth=.035;c.stroke();
  const pairs=Math.min(9,Math.max(1,Math.round(st.count||1))),damage=tissue.muscle.growth*4;
  // Mirrored internal organs follow the wing membrane. Keep all growth away
@@ -134,17 +135,17 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
   for(const sy of [-1,1]){
    const edge=points[Math.round((sy<0?.30:.70)*(points.length-1))],y=edge.y;
    if(G("muscle")){
-    for(let j=0;j<3;j++){const u=(j+1)/4,x=side*(.37+.66*u),yy=sy*(.46+.23*u);
+    const n=1+Math.min(3,Math.floor(tissue.muscle.level/4));for(let j=0;j<n;j++){const u=(j+1)/(n+1),x=side*(.37+.66*u),yy=sy*(.46+.23*u);
      c.beginPath();c.moveTo(side*.20,sy*.40);c.quadraticCurveTo(x,yy,edge.x*.91,y*.94);
      c.strokeStyle=col(25,71,.60+.27*G("muscle"));c.lineWidth=.034+.11*G("muscle");c.stroke();}
    }
-   if(G("conduit")){for(let j=0;j<3;j++){const q=points[Math.round((sy<0?.21+j*.07:.79-j*.07)*(points.length-1))];
+   if(G("conduit")){const n=1+Math.min(3,Math.floor(tissue.conduit.level/4));for(let j=0;j<n;j++){const q=points[Math.round((sy<0?.21+j*.07:.79-j*.07)*(points.length-1))];
     c.beginPath();c.moveTo(side*.30,sy*.22);c.quadraticCurveTo(side*.72,q.y*.58,q.x*.85,q.y*.93);c.strokeStyle=col(49,86,.58+.30*G("conduit"));c.lineWidth=.023+.045*G("conduit");c.stroke();
     disk(q.x*.85,q.y*.93,.035+.055*G("conduit"),col(49,91,.83));}}
    if(G("nerve")){for(let j=0;j<2;j++){const q=points[Math.round((sy<0?.34+j*.10:.66-j*.10)*(points.length-1))];
     const x=q.x+side*(.08+.34*G("nerve")),yy=q.y+sy*.06;
     c.beginPath();c.moveTo(q.x*.90,q.y);c.quadraticCurveTo(q.x,yy,x,yy);c.strokeStyle=col(188,83,.66+.26*G("nerve"));c.lineWidth=.034+.035*G("nerve");c.stroke();disk(x,yy,.036+.045*G("nerve"),col(188,90,.87));}}
-   if(G("gill")){for(let j=0;j<3;j++){const x=side*(.82+j*.12),yy=sy*(.63-j*.05);
+   if(G("gill")){const n=1+Math.min(3,Math.floor(tissue.gill.level/3));for(let j=0;j<n;j++){const x=side*(.82+j*.12),yy=sy*(.63-j*.05);
     c.beginPath();c.moveTo(x,yy-.08);c.quadraticCurveTo(x+side*.15,yy,x,yy+.08);c.strokeStyle=col(176,84,.62+.28*G("gill"));c.lineWidth=.029+.06*G("gill");c.stroke();}}
    if(G("renewal")){const x=side*.54,yy=sy*.83,rr=.06+.13*G("renewal");
     disk(x,yy,rr,col(137,57,.72),col(137,89,.90),.026);disk(x,yy,rr*.42,col(148,92,.91));
@@ -174,12 +175,12 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  for(let i=0;i<3;i++){const q=strings[i],palette=ARCO_STRINGS[i],amplitude=q.sounding?.065*s.level:.075*q.pluck;
   for(const side of [-1,1])disk(side*1.13,q.y,.085,col(h,24,.98),col(palette.hue,82,q.held?1:.85,85),.042);
   c.beginPath();c.moveTo(q.left,q.y);for(let j=1;j<=28;j++){const u=j/28;c.lineTo(q.left+(q.right-q.left)*u,q.y+amplitude*Math.sin(u*Math.PI)*Math.sin(u*TAU*3-time*(45+12*i)));}
-  c.strokeStyle="#10242d";c.lineWidth=q.held?.20:.14;c.stroke();
+  c.strokeStyle="rgba(16,36,45,.38)";c.lineWidth=q.held?.17:.11;c.stroke();
   if(q.held){c.strokeStyle=col(palette.hue,74,.4,92);c.lineWidth=.18;c.stroke();}
   c.strokeStyle=q.held||q.pluck>0?palette.color:col(palette.hue,69,.88,85);c.lineWidth=q.held||q.pluck>0?.105:.065;c.stroke();
-  if(q.held||q.pluck>0){c.strokeStyle=col(palette.hue,96,1,85);c.lineWidth=.036;c.stroke();disk(0,q.y,q.sounding||q.pluck>0?.105:.065,col(palette.hue,96,1,90));}
+  if(q.held||q.pluck>0){c.strokeStyle=signal(palette.hue,96,1,85);c.lineWidth=.036;c.stroke();disk(0,q.y,q.sounding||q.pluck>0?.105:.065,signal(palette.hue,96,1,90));}
  }
- if(G("membrane")){c.beginPath();c.ellipse(0,0,.99,1.03,0,0,TAU);c.strokeStyle=col(h+12,83,.40+.38*G("membrane"));c.lineWidth=.035+.08*G("membrane");c.stroke();}
+ if(G("membrane")){c.beginPath();c.ellipse(0,0,.95-.12*G("membrane"),.99-.12*G("membrane"),0,0,TAU);c.strokeStyle=col(h+12,83,.28+.28*G("membrane"));c.lineWidth=.025;c.stroke();}
  if(st.pierce>0){for(const side of [-1,1])line(0,side*.57,0,side*.88,col(306,84,.65,85),.027);}
  if(st.poison>0||st.slow>0||st.drain>0){for(const sx of [-1,1])for(const sy of [-1,1])disk(sx*.58,sy*.45,.077,col(st.poison>0?115:st.slow>0?195:345,75,.65));}
  if(p.bioSignals?.hit>0){c.beginPath();c.ellipse(0,0,1.02,1.07,0,0,TAU);c.strokeStyle=col(350,80,p.bioSignals.hit*.7,90);c.lineWidth=.05;c.stroke();}c.restore();
