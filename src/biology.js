@@ -154,6 +154,38 @@ export const INSTRUMENT_TISSUES=Object.freeze({
 const TISSUE_BY_ID=Object.fromEntries(Object.entries(INSTRUMENT_TISSUES).flatMap(([system,ids])=>ids.map(id=>[id,system])));
 // Match the original Cornu's living tissue, not opaque ornamentation.
 export function livingTissueAlpha(a=1){a=Math.max(0,Math.min(1,Number(a)||0));return a<=.42?a:.42+(a-.42)*.25;}
+// Theme tissue is expressed in normalized material coordinates, never in
+// absolute body coordinates. Each instrument maps the same biological
+// vocabulary onto its own living surfaces. Pulse adds nothing.
+const rib=(points,closed=false)=>({points,closed});
+const curve=(a,b,d)=>Array.from({length:9},(_,i)=>{const t=i/8,v=1-t;return [v*v*a[0]+2*v*t*b[0]+t*t*d[0],v*v*a[1]+2*v*t*b[1]+t*t*d[1]];});
+const leaf=(a,b,d,e)=>rib([...curve(a,b,d),...curve(d,e,a).slice(1)],true);
+const oval=(x,y,rx,ry)=>rib(Array.from({length:17},(_,i)=>{const a=i*Math.PI*2/16;return [x+rx*Math.cos(a),y+ry*Math.sin(a)];}),true);
+export const LIVING_THEME_TISSUE=Object.freeze({
+ metal:{hue:170,sat:42,paths:[rib([[.10,.22],[.76,.12],[.92,.45],[.68,.72],[.10,.82],[.31,.50]],true),rib([[.31,.50],[.76,.12]]),rib([[.31,.50],[.68,.72]])]},
+ jazz:{hue:43,sat:62,paths:[rib(curve([.08,.76],[.72,.96],[.91,.18])),rib(curve([.08,.50],[.55,.74],[.81,.12])),oval(.62,.48,.13,.15)]},
+ alternative:{hue:115,sat:46,paths:[leaf([.10,.78],[.06,.07],[.88,.20],[.86,.83]),rib(curve([.10,.78],[.48,.50],[.88,.20])),rib(curve([.43,.53],[.27,.30],[.27,.21]))]},
+ industrial:{hue:42,sat:42,paths:[rib([[.12,.23],[.84,.23],[.84,.39],[.12,.39]],true),rib([[.20,.52],[.92,.52],[.92,.70],[.20,.70]],true),rib([[.30,.23],[.30,.70]]),rib([[.70,.23],[.70,.70]])]},
+ primordial:{hue:48,sat:35,paths:[rib(curve([.09,.50],[.46,.42],[.92,.50])),rib(curve([.34,.47],[.10,.14],[.28,.08])),rib(curve([.55,.46],[.34,.10],[.49,.07])),rib(curve([.76,.47],[.57,.13],[.70,.10])),rib(curve([.34,.47],[.10,.86],[.28,.92])),rib(curve([.55,.46],[.34,.90],[.49,.93])),rib(curve([.76,.47],[.57,.87],[.70,.90]))]},
+ neoclassical:{hue:44,sat:54,paths:[leaf([.08,.50],[.50,.01],[.92,.50],[.50,.99]),rib(curve([.08,.50],[.48,.82],[.92,.50])),rib(curve([.08,.50],[.48,.18],[.92,.50])),oval(.50,.50,.10,.12)]},
+ spectral:{hue:193,sat:57,paths:[rib([[.08,.50],[.41,.06],[.92,.35],[.72,.91]],true),rib([[.41,.06],[.53,.50],[.72,.91]]),rib([[.08,.50],[.53,.50],[.92,.35]])]},
+ chiptune:{hue:152,sat:63,paths:[rib([[.08,.16],[.32,.16],[.32,.40],[.62,.40],[.62,.65],[.91,.65]]),rib([[.08,.55],[.25,.55],[.25,.80],[.51,.80]]),rib([[.66,.12],[.90,.12],[.90,.33],[.66,.33]],true)]},
+ dub:{hue:167,sat:44,paths:[oval(.25,.50,.14,.25),oval(.57,.50,.20,.31),rib(curve([.10,.18],[.53,.06],[.92,.38])),rib(curve([.10,.82],[.53,.94],[.92,.62]))]},
+ funk:{hue:74,sat:62,paths:[rib(curve([.08,.30],[.37,.85],[.52,.33])),rib(curve([.52,.33],[.75,.02],[.93,.70])),oval(.30,.65,.12,.15),oval(.75,.35,.09,.12)]},
+ flamenco:{hue:20,sat:58,paths:[leaf([.08,.82],[.46,.10],[.92,.12],[.70,.87]),rib(curve([.12,.76],[.62,.84],[.82,.26])),rib(curve([.12,.76],[.31,.31],[.60,.18]))]}
+});
+export function drawLivingThemeTissue(c,theme,map,width=.021,hueOverride=null){
+ const q=LIVING_THEME_TISSUE[theme];if(!q)return;
+ const hue=hueOverride??q.hue,ink=(l,a)=>"hsla("+hue+","+q.sat+"%,"+l+"%,"+a+")";
+ // Subdivide long straight edges as well as curved ribs so that a motif
+ // conforms to the actual deforming membrane, including Vox's jaw.
+ for(const path of q.paths){c.beginPath();c.moveTo(...map(...path.points[0]));
+  const pts=path.closed?[...path.points,path.points[0]]:path.points;
+  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])*6));for(let j=1;j<=n;j++){const t=j/n;c.lineTo(...map(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t));}}
+  if(path.closed){c.fillStyle=ink(57,.12);c.fill();}
+  c.strokeStyle=ink(84,.40);c.lineWidth=width;c.stroke();
+ }
+}
 export function instrumentMutationAnatomy(p){
  const out=Object.fromEntries(Object.keys(INSTRUMENT_TISSUES).map(id=>[id,{level:0,super:false,growth:0}]));
  for(const m of p.muts||[]){const q=out[TISSUE_BY_ID[m.id]];if(!q)continue;if(m.super){q.super=true;q.level+=5;}else q.level++;}
