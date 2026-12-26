@@ -84,11 +84,7 @@ export function arcoCombat(g,s,base,dt,entry=null){
   const period=Number.isFinite(entry?.period)&&entry.period>0?entry.period:60/(Number(g.music?.currentBpm)||120);
   const rateComp=period/ARCO_WEAPON.interval/(i===2?2:1);
   const damage=st.damage*[.85,.58,.65][i]*power*multistrikeGain(st.count)*rateComp*ARCO_SEQUENCE_DAMAGE;
-  if(i===0||i===2){const high=i===2;s.waves.push({string:i,x:p.x,y:p.y,r:0,max:range*(high?.84:.62),speed:(high?1100:450)*(st.propagation||1),dmg:damage,stats:{...st},hit:new Set()});}
-  else{const radius=range*.43;
-   g.rings.push({x:p.x,y:p.y,r:radius*.91,grow:radius*.30,life:.21,max:.21,component:st.component,color:st.component?"hsl("+describeComponent(st.component).hue+",85%,72%)":ARCO_STRINGS[1].color});
-   for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||Math.hypot(e.x-p.x,e.y-p.y)>radius+e.r*.5||!g._lineClear(p.x,p.y,e.x,e.y))continue;g._weaponHit(e,damage,st,Math.atan2(e.y-p.y,e.x-p.x));}
-  }
+  s.waves.push({string:i,x:p.x,y:p.y,r:0,max:range*[.62,.43,.84][i],speed:[450,775,1100][i]*(st.propagation||1),dmg:damage,stats:{...st},hit:new Set()});
  };
  for(const {string:i,bowed} of s.plucks.splice(0)){
   // A moving press is no longer a separate shockwave or audio event.
@@ -117,7 +113,7 @@ export function updateArcoWaves(g,s,dt){for(let i=s.waves.length-1;i>=0;i--){con
  for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
  if(w.r>=w.max)s.waves.splice(i,1);}}
 export function drawArcoField(c,field,time=0){if(!field||!Number.isFinite(field.radius)||field.radius<=0)return;const {x,y,radius,level,period}=field;if(![x,y,level,period].every(Number.isFinite)||period<=0)return;c.save();c.strokeStyle="#e2eef2";c.lineWidth=1.25;const phase=((time/(period/4))%1+1)%1;for(let i=0;i<3;i++){const u=(i+phase)/3;c.globalAlpha=(.10+.13*level)*(1-u);c.beginPath();c.arc(x,y,radius*(.20+.80*u),0,TAU);c.stroke();}c.restore();}
-export function drawArcoWaves(c,s,time=0){if(!s)return;drawArcoField(c,s.field,time);for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=w.stats?.component?"hsl("+describeComponent(w.stats.component).hue+",85%,72%)":(ARCO_STRINGS[w.string]||ARCO_STRINGS[0]).color;c.lineWidth=w.pizzicato?1.8:w.string===2?2.5:4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();if(w.stats?.component)drawComponentEffect(c,w.stats.component,w.x,w.y,w.r,time);c.restore();}}
+export function drawArcoWaves(c,s,time=0){if(!s)return;drawArcoField(c,s.field,time);for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=w.stats?.component?"hsl("+describeComponent(w.stats.component).hue+",85%,72%)":(ARCO_STRINGS[w.string]||ARCO_STRINGS[0]).color;c.lineWidth=w.pizzicato?1.8:([4,3.25,2.5][w.string]||4);c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();if(w.stats?.component)drawComponentEffect(c,w.stats.component,w.x,w.y,w.r,time);c.restore();}}
 export function arcoGeometry(s,t=0,p={}){
  const forms=formLevels(p),tissue=instrumentMutationAnatomy(p),span=1+.10*forms.medusoid+.32*tissue.fin.growth,length=1+.065*forms.serpentine,wingSamples=24+4*forms.serpentine;
  const wings=[-1,1].map(side=>Array.from({length:wingSamples+1},(_,i)=>{const u=i/wingSamples,baseY=-1.16+2.32*u,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.25),y=baseY*(1+(length-1)*shape),wave=shape*(s.wingAmplitude*Math.sin(s.wingPhase-s.wingFlow*baseY*4.3)+.012*Math.sin(t*2-baseY*2));return {x:side*(.16+1.40*shape*span+wave),y};}));

@@ -27,9 +27,8 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
   arco.plucks.push(...[0,1,2].map(string=>({string,bowed:false})));arcoCombat(ag,arco,base(45,count),.01,{id:0,step:3,period:.5});
   arco.sounding.fill(true);arco.level=1;
   for(const [id,step] of [[1,0],[2,2],[3,1]])arcoCombat(ag,arco,base(45,count),.01,{id,step,period:.5});
-  assert.equal(arco.waves.filter(w=>w.pizzicato).length,3);assert.equal(arco.waves.filter(w=>!w.pizzicato).length,2);assert.equal(hits.length,1);
-  for(const w of arco.waves)close(w.dmg,45*(w.pizzicato?.16:(w.string===0?.85*.5/.18:.65*.25/.18)*ARCO_SEQUENCE_DAMAGE)*gain);
-  close(hits[0],45*.58*gain*.5/.18*ARCO_SEQUENCE_DAMAGE);
+  assert.equal(arco.waves.filter(w=>w.pizzicato).length,3);assert.equal(arco.waves.filter(w=>!w.pizzicato).length,3);assert.equal(hits.length,0);
+  for(const w of arco.waves)close(w.dmg,45*(w.pizzicato?.16:([.85,.58,.65][w.string]*.5/.18/(w.string===2?2:1))*ARCO_SEQUENCE_DAMAGE)*gain);
   const vp={weaponId:"vox",x:0,y:0,r:20,face:0,sequence:newSequence(),vox:newVoxState()},vg={player:vp,music:{},_lineClear:()=>true};
   for(const y of [-1,1]){
    setVoxShape(vp,0,y);assert.ok(fireVox(vg,entry,base(158,count)));
@@ -59,8 +58,8 @@ test("Arco's three bowed strings partition the enabled grid at the approved 11/1
    const entry={id:step+1,step:step%16,bar:Math.floor(step/16),period},old=s.waves.length,h=hits.length;
    arcoCombat(g,s,st,.016,entry);arcoCombat(g,s,st,.016,entry);
    const i=step%4===0?0:step%2===0?1:2;
-   assert.equal(s.waves.length-old,i===1?0:1);assert.equal(hits.length-h,i===1?1:0);
-   sums[i]+=i===1?hits.at(-1):s.waves.at(-1).dmg;counts[i]++;
+   assert.equal(s.waves.length-old,1);assert.equal(hits.length-h,0);
+   sums[i]+=s.waves.at(-1).dmg;counts[i]++;
   }
   assert.deepEqual(counts,[8,8,16]);
   for(let i=0;i<3;i++)close(sums[i]/(8*period),45*[.85,.58,.65][i]*3/.18*ARCO_SEQUENCE_DAMAGE);
@@ -76,9 +75,9 @@ test("radial reach at maximum Extended Nerves equals former starting radius; Vox
   s.plucks.push({string:0,bowed:false});arcoCombat(g,s,st,.016,null);
   s.sounding.fill(true);s.level=1;
   for(const [id,step] of [[1,0],[2,2],[3,1]])arcoCombat(g,s,st,.016,{id,step,period:.5});
-  assert.equal(s.waves.length,3);assert.equal(g.rings.length,1);
-  assert.ok(s.waves[0].pizzicato);assert.equal(s.waves[1].string,0);assert.equal(s.waves[2].string,2);
-  close(s.waves[0].max,130*mult/3);close(s.waves[1].max,403*mult/3);close(s.waves[2].max,546*mult/3);close(g.rings[0].r/.91,279.5*mult/3);
+  assert.equal(s.waves.length,4);assert.equal(g.rings.length,0);
+  assert.ok(s.waves[0].pizzicato);assert.equal(s.waves[1].string,0);assert.equal(s.waves[2].string,1);assert.equal(s.waves[3].string,2);
+  close(s.waves[0].max,130*mult/3);close(s.waves[1].max,403*mult/3);close(s.waves[2].max,279.5*mult/3);close(s.waves[3].max,546*mult/3);
   g.poly=newPolyState();g.poly.amp={x:0,y:0};
   for(const [pad,r] of [["kick",377],["snare",279.5]]){polyWave(g,pad,st);const [w,amp]=g.poly.waves.slice(-2);close(w.max,r*mult/3);close(amp.max,w.max*.5);}
  }
