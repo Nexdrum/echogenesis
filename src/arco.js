@@ -41,10 +41,10 @@ export function advanceArco(s,x,y,dx,dy,dt){
 export function setArcoHeld(s,i,held){
  const next=!!held;if(s.held[i]===next)return;
  s.held[i]=next;
- // Every new press starts with the same weak pizzicato shockwave,
- // including moving bow strokes and taps between simulation frames.
- // Full-strength attacks require the sustained, beat-locked bow.
- if(next)s.plucks.push(i);
+ // Every press starts with the same weak shockwave, but only a
+ // genuine pluck should trigger its sound. Capture the physical bow
+ // state at the press, including taps that end between frames.
+ if(next)s.plucks.push({string:i,bowed:s.level>0&&Math.abs(s.bow)<1-1e-8});
  if(!next)s.sounding[i]=false;
 }
 export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.plucks.length=0;s.pluckFlash.fill(0);s.bowMods.fill(null);}
@@ -81,10 +81,13 @@ export function arcoCombat(g,s,base,dt,entry=null){
    for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||Math.hypot(e.x-p.x,e.y-p.y)>radius+e.r*.5||!g._lineClear(p.x,p.y,e.x,e.y))continue;g._weaponHit(e,damage,st,Math.atan2(e.y-p.y,e.x-p.x));}
   }
  };
- for(const i of s.plucks.splice(0)){
-  const st=statsFor(i,false);
+ for(const {string:i,bowed} of s.plucks.splice(0)){
+  // Also recognize a bow that starts moving during the same frame.
+  // Keep damage and shape identical for both kinds of weak onset.
+  const bowAttack=bowed||s.sounding[i],st=statsFor(i,false);
   s.waves.push({string:i,pizzicato:true,x:p.x,y:p.y,r:0,max:st.reach*.20/3,speed:720*(st.propagation||1),dmg:st.damage*.16*multistrikeGain(st.count),stats:{...st},hit:new Set()});
-  started.add(i);s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i,st.component);
+  started.add(i);
+  if(!bowAttack){s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i,st.component);}
  }
  // Consume each musical slot once. A coincident onset is that string's
  // attack for this slot, but does not suppress another string's sustain.

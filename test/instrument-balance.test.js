@@ -24,7 +24,7 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
   assert.ok(fireCornu(g,entry,base(155,count),roots));assert.equal(g.shots.length,count);
   close(g.shots.reduce((s,q)=>s+q.dmg,0),155*gain*Math.pow(4/7,.55));
   const arco=newArcoState(),hits=[],ag={player:{x:0,y:0},music:{},rings:[],critters:[{x:5,y:0,r:10,mass:100}],_lineClear:()=>true,_weaponHit(e,d){hits.push(d);}};
-  arco.plucks.push(0,1,2);arcoCombat(ag,arco,base(45,count),.01,{id:0,step:3,period:.5});
+  arco.plucks.push(...[0,1,2].map(string=>({string,bowed:false})));arcoCombat(ag,arco,base(45,count),.01,{id:0,step:3,period:.5});
   arco.sounding.fill(true);arco.level=1;
   for(const [id,step] of [[1,0],[2,2],[3,1]])arcoCombat(ag,arco,base(45,count),.01,{id,step,period:.5});
   assert.equal(arco.waves.filter(w=>w.pizzicato).length,3);assert.equal(arco.waves.filter(w=>!w.pizzicato).length,2);assert.equal(hits.length,1);
@@ -73,7 +73,7 @@ test("radial reach at maximum Extended Nerves equals former starting radius; Vox
   const st={...base(45,1),reach:650*mult},s=newArcoState(),g={player:{x:0,y:0},music:{ctx:{}},rings:[],critters:[],_lineClear:()=>true};
   // Sample pizzicato between grid slots, then measure all three bowed
   // layers independently. A coincident onset must not double-fire.
-  s.plucks.push(0);arcoCombat(g,s,st,.016,null);
+  s.plucks.push({string:0,bowed:false});arcoCombat(g,s,st,.016,null);
   s.sounding.fill(true);s.level=1;
   for(const [id,step] of [[1,0],[2,2],[3,1]])arcoCombat(g,s,st,.016,{id,step,period:.5});
   assert.equal(s.waves.length,3);assert.equal(g.rings.length,1);
