@@ -1,6 +1,6 @@
 import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect,multistrikeGain} from "./sequence.js";
-import {formLevels} from "./biology.js";
+import {formLevels,instrumentMutationAnatomy} from "./biology.js";
 // Arco: fixed-length sliding bow and bidirectional biological ray.
 export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:45,interval:.18,range:650,speed:820,hue:165});
 export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
@@ -99,7 +99,7 @@ export function updateArcoWaves(g,s,dt){for(let i=s.waves.length-1;i>=0;i--){con
  if(w.r>=w.max)s.waves.splice(i,1);}}
 export function drawArcoWaves(c,s,time=0){if(!s)return;for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=w.stats?.component?"hsl("+describeComponent(w.stats.component).hue+",85%,72%)":(ARCO_STRINGS[w.string]||ARCO_STRINGS[0]).color;c.lineWidth=w.pizzicato?1.8:w.string===2?2.5:4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();if(w.stats?.component)drawComponentEffect(c,w.stats.component,w.x,w.y,w.r,time);c.restore();}}
 export function arcoGeometry(s,t=0,p={}){
- const forms=formLevels(p),span=1+.10*forms.medusoid,length=1+.065*forms.serpentine,wingSamples=24+4*forms.serpentine;
+ const forms=formLevels(p),tissue=instrumentMutationAnatomy(p),span=1+.10*forms.medusoid+.32*tissue.fin.growth,length=1+.065*forms.serpentine,wingSamples=24+4*forms.serpentine;
  const wings=[-1,1].map(side=>Array.from({length:wingSamples+1},(_,i)=>{const u=i/wingSamples,baseY=-1.16+2.32*u,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.25),y=baseY*(1+(length-1)*shape),wave=shape*(s.wingAmplitude*Math.sin(s.wingPhase-s.wingFlow*baseY*4.3)+.012*Math.sin(t*2-baseY*2));return {x:side*(.16+1.40*shape*span+wave),y};}));
  const mirror=(x,y)=>[-1,1].flatMap(sx=>[-1,1].map(sy=>({x:sx*x,y:sy*y,sx,sy})));
  // Flexible ribs follow the wing edge; the six string anchors never move.
@@ -107,26 +107,59 @@ export function arcoGeometry(s,t=0,p={}){
  const armorPlates=Array.from({length:forms.carapace},(_,level)=>mirror(.46+.065*level,.78+.033*level));
  const colonySacs=Array.from({length:forms.colonial},(_,level)=>mirror(1.20+.032*(level%3),.16+.085*Math.floor(level/3)));
  const jaws=Array.from({length:forms.raptorial},(_,level)=>mirror(.18+.047*level,1.07+.030*level));
- return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i],pluck:s.pluckFlash[i]/.14})),bowY:-s.bow*1.02,bowHalf:1.43};
+ return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i],pluck:s.pluckFlash[i]/.14})),bowY:-s.bow*1.02,bowHalf:1.43};
 }
 const PALETTE={original:[167,66,43],metal:[172,40,29],jazz:[160,54,41],alternative:[157,39,58],industrial:[175,30,38],primordial:[82,39,48],neoclassical:[273,49,54],spectral:[193,65,55],chiptune:[263,72,55],dub:[168,59,43],funk:[317,64,49],flamenco:[12,62,42]};
 export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  if(!s||![p.x,p.y,p.r,s.axis,s.bow].every(Number.isFinite)||p.r<=0)return;
- const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,wingRibs,forms,armorPlates,colonySacs,jaws,strings,bowY,bowHalf}=arcoGeometry(s,time,p),r=p.r||20;
+ const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,strings,bowY,bowHalf}=arcoGeometry(s,time,p),r=p.r||20;
  const col=(h,l,a=1,s=sat)=>"hsla("+h+","+s+"%,"+clamp(l,5,96)+"%,"+clamp(Number.isFinite(a)?a:0,0,1)+")";
  const disk=(x,y,rr,fill,stroke,width=.025)=>{c.beginPath();c.arc(x,y,rr,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
  c.save();c.translate(p.x,p.y);c.rotate(s.axis+Math.PI/2);c.scale(r,r);c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.75:1;
  for(const points of wings){
   const gr=c.createRadialGradient(0,0,.2,0,0,1.7);gr.addColorStop(0,col(h,light+12,.73));gr.addColorStop(.55,col(h,light,.55));gr.addColorStop(1,col(h+13,light+22,.20));
-  c.beginPath();c.moveTo(0,-1.16);for(const q of points)c.lineTo(q.x,q.y);c.lineTo(0,1.16);c.closePath();c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+28,.72);c.lineWidth=.037;c.stroke();
+  c.beginPath();c.moveTo(0,-1.16);for(const q of points)c.lineTo(q.x,q.y);c.lineTo(0,1.16);c.closePath();c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+28,.72);c.lineWidth=.037+.085*tissue.membrane.growth;c.stroke();
  }
  // Additional Serpentine ribs follow the flexible wing membrane rather than the strings.
  for(const q of wingRibs){const side=Math.sign(q.x);c.beginPath();c.moveTo(side*.48,q.y*.72);c.quadraticCurveTo(q.x*.77,q.y*.55,q.x*.95,q.y);c.strokeStyle=col(43,73,forms.serpentine?.57:.32);c.lineWidth=forms.serpentine?.034:.022;c.stroke();if(forms.serpentine)disk(q.x*.9,q.y,.035,col(h,85,.66));}
  const gr=c.createRadialGradient(0,0,0,0,0,1.05);gr.addColorStop(0,col(h,light+9,.86));gr.addColorStop(1,col(h,light-12,.68));
  c.beginPath();c.ellipse(0,0,.99,1.03,0,0,TAU);c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+25,.65);c.lineWidth=.035;c.stroke();
- const pairs=Math.min(9,Math.max(1,Math.round(st.count||1))),damage=clamp(Math.log2(Math.max(1,(st.damage||85)/85)),0,4);
- for(let j=0;j<pairs;j++){const x=.18+(j%3)*.22,y=.43+Math.floor(j/3)*.14;for(const sx of [-1,1])for(const sy of [-1,1])disk(sx*x,sy*y,.065+damage*.006,col(43,70,.42),col(h+20,80,.5));}
+ const pairs=Math.min(9,Math.max(1,Math.round(st.count||1))),damage=tissue.muscle.growth*4;
+ // Mirrored internal organs follow the wing membrane. Keep all growth away
+ // from the bow channel and draw the strings over it, at their fixed anchors.
+ const G=id=>tissue[id].growth,S=id=>tissue[id].super;
+ for(const points of wings){
+  const side=Math.sign(points[Math.floor(points.length/2)].x);
+  for(const sy of [-1,1]){
+   const edge=points[Math.round((sy<0?.30:.70)*(points.length-1))],y=edge.y;
+   if(G("muscle")){
+    for(let j=0;j<3;j++){const u=(j+1)/4,x=side*(.37+.66*u),yy=sy*(.46+.23*u);
+     c.beginPath();c.moveTo(side*.20,sy*.40);c.quadraticCurveTo(x,yy,edge.x*.91,y*.94);
+     c.strokeStyle=col(25,71,.60+.27*G("muscle"));c.lineWidth=.034+.11*G("muscle");c.stroke();}
+   }
+   if(G("conduit")){for(let j=0;j<3;j++){const q=points[Math.round((sy<0?.21+j*.07:.79-j*.07)*(points.length-1))];
+    c.beginPath();c.moveTo(side*.30,sy*.22);c.quadraticCurveTo(side*.72,q.y*.58,q.x*.85,q.y*.93);c.strokeStyle=col(49,86,.58+.30*G("conduit"));c.lineWidth=.023+.045*G("conduit");c.stroke();
+    disk(q.x*.85,q.y*.93,.035+.055*G("conduit"),col(49,91,.83));}}
+   if(G("nerve")){for(let j=0;j<2;j++){const q=points[Math.round((sy<0?.34+j*.10:.66-j*.10)*(points.length-1))];
+    const x=q.x+side*(.08+.34*G("nerve")),yy=q.y+sy*.06;
+    c.beginPath();c.moveTo(q.x*.90,q.y);c.quadraticCurveTo(q.x,yy,x,yy);c.strokeStyle=col(188,83,.66+.26*G("nerve"));c.lineWidth=.034+.035*G("nerve");c.stroke();disk(x,yy,.036+.045*G("nerve"),col(188,90,.87));}}
+   if(G("gill")){for(let j=0;j<3;j++){const x=side*(.82+j*.12),yy=sy*(.63-j*.05);
+    c.beginPath();c.moveTo(x,yy-.08);c.quadraticCurveTo(x+side*.15,yy,x,yy+.08);c.strokeStyle=col(176,84,.62+.28*G("gill"));c.lineWidth=.029+.06*G("gill");c.stroke();}}
+   if(G("renewal")){const x=side*.54,yy=sy*.83,rr=.06+.13*G("renewal");
+    disk(x,yy,rr,col(137,57,.72),col(137,89,.90),.026);disk(x,yy,rr*.42,col(148,92,.91));
+    line(x,yy,side*.28,sy*.61,col(145,81,.73),.027+.045*G("renewal"));}
+   if(G("gut"))disk(side*.91,sy*.46,.045+.10*G("gut"),col(85,62,.74),col(85,88,.85));
+   if(G("precision"))disk(side*1.03,sy*.27,.037+.075*G("precision"),col(46,90,.90),col(46,66,.85));
+   if(G("gland"))disk(side*.81,sy*.72,.036+.085*G("gland"),col(275,68,.81),col(275,90,.85));
+   if(S("membrane")){c.beginPath();c.moveTo(edge.x*.65,y*.93);c.quadraticCurveTo(edge.x*.84,y*.76,edge.x*.97,y*.88);c.strokeStyle=col(h+22,94,.85);c.lineWidth=.047;c.stroke();}
+   if(S("renewal"))disk(side*.67,sy*.79,.063,col(148,96,.90));
+   if(S("muscle"))disk(side*.70,sy*.54,.07,col(25,93,.88));
+  }
+ }
+ if(G("heart")){for(const sx of [-1,1])for(const sy of [-1,1]){const rr=(.065+.14*G("heart"))*(1+.10*Math.sin(time*5));disk(sx*.32,sy*.69,rr,col(345,56,.85),col(345,88,.94),.034);disk(sx*.32,sy*.69,rr*(S("heart")?.58:.36),col(350,94,.9));}}
+
+ for(let j=0;j<pairs;j++){const x=.18+(j%3)*.22,y=.43+Math.floor(j/3)*.14;for(const sx of [-1,1])for(const sy of [-1,1])disk(sx*x,sy*y,.065+damage*.006+.025*G("multi"),col(43,70,.42+.37*G("multi")),col(h+20,80,.5+.32*G("multi")),S("multi")?.039:.025);}
  // Paired cartilage plates leave the central shaft and string lanes unobstructed.
  for(const layer of armorPlates)for(const q of layer){c.save();c.translate(q.x,q.y);c.rotate(-q.sx*q.sy*.48);c.beginPath();c.ellipse(0,0,.20,.105,0,0,TAU);c.fillStyle=col(h,24,.93);c.fill();c.strokeStyle=col(43,78,.90,48);c.lineWidth=.038;c.stroke();c.restore();}
  // Colonies are placed outside the original string-bearing frame.
@@ -146,7 +179,7 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
   c.strokeStyle=q.held||q.pluck>0?palette.color:col(palette.hue,69,.88,85);c.lineWidth=q.held||q.pluck>0?.105:.065;c.stroke();
   if(q.held||q.pluck>0){c.strokeStyle=col(palette.hue,96,1,85);c.lineWidth=.036;c.stroke();disk(0,q.y,q.sounding||q.pluck>0?.105:.065,col(palette.hue,96,1,90));}
  }
- if(st.reach>650){c.beginPath();c.ellipse(0,0,1.12,1.09,0,0,TAU);c.strokeStyle=col(h+12,79,.25);c.lineWidth=.023;c.stroke();}
+ if(G("membrane")){c.beginPath();c.ellipse(0,0,.99,1.03,0,0,TAU);c.strokeStyle=col(h+12,83,.40+.38*G("membrane"));c.lineWidth=.035+.08*G("membrane");c.stroke();}
  if(st.pierce>0){for(const side of [-1,1])line(0,side*.57,0,side*.88,col(306,84,.65,85),.027);}
  if(st.poison>0||st.slow>0||st.drain>0){for(const sx of [-1,1])for(const sy of [-1,1])disk(sx*.58,sy*.45,.077,col(st.poison>0?115:st.slow>0?195:345,75,.65));}
  if(p.bioSignals?.hit>0){c.beginPath();c.ellipse(0,0,1.02,1.07,0,0,TAU);c.strokeStyle=col(350,80,p.bioSignals.hit*.7,90);c.lineWidth=.05;c.stroke();}c.restore();

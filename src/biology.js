@@ -138,6 +138,26 @@ export const TRAIT_ANATOMY={
  fins:["fin",165],heart:["heart",345],membrane:["plate",205],regen:["vein",126],sonar:["tendril",190],gut:["sac",38],scent:["cilia",54],maw:["jaw",28],gills:["gill",180],choir:["ring",294],ghost:["veil",215],adhesion:["pad",265],
  beatfiber:["pulse",315],motionfiber:["fin",42],recovery:["veil",155],nutrition:["vein",85],renewal:["gland",138],criticalcore:["crystal",46],kickguard:["plate",315],offbeat:["vein",178],downcrit:["spike",335],melodyyield:["cilia",284],backbeatheal:["heart",152],harmonicreach:["tendril",267]
 };
+// Shared biological systems for the three specialized bodies. These are
+// render-only measurements of purchased mutations, not combat statistics.
+// Growth remains incremental even when several related adaptations stack.
+export const INSTRUMENT_TISSUES=Object.freeze({
+ muscle:["damage","force","beatfiber","motionfiber"],
+ conduit:["over","offbeat"],nerve:["reach","harmonicreach","sonar","scent"],
+ fin:["fins"],heart:["heart","backbeatheal"],
+ membrane:["membrane","kickguard","recovery","ghost"],
+ renewal:["regen","renewal","vampire","choir"],
+ gill:["gills"],gut:["gut","maw","nutrition","melodyyield"],
+ precision:["crit","criticalcore","downcrit","piercing","frost"],
+ gland:["adhesion","venom","resonance"],multi:["multi"]
+});
+const TISSUE_BY_ID=Object.fromEntries(Object.entries(INSTRUMENT_TISSUES).flatMap(([system,ids])=>ids.map(id=>[id,system])));
+export function instrumentMutationAnatomy(p){
+ const out=Object.fromEntries(Object.keys(INSTRUMENT_TISSUES).map(id=>[id,{level:0,super:false,growth:0}]));
+ for(const m of p.muts||[]){const q=out[TISSUE_BY_ID[m.id]];if(!q)continue;if(m.super){q.super=true;q.level+=5;}else q.level++;}
+ for(const q of Object.values(out))q.growth=q.level/(q.level+5);
+ return out;
+}
 export function morphology(p){
  const forms=formLevels(p),levels={};for(const m of p.muts||[]){const x=levels[m.id]||(levels[m.id]={level:0,super:false});if(m.super)x.super=true;else x.level=Math.min(10,x.level+1);}
  const traits=Object.entries(TRAIT_ANATOMY).filter(([id])=>levels[id]).map(([id,[style,hue]],index)=>{const v=levels[id],n=v.level,superForm=v.super;return {id,style,hue,level:n,super:superForm,size:.13+n*.027+(superForm?.18:0),count:Math.min(4,1+Math.floor(n/4)+(superForm?1:0)),slot:Object.keys(TRAIT_ANATOMY).indexOf(id)};});

@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {instrumentMutationAnatomy,INSTRUMENT_TISSUES,TRAIT_ANATOMY} from "../src/biology.js";
+import {newArcoState,arcoGeometry,drawArcoPlayer} from "../src/arco.js";
+import {polyPlayerGeometry,drawPolyPlayer} from "../src/polyrhythm.js";
+import {newVoxState,voxFinGeometry,drawVoxPlayer} from "../src/vox.js";
+import {THEMES} from "../src/themes.js";
+const muts=(ids,n,superForm=false)=>ids.flatMap(id=>[...Array.from({length:n},()=>({id})),...(superForm?[{id,super:true}]:[])]);
+const player=m=>({x:0,y:0,r:20,face:0,forms:[],muts:m,vox:newVoxState()});
+test("all passive adaptations have incremental anatomical growth and super maturation",()=>{
+ const ids=Object.values(INSTRUMENT_TISSUES).flat();assert.deepEqual([...ids].sort(),Object.keys(TRAIT_ANATOMY).sort());
+ for(const [system,list] of Object.entries(INSTRUMENT_TISSUES))for(const id of list){
+  let last=0;for(let n=1;n<=10;n++){const q=instrumentMutationAnatomy(player(muts([id],n)))[system];assert.ok(q.growth>last&&q.growth<1);last=q.growth;}
+  const q=instrumentMutationAnatomy(player(muts([id],10,true)))[system];assert.ok(q.super&&q.growth>last);
+ }
+});
+test("new anatomy preserves string anchors, bilateral fins and six radial flagella",()=>{
+ const base=player([]),up=player(muts(["fins","membrane","damage"],10,true)),s=newArcoState(),a=arcoGeometry(s,0,base),b=arcoGeometry(s,0,up);
+ assert.deepEqual(a.strings,b.strings);assert.equal(a.bowHalf,b.bowHalf);assert.ok(b.wings[1][12].x>a.wings[1][12].x);
+ const p=polyPlayerGeometry(base),q=polyPlayerGeometry(up);assert.equal(q.flagella.length,6);assert.ok(Math.hypot(q.flagella[0].at(-1).x,q.flagella[0].at(-1).y)>Math.hypot(p.flagella[0].at(-1).x,p.flagella[0].at(-1).y));
+ assert.ok(voxFinGeometry(up,1).span>voxFinGeometry(base,1).span);assert.equal(voxFinGeometry(up,1).span,voxFinGeometry(up,-1).span);
+});
+test("new tissue is visibly drawn from level one to super in every theme",()=>{
+ const ids=Object.keys(TRAIT_ANATOMY),st={count:1,damage:56,reach:650,propagation:1},s=newArcoState();
+ function render(role,p,theme){const calls=[],c={createRadialGradient(){return {addColorStop(){}};},createLinearGradient(){return {addColorStop(){}};}};for(const k of ["save","restore","translate","rotate","scale","beginPath","closePath","moveTo","lineTo","quadraticCurveTo","bezierCurveTo","arc","ellipse","fill","stroke"]){c[k]=(...a)=>{assert.ok(a.every(Number.isFinite));if(k==="arc"||k==="ellipse")assert.ok(a[2]>=0);calls.push([k,...a,c.lineWidth,c.fillStyle,c.strokeStyle]);};}if(role==="arco")drawArcoPlayer(c,p,s,st,1,theme);else if(role==="vox")drawVoxPlayer(c,p,st,1,theme);else drawPolyPlayer(c,p,st,1,1,.5,theme);return JSON.stringify(calls);}
+ for(const t of THEMES)for(const role of ["arco","vox","polyrhythm"]){const fresh=render(role,player([]),t.id),early=render(role,player(muts(ids,1)),t.id),full=render(role,player(muts(ids,10,true)),t.id);assert.notEqual(fresh,early);assert.notEqual(early,full);}
+ for(const role of ["arco","vox","polyrhythm"])for(const id of ids){
+  const fresh=render(role,player([]),"original"),early=render(role,player(muts([id],1)),"original"),late=render(role,player(muts([id],10)),"original"),superForm=render(role,player(muts([id],10,true)),"original");
+  assert.notEqual(fresh,early,role+" "+id+" level one");assert.notEqual(early,late,role+" "+id+" level ten");assert.notEqual(late,superForm,role+" "+id+" super");
+ }
+});

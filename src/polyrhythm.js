@@ -1,5 +1,5 @@
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,multistrikeGain} from "./sequence.js";
-import {formLevels} from "./biology.js";
+import {formLevels,instrumentMutationAnatomy} from "./biology.js";
 // Audible bar recorder and persistent rhythmic colonies.
 export const POLY_STYLES=Object.freeze({
  heavy:{name:"Half-time",hue:46,speed:360,r:12,damage:1.55},
@@ -92,8 +92,8 @@ export function polyImpact(g,s,target){
 // These dimensions are cosmetic; the actual targeting range and damage are unchanged.
 export function polyOrganGeometry(q,time=0){
  const st=q.stats||{},finite=(v,d)=>Number.isFinite(v)?v:d,cap=(v,a,b)=>Math.min(b,Math.max(a,v));
- const damage=cap(Math.log2(Math.max(1,finite(st.damage,85)/85)),0,4),
- rate=cap(finite(st.effectRate,1),1,6),reach=cap(Math.log2(Math.max(1,finite(st.reach,650)/650)),0,3),
+ const damage=cap(Math.log2(Math.max(1,finite(st.damage,56)/56)),0,4),
+ rate=cap(finite(st.propagation,finite(st.effectRate,1)),1,6),reach=cap(Math.log2(Math.max(1,finite(st.reach,650)/650)),0,3),
  pierce=cap(finite(st.pierce,0),0,6),count=Math.round(cap(finite(st.count,1),1,9)),
  elapsed=Number.isFinite(q.firedAt)?Math.max(0,time-q.firedAt):Infinity,
  flash=Math.max(0,1-elapsed/.19),breath=1+.022*Math.sin(time*(3+rate*2)),
@@ -154,16 +154,16 @@ export function markPolyPulse(p,entry,time){
  p.polyPulse[entry.pad]=true;p.polyPulse.at=time;
 }
 export function polyPlayerGeometry(p,st={},time=0,motionTime=time,beat=0){
- const forms=formLevels(p),rig=p.bodyRig||{},speed=Math.hypot(pNum(p.vx),pNum(p.vy)),moving=pSat((speed-5)/100),angle=pNum(rig.angle,pNum(p.face)),
+ const forms=formLevels(p),tissue=instrumentMutationAnatomy(p),rig=p.bodyRig||{},speed=Math.hypot(pNum(p.vx),pNum(p.vy)),moving=pSat((speed-5)/100),angle=pNum(rig.angle,pNum(p.face)),
   burst=pSat(pNum(rig.swimBurst)),phase=pNum(rig.swimPhase),amplitude=pNum(rig.swimAmplitude),
   pulse=p.polyPulse,age=Math.max(0,time-pNum(pulse?.at,-100)),
   kick=pulse?.kick?pSat(1-age/.30):0,snare=pulse?.snare?pSat(1-age/.16):0,both=pulse?.kick&&pulse?.snare?pSat(1-age/.19):0,
-  damage=Math.min(4,Math.max(0,Math.log2(Math.max(1,pNum(st.damage,85)/85)))),
+  damage=Math.min(4,Math.max(0,Math.log2(Math.max(1,pNum(st.damage,56)/56)))),
   reach=Math.min(3,Math.max(0,Math.log2(Math.max(1,pNum(st.reach,650)/650)))),
-  rate=Math.min(6,Math.max(1,pNum(st.effectRate,1))),
+  rate=Math.min(6,Math.max(1,pNum(st.propagation,pNum(st.effectRate,1)))),
   body=(1+.075*forms.medusoid)*(1+.025*Math.sin(motionTime*(2.8+rate*.7))+.025*pSat(beat)-.075*kick+.035*snare+.035*both),
   chambers=6+2*Math.max(0,Math.round(Math.min(9,pNum(st.count,1)))-1),
-  fins=(p.muts||[]).filter(m=>m.id==="fins").length,
+  fins=tissue.fin.growth,
   pods=Array.from({length:chambers},(_,i)=>{const a=i*P_TAU/chambers;return {a,x:Math.cos(a)*.65*body,y:Math.sin(a)*.65*body,r:Math.min(.185,.57*Math.sin(Math.PI/chambers))*(1+.08*snare)};}),
   flagella=[],flagellaSegments=10+2*forms.serpentine,
   radial=(n,r,offset=0)=>Array.from({length:n},(_,i)=>{const a=i*P_TAU/n+offset;return {a,x:r*Math.cos(a),y:r*Math.sin(a)};}),
@@ -174,7 +174,7 @@ export function polyPlayerGeometry(p,st={},time=0,motionTime=time,beat=0){
  // Six evenly spaced roots. Mirror each pair across the swimmer's forward axis.
  // Smooth heading and propulsion phase come from the existing damped body rig.
  for(const side of [-1,1])for(let j=0;j<3;j++){
-  const a=side*(Math.PI/6+j*Math.PI/3),cx=Math.cos(a),cy=Math.sin(a),length=1.05+Math.min(.28,fins*.025)+.20*moving+.22*forms.serpentine;
+  const a=side*(Math.PI/6+j*Math.PI/3),cx=Math.cos(a),cy=Math.sin(a),length=1.05+.55*fins+.20*moving+.22*forms.serpentine;
   const points=[];
   for(let n=0;n<=flagellaSegments;n++){
    const u=n/flagellaSegments,radial=body*.96+length*u*(1-.62*moving*u),
@@ -186,10 +186,10 @@ export function polyPlayerGeometry(p,st={},time=0,motionTime=time,beat=0){
   }
   flagella.push(points);
  }
- return {body,damage,reach,rate,pods,flagella,kick,snare,both,forms,flagellaSegments,armorPlates,sensoryLobes,colonySacs,percussionRidges};
+ return {body,damage,reach,rate,tissue,pods,flagella,kick,snare,both,forms,flagellaSegments,armorPlates,sensoryLobes,colonySacs,percussionRidges};
 }
 export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="original"){
- const geom=polyPlayerGeometry(p,st,time,motionTime,beat),{body,damage,reach,rate,pods,flagella,kick,snare,both,forms,flagellaSegments,armorPlates,sensoryLobes,colonySacs,percussionRidges}=geom,
+ const geom=polyPlayerGeometry(p,st,time,motionTime,beat),{body,damage,reach,rate,tissue,pods,flagella,kick,snare,both,forms,flagellaSegments,armorPlates,sensoryLobes,colonySacs,percussionRidges}=geom,
   [violet,cyan,sat,light]=PLAYER_PALETTES[theme]||PLAYER_PALETTES.original,
   r=Math.max(1,pNum(p.r,20)),sig=p.bioSignals||{},hit=pSat(pNum(sig.hit)),heal=pSat(pNum(sig.heal)),
   col=(h,l,a=1,s=sat)=>"hsla("+h+" "+s+"% "+Math.min(96,Math.max(4,l))+"% / "+pSat(a)+")",
@@ -209,9 +209,9 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
  const aura=body*(1.25+.09*reach);
  disk(0,0,aura,grad(aura,[[0,col(violet,light,.10)],[.7,col(304,60,.075)],[1,col(cyan,65,0)]]));
  ring(body*(1.09+.06*reach),col(violet,77,.17+.07*reach),.022);
- const armor=(p.muts||[]).filter(m=>m.id==="armor"||m.id==="shell").length;
+ const G=id=>tissue[id].growth,S=id=>tissue[id].super;
  disk(0,0,body,grad(body,[[0,col(violet,light+13,.53)],[.61,col(violet,light,.55)],[.88,col(violet,light-10,.48)],[1,col(304,light+17,.30)]]));
- ring(body,col(violet,light+27,.88),.042+Math.min(.035,armor*.004));
+ ring(body,col(violet,light+27,.88),.042+.10*G("membrane"));
  ring(body*.91,col(cyan,light+23,.29),.024);
  // Each Medusoid layer adds six translucent sensory lobes around the bell.
  for(const layer of sensoryLobes)for(const q of layer){const rr=.13*body;disk(q.x,q.y,rr,col(violet,light+10,.70));disk(q.x,q.y,rr*.78,col(cyan,80,.48));disk(q.x,q.y,rr*.32,col(cyan,94,.85));}
@@ -222,8 +222,8 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
   const rr=pod.r;
   c.save();c.translate(pod.x,pod.y);
   disk(0,0,rr,grad(rr,[[0,col(307,86,.78+.20*snare)],[.55,col(293,light+16,.70)],[1,col(violet,light-7,.64)]]));
-  ring(rr,col(302,87,.58+.35*snare),.022);
-  disk(0,0,rr*.42,col(cyan,87,.48+.38*snare));
+  ring(rr,col(302,87,.58+.35*snare+.18*G("multi")),.022+.025*G("multi"));
+  disk(0,0,rr*(.42+.19*G("multi")),col(cyan,87,.48+.38*snare+.22*G("multi")));
   c.restore();
  }
  // Theme-specific circular tissue textures: no appendages or directional armor.
@@ -239,11 +239,28 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
  for(const layer of colonySacs)for(const q of layer){const rr=.092*body;disk(q.x,q.y,rr,col(violet,light-9,.95));disk(q.x,q.y,rr*.75,col(154,77,.82));disk(q.x,q.y,rr*.30,col(cyan,94,.88));}
  // Radial predatory ridges reinforce the percussion organ without creating a front.
  for(const layer of percussionRidges)for(const q of layer){const rr=Math.hypot(q.x,q.y);c.beginPath();c.moveTo(Math.cos(q.a-.12)*rr,Math.sin(q.a-.12)*rr);c.lineTo(Math.cos(q.a)*(rr+.12),Math.sin(q.a)*(rr+.12));c.lineTo(Math.cos(q.a+.12)*rr,Math.sin(q.a+.12)*rr);c.strokeStyle=col(violet,85,.90);c.lineWidth=.055;c.stroke();}
- const core=body*(.31+.018*damage+.025*forms.raptorial)*(1-.10*kick+.06*snare+.10*both);
+ const core=body*(.31+.115*G("muscle")+.025*forms.raptorial)*(1-.10*kick+.06*snare+.10*both);
  disk(0,0,core*1.20,col(violet,light-14,.84));ring(core*1.20,col(violet,79,.78),.028+damage*.008);
  disk(0,0,core,grad(core,[[0,col(cyan,94,.98,90)],[.42,col(cyan,72+damage*4,.96,86)],[1,col(cyan,34,.88,80)]]));
  ring(core,col(cyan,91,.88),.028);ring(core*.60,col(cyan,93,.5+.32*(.5+.5*Math.sin(motionTime*(4+rate*2)))),.021);
  disk(0,0,core*.23,col(cyan,96,.88));
+ // All new organs remain radial, aligned to the existing six chambers.
+ // Layered tissue is contained in the bell; sensory fibers grow on the
+ // existing flagella, never into a full-screen aura.
+ const segment=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
+ for(let i=0;i<6;i++){
+  const a=i*P_TAU/6,at=(r,offset=0)=>[body*r*Math.cos(a+offset),body*r*Math.sin(a+offset)];
+  if(G("muscle")){for(const off of [-.15,.15]){segment(...at(.32,off),...at(.60,off),col(25,79,.73+.18*G("muscle")),.035+.095*G("muscle"));}if(S("muscle"))disk(...at(.47),.068,col(25,94,.92));}
+  if(G("conduit")){segment(...at(.42),...at(.86),col(49,88,.77),.025+.065*G("conduit"));disk(...at(.86),.033+.055*G("conduit"),col(49,94,.91));}
+  if(G("gill")){for(let j=0;j<3;j++){const rr=body*(.94-j*.075);c.beginPath();c.arc(0,0,rr,a-.16,a+.16);c.strokeStyle=col(176,85,.76+.15*G("gill"));c.lineWidth=.025+.052*G("gill");c.stroke();}}
+  if(G("renewal")){const rr=.047+.096*G("renewal");disk(...at(.83,.26),rr,col(137,65,.86));disk(...at(.83,.26),rr*.43,col(145,94,.95));if(S("renewal"))disk(...at(.83,-.26),rr*.63,col(145,93,.91));}
+  if(G("gut"))disk(...at(.50,.29),.043+.087*G("gut"),col(85,75,.85));
+  if(G("precision"))disk(...at(.95,-.27),.035+.072*G("precision"),col(46,94,.91));
+  if(G("gland"))disk(...at(.56,-.27),.038+.081*G("gland"),col(275,84,.88));
+ }
+ if(G("nerve"))for(const points of flagella){const j=Math.max(1,Math.round((points.length-1)*(.28+.58*G("nerve")))),q=points[j],prev=points[j-1];segment(prev.x,prev.y,q.x,q.y,col(185,89,.86),.034+.045*G("nerve"));disk(q.x,q.y,.048+.065*G("nerve"),col(185,92,.91));}
+ if(G("heart")){const rr=(.105+.17*G("heart"))*(1+.10*Math.sin(motionTime*5));disk(0,0,rr,col(345,58,.91));ring(rr,col(345,89,.94),.031);disk(0,0,rr*(S("heart")?.57:.34),col(350,95,.93));}
+ if(S("membrane"))ring(body*.91,col(cyan,94,.84),.053);
  // Integrated mutation layers remain radial rather than sprouting weapon limbs.
  if(st.pierce>0||st.bypass>0)ring(core*.78,col(cyan,96,.87),.026+Math.min(.04,pNum(st.pierce)*.004));
  if(st.poison>0)ring(body*.86,col(118,74,.52),.025);

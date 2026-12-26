@@ -22,8 +22,10 @@ test("all 12 actual note, bow, pluck and formant paths use bounded carrier count
  m.sequenceVoice(entry,0,null,"previewLow",1,1.2);if(t.id!=="original")assert.ok(oscillators[1].wave);
  updateArcoAudio(m,[true,false,false],.7);const bow=m.arcoVoices[0];assert.ok(bow);assert.ok(Math.abs(bow.gain.gain.value-(.08+.30*.7)*INSTRUMENT_TIMBRES[t.id].arco.level*ARCO_MIX_GAIN)<1e-9);updateArcoAudio(m,[true,false,false],.8);assert.equal(m.arcoVoices[0],bow);if(t.id!=="original")assert.equal(bow.o.wave,oscillators[1].wave);
  playArcoPizzicato(m,0);assert.ok(m.arcoPluckVoices[0]);assert.equal(m.arcoPluckVoices[0].gain.gain.peak,.85*INSTRUMENT_TIMBRES[t.id].arco.level);if(t.id!=="original")assert.ok(m.arcoPluckVoices[0].o.wave);
- const shape=voxShape(0,1);playVoxVoice(m,entry,48,null,shape,1.2);const v=m.voxSustains.get("combat");assert.ok(v);assert.equal(v.oscillators.length,3);assert.equal(v.o.started,1.2);retargetVoxVoice(m,shape);assert.ok(Math.abs(v.filters[0].frequency.value-shape.formants[0]*INSTRUMENT_TIMBRES[t.id].vox.formants[0])<1e-9);playVoxVoice(m,entry,50,null,shape,1.3);assert.equal(m.voxSustains.get("combat"),v);assert.equal(oscillators.length,7);
+ const shape=voxShape(0,1);playVoxVoice(m,entry,48,null,shape,1.2);const v=m.voxSustains.get("combat");assert.ok(v);assert.equal(v.oscillators.length,3);assert.equal(v.o.started,1.2);assert.equal(v.g.gain.peak,.82*INSTRUMENT_TIMBRES[t.id].vox.level);retargetVoxVoice(m,shape);assert.ok(Math.abs(v.filters[0].frequency.value-shape.formants[0]*INSTRUMENT_TIMBRES[t.id].vox.formants[0])<1e-9);playVoxVoice(m,entry,50,null,shape,1.3);assert.equal(m.voxSustains.get("combat"),v);assert.equal(oscillators.length,7);
  }
 });
 
 test("Arco sustained gain is 75 percent of its original mix",()=>assert.equal(ARCO_MIX_GAIN,.75));
+
+test("Sway Vox voice is softened without altering the other themes",()=>{assert.equal(INSTRUMENT_TIMBRES.jazz.vox.level,.65);assert.equal(INSTRUMENT_TIMBRES.jazz.cornu.level,1.03);assert.equal(INSTRUMENT_TIMBRES.jazz.arco.level,1.02);assert.equal(INSTRUMENT_TIMBRES.original.vox.level,1);});

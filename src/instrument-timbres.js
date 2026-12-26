@@ -10,7 +10,7 @@ const neutral=[1,1,1,1,1];
 export const INSTRUMENT_TIMBRES={
  original:{cornu:profile("Living horn",neutral,1),arco:profile("Living strings",neutral,1),vox:voice("Living voice",neutral,1,1,1,[1,1,1],[4.8,9])},
  metal:{cornu:profile("Overdriven brass",[1,1.15,1.34,1.45,1.12],1.12,1.15,.96),arco:profile("Electric bowed strings",[1,1.18,1.35,1.48,1.04],1.16,1.16,.94),vox:voice("Grainy growl",[1,1.28,1.4,1.42,1.1],1.10,1.06,.96,[.94,.96,1.04],[5.1,12])},
- jazz:{cornu:profile("Mellow sax horn",[1,.89,1.17,.66,.70],.88,1.12,1.03),arco:profile("Jazz violin",[1,.92,1.24,.68,.94],.92,.94,1.02),vox:voice("Warm scat voice",[1,.86,.95,.67,.87],.92,.94,1,[1.04,.99,.98],[5.3,13])},
+ jazz:{cornu:profile("Mellow sax horn",[1,.89,1.17,.66,.70],.88,1.12,1.03),arco:profile("Jazz violin",[1,.92,1.24,.68,.94],.92,.94,1.02),vox:voice("Warm scat voice",[1,.86,.95,.67,.87],.92,.94,.65,[1.04,.99,.98],[5.3,13])},
  alternative:{cornu:profile("Soft reed horn",[1,.75,.96,.55,.79],.85,.92,1.03),arco:profile("Acoustic viola",[1,.89,.81,.61,1.04],.87,.93,1.04),vox:voice("Intimate alto",[1,.78,.82,.55,.97],.86,.91,1,[1.04,.95,.96],[4.5,10])},
  industrial:{cornu:profile("Mechanical brass",[1,1.28,1.02,1.38,1.22],1.09,1.20,.95),arco:profile("Metallic bowed wire",[1,1.04,1.46,1.31,1.21],1.14,1.24,.94),vox:voice("Machine choir",[1,1.08,1.28,1.55,1.23],1.07,1.18,.94,[.96,1.05,1.06],[4.0,5])},
  primordial:{cornu:profile("Hollow bone horn",[1,.61,1.13,.52,.64],.82,1.14,1.05),arco:profile("Raw gut strings",[1,.78,.94,.53,.83],.83,1.08,1.04),vox:voice("Ritual throat voice",[1,1.31,.99,.68,.70],.87,1.17,1,[.90,.94,1.04],[3.9,11])},
