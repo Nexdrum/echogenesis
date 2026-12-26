@@ -12,7 +12,7 @@ export function normalizeArcoLayout(raw){const bounded=(v,a,b,d)=>typeof v==="nu
 export function loadArcoLayout(storage){try{return normalizeArcoLayout(JSON.parse(storage?.getItem(ARCO_LAYOUT_KEY)||"null"));}catch{return normalizeArcoLayout(null);}}
 export function saveArcoLayout(storage,layout){try{if(!storage)return false;storage.setItem(ARCO_LAYOUT_KEY,JSON.stringify(normalizeArcoLayout(layout)));return true;}catch{return false;}}
 const TAU=Math.PI*2,clamp=(n,l,h)=>Math.max(l,Math.min(h,n)),diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,lastBowGrid:null,fallbackClock:0,waves:[],plucks:[],pluckFlash:[0,0,0],lastComponentGrid:[null,null,null],bowMods:[null,null,null]};}
+export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,lastBowGrid:null,fallbackClock:0,waves:[],plucks:[],onsets:[],pluckFlash:[0,0,0],lastComponentGrid:[null,null,null],bowMods:[null,null,null]};}
 export function steerArco(s,x,y,dt){
  if(Math.hypot(x,y)<=.01)return s.lead;
  const desired=Math.atan2(y,x),dot=Math.cos(desired-s.axis);
@@ -41,13 +41,17 @@ export function advanceArco(s,x,y,dx,dy,dt){
 export function setArcoHeld(s,i,held){
  const next=!!held;if(s.held[i]===next)return;
  s.held[i]=next;
- // Capture the rising edge at the actual press, even if released before the next frame.
- // Pluck at rest or at either exhausted endpoint. A held string never
- // generates a new pluck merely because movement stops or the bow runs out.
- if(next&&(s.speed<=3||Math.abs(s.bow)>=1-1e-8))s.plucks.push(i);
+ // Capture exactly one attack on the rising edge, including a very short
+ // tap between frames. Moving strings begin with a normal bowed shockwave;
+ // stationary or exhausted strings keep their existing weak pizzicato.
+ // A continuously held string never retriggers simply from a bow reversal.
+ if(next){
+  if(s.level<=0||s.speed<=3||Math.abs(s.bow)>=1-1e-8)s.plucks.push(i);
+  else s.onsets.push({string:i,level:s.level});
+ }
  if(!next)s.sounding[i]=false;
 }
-export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.plucks.length=0;s.pluckFlash.fill(0);s.bowMods.fill(null);}
+export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.plucks.length=0;s.onsets.length=0;s.pluckFlash.fill(0);s.bowMods.fill(null);}
 export function arcoCombat(g,s,base,dt,entry=null){
  const p=g.player;
  // Normal gameplay uses the audible transport, including swung onsets.
@@ -66,31 +70,38 @@ export function arcoCombat(g,s,base,dt,entry=null){
   s.lastComponentGrid[i]=entry.id;if(bowed)mods[i]={id:entry.id,component:note.component};
   return componentStats(beatStats,note.component);
  };
+ // Onset and sustain share the same per-string attack mechanics, range,
+ // damage and multistrike. Only the first onset is free of grid timing.
+ const fresh=entry&&entry.id!=null&&entry.id!==s.lastBowGrid;
+ const started=new Set();
+ const emitBow=(i,st,level,onset=false)=>{
+  const power=.52+.48*level,range=st.reach/3;
+  const period=Number.isFinite(entry?.period)&&entry.period>0?entry.period:60/(Number(g.music?.currentBpm)||120);
+  const rateComp=period/ARCO_WEAPON.interval/(i===2?2:1);
+  const damage=st.damage*[.85,.58,.65][i]*power*multistrikeGain(st.count)*rateComp;
+  if(i===0||i===2){const high=i===2;s.waves.push({string:i,onset,x:p.x,y:p.y,r:0,max:range*(high?.84:.62),speed:(high?1100:450)*(st.propagation||1),dmg:damage,stats:{...st},hit:new Set()});}
+  else{const radius=range*.43;
+   g.rings.push({x:p.x,y:p.y,r:radius*.91,grow:radius*.30,life:.21,max:.21,component:st.component,color:st.component?"hsl("+describeComponent(st.component).hue+",85%,72%)":ARCO_STRINGS[1].color,arcoOnset:onset});
+   for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||Math.hypot(e.x-p.x,e.y-p.y)>radius+e.r*.5||!g._lineClear(p.x,p.y,e.x,e.y))continue;g._weaponHit(e,damage,st,Math.atan2(e.y-p.y,e.x-p.x));}
+  }
+ };
  for(const i of s.plucks.splice(0)){
   const st=statsFor(i,false);
   s.waves.push({string:i,pizzicato:true,x:p.x,y:p.y,r:0,max:st.reach*.20/3,speed:720*(st.propagation||1),dmg:st.damage*.16*multistrikeGain(st.count),stats:{...st},hit:new Set()});
-  s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i,st.component);
+  started.add(i);s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i,st.component);
  }
- // A single bowed attack belongs to each subdivision, never to a
- // free-running cooldown. Mark the slot consumed even if no string sounds.
- if(entry&&entry.id!=null&&entry.id!==s.lastBowGrid){
+ for(const {string:i,level} of s.onsets.splice(0)){
+  // An onset may replace a matching fresh slot, but cannot replay an
+  // already-consumed component or borrow a different string's component.
+  const st=fresh&&rhythmLayer(entry.step)===i?statsFor(i,true):base;
+  emitBow(i,st,level,true);started.add(i);
+ }
+ // Consume each musical slot once. A coincident onset is that string's
+ // attack for this slot, but does not suppress another string's sustain.
+ if(fresh){
   s.lastBowGrid=entry.id;
   const i=rhythmLayer(entry.step),note=playableNote(g,entry);
-  if(s.sounding[i]&&(!p.sequence||note?.enabled)){
-   const st=statsFor(i,true),power=.52+.48*s.level,range=st.reach/3;
-   // Preserve the former per-string DPS at full sequence coverage:
-   // low/mid once per beat, high twice per beat. Scale with actual tempo.
-   const period=Number.isFinite(entry.period)&&entry.period>0?entry.period:.5;
-   const rateComp=period/ARCO_WEAPON.interval/(i===2?2:1);
-   const damage=st.damage*[.85,.58,.65][i]*power*multistrikeGain(st.count)*rateComp;
-   if(i===0||i===2){const high=i===2;s.waves.push({string:i,x:p.x,y:p.y,r:0,max:range*(high?.84:.62),speed:(high?1100:450)*(st.propagation||1),dmg:damage,stats:{...st},hit:new Set()});}
-   else{const radius=range*.43;
-    // Middle is still an immediate radial pulse; propagation no longer
-    // increases its radius independently of the reach mutation.
-    g.rings.push({x:p.x,y:p.y,r:radius*.91,grow:radius*.30,life:.21,max:.21,component:st.component,color:st.component?"hsl("+describeComponent(st.component).hue+",85%,72%)":ARCO_STRINGS[1].color});
-    for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||Math.hypot(e.x-p.x,e.y-p.y)>radius+e.r*.5||!g._lineClear(p.x,p.y,e.x,e.y))continue;g._weaponHit(e,damage,st,Math.atan2(e.y-p.y,e.x-p.x));}
-   }
-  }
+  if(!started.has(i)&&s.sounding[i]&&(!p.sequence||note?.enabled))emitBow(i,statsFor(i,true),s.level);
  }
  g.music.updateArcoVoice?.(s.sounding,s.level,mods.map(m=>m?.component||null));
 }

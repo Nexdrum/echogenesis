@@ -30,9 +30,9 @@ test("Arco layout persists independent positions, size and opacity for each orie
 
 test("Arco guardian anatomy stacks, mirrors both axes and never changes bow or string geometry",()=>{const s=newArcoState();s.bow=.8;s.held=[true,false,true];const p={forms:[]};const base=arcoGeometry(s,1,p);p.forms=["serpentine","carapace","medusoid","raptorial","colonial"];const one=arcoGeometry(s,1,p);p.forms.push(...p.forms);const two=arcoGeometry(s,1,p);for(const q of [one,two]){assert.deepEqual(q.strings,base.strings);assert.equal(q.bowY,base.bowY);assert.equal(q.bowHalf,base.bowHalf);for(let i=0;i<q.wings[0].length;i++){assert.equal(q.wings[0][i].x,-q.wings[1][i].x);assert.equal(q.wings[0][i].y,q.wings[1][i].y);}}assert.ok(two.wingRibs.length>one.wingRibs.length&&one.wingRibs.length>base.wingRibs.length);assert.ok(Math.max(...two.wings[1].map(q=>q.x))>Math.max(...one.wings[1].map(q=>q.x)));for(const k of ["armorPlates","colonySacs","jaws"]){assert.equal(base[k].length,0);assert.equal(one[k].length,1);assert.equal(two[k].length,2);for(const layer of two[k]){assert.equal(layer.length,4);assert.equal(layer.reduce((n,q)=>n+q.x,0),0);assert.equal(layer.reduce((n,q)=>n+q.y,0),0);}}});
 
-test("pizzicato is one weak wave per new press at either exhausted endpoint, not during moving mid-stroke",()=>{
+test("moving presses have one bowed onset; exhausted presses retain one weak pizzicato",()=>{
  const s=newArcoState(),notes=[],g={player:{x:0,y:0},music:{arcoPizzicato:i=>notes.push(i)},critters:[],waves:[],rings:[],shots:[]},st={damage:85,reach:650,count:1,effectRate:1};
- advanceArco(s,0,-1,0,-20,.1);setArcoHeld(s,0,true);setArcoHeld(s,0,false);arcoCombat(g,s,st,.01);assert.equal(s.waves.length,0);
+ advanceArco(s,0,-1,0,-20,.1);setArcoHeld(s,0,true);setArcoHeld(s,0,false);arcoCombat(g,s,st,.01);assert.equal(s.waves.length,1);assert.ok(s.waves[0].onset&&!s.waves[0].pizzicato);assert.deepEqual(notes,[]);s.waves.length=0;
  s.bow=-1;setArcoHeld(s,0,true);setArcoHeld(s,0,true);setArcoHeld(s,1,true);setArcoHeld(s,1,false);arcoCombat(g,s,st,.01);
  assert.deepEqual(notes,[0,1]);assert.equal(s.waves.length,2);assert.ok(s.waves.every(w=>w.pizzicato&&w.dmg===85*.16&&w.max===130/3));
  for(let n=0;n<60;n++){advanceArco(s,0,-1,0,-4,.016);arcoCombat(g,s,st,.016);}assert.deepEqual(notes,[0,1]);
@@ -70,3 +70,23 @@ test("Arco components apply only to the matching string and once per musical slo
 });
 
 test("the sustained bowed voice itself changes filter saturation and chorus then resets",()=>{const param=()=>({value:0,setTargetAtTime(v){this.value=v;},cancelScheduledValues(){}}),node=()=>({frequency:param(),gain:param(),Q:param(),connect(){},start(){},stop(){this.stopped=true;}});let count=0;const m={ctx:{currentTime:1,createOscillator(){count++;return node();},createGain:node,createBiquadFilter:node,createWaveShaper:node},weaponInstrumentBus:node(),score:()=>({root:48,pad:[[0,4,7]]})};updateArcoAudio(m,[true,false,false],.7);const v=m.arcoVoices[0],cut=v.f.frequency.value;updateArcoAudio(m,[true,false,false],.7,[{inferno:1,fission:1}]);assert.equal(m.arcoVoices[0],v);assert.ok(v.wet.gain.value>0&&v.chorusGain.gain.value>0);assert.notEqual(v.f.frequency.value,cut);updateArcoAudio(m,[true,false,false],.7);assert.equal(v.wet.gain.value,0);assert.equal(v.chorusGain.gain.value,0);assert.equal(count,2);stopArcoAudio(m,true);assert.ok(v.chorusOsc.stopped);});
+
+test("each moving string has one immediate onset and then follows only its own musical subdivision",()=>{
+ const st={damage:45,reach:650,count:1,propagation:1},s=newArcoState(),g={player:{x:0,y:0},music:{ctx:{},currentBpm:120},critters:[],rings:[],shots:[]};
+ advanceArco(s,0,-1,0,-20,.1);
+ for(let i=0;i<3;i++){setArcoHeld(s,i,true);setArcoHeld(s,i,true);}
+ advanceArco(s,0,-1,0,-20,.1);
+ arcoCombat(g,s,st,.01,{id:1,step:1,period:.5});
+ assert.deepEqual(s.waves.map(w=>w.string),[0,2]);assert.ok(s.waves.every(w=>w.onset));assert.equal(g.rings.length,1);assert.ok(g.rings[0].arcoOnset);
+ for(let n=0;n<10;n++)arcoCombat(g,s,st,.01,{id:1,step:1,period:.5});
+ assert.equal(s.waves.length,2);assert.equal(g.rings.length,1);
+ arcoCombat(g,s,st,.01,{id:2,step:2,period:.5});assert.equal(g.rings.length,2);assert.equal(g.rings[1].arcoOnset,false);
+ arcoCombat(g,s,st,.01,{id:3,step:3,period:.5});assert.equal(s.waves.length,3);assert.equal(s.waves[2].string,2);assert.equal(s.waves[2].onset,false);
+ arcoCombat(g,s,st,.01,{id:4,step:4,period:.5});assert.equal(s.waves.length,4);assert.equal(s.waves[3].string,0);
+});
+test("off-grid onset is immediate even without a transport entry; another string may sustain on its own slot",()=>{
+ const s=newArcoState(),st={damage:45,reach:650,count:1},g={player:{x:0,y:0},music:{ctx:{},currentBpm:120},critters:[],rings:[],shots:[]};
+ advanceArco(s,0,-1,0,-20,.1);setArcoHeld(s,0,true);advanceArco(s,0,-1,0,-20,.1);arcoCombat(g,s,st,.01,null);assert.equal(s.waves.length,1);assert.ok(s.waves[0].onset);
+ setArcoHeld(s,2,true);advanceArco(s,0,-1,0,-20,.1);arcoCombat(g,s,st,.01,{id:1,step:0,period:.5});assert.deepEqual(s.waves.map(w=>[w.string,w.onset]),[[0,true],[2,true],[0,false]]);
+ setArcoHeld(s,2,false);setArcoHeld(s,2,true);releaseArco(s);arcoCombat(g,s,st,.01,{id:2,step:1,period:.5});assert.equal(s.waves.length,3);
+});
