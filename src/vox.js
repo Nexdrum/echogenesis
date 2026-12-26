@@ -4,9 +4,8 @@ import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTi
 import {themedHue} from "./metal.js";
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:158,range:400,interval:.25,speed:610};
-export const VOX_BREATH_MAX=15;
-export const VOX_PASSIVE_BREATH_MAX=5;
-export const VOX_BREATH_PER_SLOT=5/16;
+export const VOX_BREATH_MAX=16;
+export const VOX_PASSIVE_BREATH_MAX=4;
 export function newVoxState(){return {breath:0,breathVisual:0,breathGrid:null,breathCredit:0,open:0,front:0,active:false,waves:[],prey:[],jaw:0,finPhase:0,finDrive:0,finTurn:0,flashAt:-100,swallowAt:-100};}
 export function voxShape(x=0,y=0,active=true){x=clamp(Number(x)||0,-1,1);y=clamp(Number(y)||0,-1,1);const open=active?.28+.72*(y+1)/2:0,front=-x;return {open,front,active,halfAngle:.52+open*.72,rangeMul:1.10-.47*open,damageMul:1.13-.23*open,formants:[190+open*720,1440+front*(930-210*open)+open*100,2750+front*520],cutoff:420+4800*Math.pow(open,1.65)};}
 export function setVoxShape(p,x,y,active=true){const s=p.vox||(p.vox=newVoxState());Object.assign(s,voxShape(x,y,active));return s;}
@@ -122,15 +121,16 @@ export function voxTailRibbon(p){
  const last=points.at(-1),before=points.at(-2),dx=last.x-before.x,dy=last.y-before.y,d=Math.hypot(dx,dy)||1,tip={x:last.x+.25*dx/d,y:last.y+.25*dy/d};
  return {points,segments,normals,edges,tip,widthAt};
 }
-// Charge only once per audible sixteenth. An idle cap never drains breath
-// already stored by deliberate held rests. Enabled notes do not charge.
+// Each held sixteenth-note rest stores one damage tick (16 maximum).
+// Idle breathing stores one tick on quarter-note downbeats (4 maximum).
+// Neither mode repeats a slot, and idling never drains stored breath.
 export function advanceVoxBreath(p,entry,held,profile){
  const s=p?.vox;if(!s||entry?.id==null||s.breathGrid===entry.id)return 0;
  s.breathGrid=entry.id;s.breathCredit=0;
  const note=held&&p.sequence?noteAt(p.sequence,entry,activeSequencePositions(p,profile)):null;
- if(held&&note?.enabled)return 0;
+ if(held?note?.enabled:entry.step%4!==0)return 0;
  const before=clamp(s.breath||0,0,VOX_BREATH_MAX),cap=held?VOX_BREATH_MAX:VOX_PASSIVE_BREATH_MAX;
- const gain=Math.max(0,Math.min(cap-before,VOX_BREATH_PER_SLOT/(held?1:3)));
+ const gain=Math.max(0,Math.min(cap-before,1));
  s.breath=before+gain;s.breathCredit=gain;return gain;
 }
 export function voxHeal(p,preHp){p.hp=Math.min(p.maxHp,Math.max(p.hp,preHp+p.maxHp*.12));}

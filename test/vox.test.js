@@ -65,31 +65,47 @@ test("Vox body and tail meet at one fixed tapered cross-section during turns",()
  }
 });
 
-test("Vox charges 5 passive or 15 held-rest damage ticks in three measures, once per slot",()=>{
+test("Vox charges four passive quarter-note ticks or sixteen held-rest ticks per measure",()=>{
  const p={sequence:newSequence(),vox:newVoxState()};p.sequence.forEach(n=>n.enabled=false);
  const grid=i=>({id:i,step:i%16,bar:Math.floor(i/16),period:.5});
- for(let i=0;i<48;i++){advanceVoxBreath(p,grid(i),false,{});advanceVoxBreath(p,grid(i),false,{});}
- assert.ok(Math.abs(p.vox.breath-VOX_PASSIVE_BREATH_MAX)<1e-9);
- for(let i=48;i<80;i++)advanceVoxBreath(p,grid(i),false,{});assert.equal(p.vox.breath,5);
- p.vox=newVoxState();for(let i=0;i<48;i++)advanceVoxBreath(p,grid(i),true,{});
- assert.equal(p.vox.breath,VOX_BREATH_MAX);
- for(let i=48;i<80;i++)advanceVoxBreath(p,grid(i),false,{});assert.equal(p.vox.breath,15);
- advanceVoxBreath(p,grid(80),true,{});assert.equal(p.vox.breath,15);
+ for(let i=0;i<16;i++){
+  assert.equal(advanceVoxBreath(p,grid(i),false,{}),i%4===0?1:0);
+  assert.equal(advanceVoxBreath(p,grid(i),false,{}),0);
+  assert.equal(p.vox.breath,Math.floor(i/4)+1);
+ }
+ assert.equal(p.vox.breath,VOX_PASSIVE_BREATH_MAX);assert.equal(p.vox.breath,4);
+ for(let i=16;i<32;i++)advanceVoxBreath(p,grid(i),false,{});assert.equal(p.vox.breath,4);
+ p.vox=newVoxState();
+ for(let i=0;i<16;i++){assert.equal(advanceVoxBreath(p,grid(i),true,{}),1);assert.equal(advanceVoxBreath(p,grid(i),true,{}),0);assert.equal(p.vox.breath,i+1);}
+ assert.equal(p.vox.breath,VOX_BREATH_MAX);assert.equal(p.vox.breath,16);
+ for(let i=16;i<32;i++)advanceVoxBreath(p,grid(i),false,{});assert.equal(p.vox.breath,16);
+ assert.equal(advanceVoxBreath(p,grid(32),true,{}),0);
+});
+test("one idle measure plus three beats of held rests fills Vox, without losing charge when idle",()=>{
+ const p={sequence:newSequence(),vox:newVoxState()};p.sequence.forEach(n=>n.enabled=false);
+ const grid=i=>({id:i,step:i%16,bar:Math.floor(i/16),period:.5});
+ for(let i=0;i<16;i++)advanceVoxBreath(p,grid(i),false,{});
+ for(let i=16;i<28;i++){advanceVoxBreath(p,grid(i),true,{});assert.equal(p.vox.breath,i-11);}
+ assert.equal(p.vox.breath,16);
+ assert.equal(advanceVoxBreath(p,grid(28),false,{}),0);assert.equal(p.vox.breath,16);
+ p.vox.breath=9;assert.equal(advanceVoxBreath(p,grid(32),false,{}),0);assert.equal(p.vox.breath,9);
+ // Switching from passive to active on an already processed quarter cannot double-charge.
+ p.vox=newVoxState();assert.equal(advanceVoxBreath(p,grid(36),false,{}),1);assert.equal(advanceVoxBreath(p,grid(36),true,{}),0);
 });
 test("held notes do not charge; the next valid Vox wave consumes stored sixteenth damage once",()=>{
  const p={weaponId:"vox",x:0,y:0,r:20,face:0,muts:[],forms:[],sequence:newSequence(),vox:newVoxState()},g={player:p,time:1,music:{},_lineClear:()=>true};
  setVoxShape(p,0,0);const st=weaponStats(p);
  advanceVoxBreath(p,{id:1,step:0},true,{});assert.equal(p.vox.breath,0);
  assert.ok(fireVox(g,{id:1,step:0},st));const normal=p.vox.waves.at(-1).dmg;
- p.vox.breath=5;g._lineClear=()=>false;assert.equal(fireVox(g,{id:2,step:0},st),false);assert.equal(p.vox.breath,5);
+ p.vox.breath=4;g._lineClear=()=>false;assert.equal(fireVox(g,{id:2,step:0},st),false);assert.equal(p.vox.breath,4);
  g._lineClear=()=>true;assert.ok(fireVox(g,{id:2,step:0},st));const boosted=p.vox.waves.at(-1).dmg;
- assert.ok(Math.abs(boosted-normal-st.damage*p.vox.damageMul*5)<1e-8);assert.equal(p.vox.breath,0);
+ assert.ok(Math.abs(boosted-normal-st.damage*p.vox.damageMul*4)<1e-8);assert.equal(p.vox.breath,0);
  assert.ok(fireVox(g,{id:3,step:0},st));assert.equal(p.vox.waves.at(-1).dmg,normal);
  // Forgiven attack on the same slot cannot retain a free passive tick.
  advanceVoxBreath(p,{id:4,step:0},false,{});assert.ok(p.vox.breath>0);fireVox(g,{id:4,step:0},st);assert.equal(p.vox.waves.at(-1).dmg,normal);
 });
 test("Vox breath swells the vocal chambers and lateral skin without changing the lip or tail seam",()=>{
- const p={face:0,vox:newVoxState()};p.vox.breath=15;
+ const p={face:0,vox:newVoxState()};p.vox.breath=VOX_BREATH_MAX;
  for(let i=0;i<90;i++)advanceVoxMotion(p,0,0,.016);assert.ok(p.vox.breathVisual>.999);
  const empty=voxJawGeometry(.6),full=voxJawGeometry(.6,p.vox.breathVisual);assert.equal(empty.wide,full.wide);
  assert.ok(full.section(-.3).outer>empty.section(-.3).outer+.1);assert.equal(full.section(1.1).outer,empty.section(1.1).outer);
