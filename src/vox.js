@@ -148,7 +148,7 @@ export function fireVox(g,entry,base){
  const breath=clamp((s.breath||0)-(s.breathGrid===entry.id?(s.breathCredit||0):0),0,VOX_BREATH_MAX);
  const dmg=normalDamage+st.damage*shape.damageMul*multistrikeGain(count)*breath;
  s.breath=0;s.breathGrid=entry.id;s.breathCredit=0;
- s.waves.push({x,y,angle:a,half,r:0,max:range,speed:VOX_WEAPON.speed*(st.propagation||1),dmg,stats:st,hue:note.component?describeComponent(note.component).hue:322,hit:new Set()});
+ s.waves.push({x,y,angle:a,half,r:0,max:range,speed:VOX_WEAPON.speed*(st.propagation||1),dmg,breath,stats:st,hue:note.component?describeComponent(note.component).hue:322,hit:new Set()});
  // Fission on a vocal wave gives a slightly delayed trailing front, not a new glyph.
  if(split>0)s.waves.push({x,y,angle:a,half:half*.92,r:-24,max:range*.84,speed:VOX_WEAPON.speed*(st.propagation||1),dmg:normalDamage*.34*Math.sqrt(split),stats:{...st,component:null},hue:note.component?describeComponent(note.component).hue:322,hit:new Set()});
  if(s.waves.length>90)s.waves.splice(0,s.waves.length-90);s.flashAt=g.time;
@@ -166,7 +166,7 @@ export function updateVoxWaves(g,dt){
 }
 export function drawVoxWaves(c,p,time,theme){
  for(const w of p?.vox?.waves||[]){if(w.r<=0)continue;const depth=Math.max(.5,w.r*(1-Math.cos(w.half))),offset=w.r*Math.cos(w.half);
-  drawDirectionalWave(c,{x:w.x+Math.cos(w.angle)*offset,y:w.y+Math.sin(w.angle)*offset,r:Math.max(1,w.r*Math.sin(w.half)),waveDepth:depth,angle:w.angle,stats:w.stats,organ:"vox",waveFade:Math.max(.12,1-w.r/w.max*.75)},themedHue(w.hue,theme),time);
+  drawDirectionalWave(c,{x:w.x+Math.cos(w.angle)*offset,y:w.y+Math.sin(w.angle)*offset,r:Math.max(1,w.r*Math.sin(w.half)),waveDepth:depth,angle:w.angle,stats:w.stats,organ:"vox",waveCharge:clamp((w.breath||0)/VOX_BREATH_MAX,0,1),waveFade:Math.max(.12,1-w.r/w.max*.75)},themedHue(w.hue,theme),time);
  }
 }
 // Same curves as the moving body and intake. u=0 is the inner lip;
@@ -298,35 +298,63 @@ export function drawVoxPlayer(c,p,st,time,theme){
  c.restore();
 }
 // Continuous glottal source per held phrase, with a separate preview voice.
-const OPEN_SWEEP=.085;
+// A held rest crossfades to unpitched inhalation on the same musical grid.
+const OPEN_SWEEP=.085,BREATH_SWEEP=.045;
 function target(param,value,t,tau=.018){if(param.setTargetAtTime)param.setTargetAtTime(value,t,tau);else param.value=value;}
 function at(param,value,t){if(param.setValueAtTime)param.setValueAtTime(value,t);else param.value=value;}
-function sweep(param,from,to,t){at(param,from,t);if(param.exponentialRampToValueAtTime)param.exponentialRampToValueAtTime(Math.max(1,to),t+OPEN_SWEEP);else target(param,to,t,.025);}
-function voiceShape(v,shape,now,opening=false){
- const s=shape?.formants?shape:voxShape(0,0),closed=voxShape(0,0,false),t=opening?v.start:Math.max(now,v.sweepEnd);
- for(let i=0;i<3;i++){if(opening)sweep(v.filters[i].frequency,closed.formants[i]*v.timbre.formants[i],s.formants[i]*v.timbre.formants[i],t);else{v.filters[i].frequency.cancelScheduledValues?.(t);target(v.filters[i].frequency,s.formants[i]*v.timbre.formants[i],t,.024);}}
- if(opening)sweep(v.mouth.frequency,170,s.cutoff,t);else{v.mouth.frequency.cancelScheduledValues?.(t);target(v.mouth.frequency,s.cutoff,t,.024);}
+function sweep(param,from,to,t,duration=OPEN_SWEEP){at(param,from,t);if(param.exponentialRampToValueAtTime)param.exponentialRampToValueAtTime(Math.max(1,to),t+duration);else target(param,to,t,.025);}
+function voiceShape(v,shape,now,opening=false,fromBreath=false){
+ const s=shape?.formants?shape:voxShape(0,0),closed=voxShape(0,0,false),t=opening?now:Math.max(now,v.sweepEnd,v.lastScheduledTime||0),duration=fromBreath?BREATH_SWEEP:OPEN_SWEEP;
+ if(opening)v.sweepEnd=t+duration;
+ for(let i=0;i<3;i++){const to=s.formants[i]*v.timbre.formants[i],start=fromBreath?to*.82:closed.formants[i]*v.timbre.formants[i];if(opening)sweep(v.filters[i].frequency,start,to,t,duration);else{v.filters[i].frequency.cancelScheduledValues?.(t);target(v.filters[i].frequency,to,t,.024);}}
+ if(opening)sweep(v.mouth.frequency,fromBreath?Math.max(170,s.cutoff*.62):170,s.cutoff,t,duration);else{v.mouth.frequency.cancelScheduledValues?.(t);target(v.mouth.frequency,s.cutoff,t,.024);}
+}
+function ensureVoxVoice(m,freq,t,output){
+ const c=m.ctx,out=output||m.weaponInstrumentBus||m.weaponOut;if(!out)return;
+ const key=output||"combat",voices=m.voxSustains||(m.voxSustains=new Map());let v=voices.get(key);if(v)return v;
+ const timbre=instrumentTimbre(m,"vox"),o=c.createOscillator(),twin=c.createOscillator(),blend=c.createGain(),g=c.createGain(),mix=c.createGain(),mouth=c.createBiquadFilter(),tone=c.createBiquadFilter(),dry=c.createGain(),wet=c.createGain(),filters=[];
+ applyInstrumentWave(m,o,"vox");applyInstrumentWave(m,twin,"vox");o.frequency.value=freq;twin.frequency.value=freq*2**(8/1200);blend.gain.value=0;
+ mouth.type="lowpass";mouth.Q.value=.8;o.connect(mouth);twin.connect(blend);blend.connect(mouth);
+ for(let j=0;j<3;j++){const filter=c.createBiquadFilter(),level=c.createGain();filter.type="bandpass";filter.Q.value=[7.5,10,13][j]*timbre.q;level.gain.value=[1.35,.95,.58][j];mouth.connect(filter);filter.connect(level);level.connect(mix);filters.push(filter);}
+ tone.type="lowpass";tone.frequency.value=5200;mix.connect(tone);tone.connect(dry);dry.connect(g);dry.gain.value=1;wet.gain.value=0;
+ if(c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(3*(i/64-1))/Math.tanh(3));tone.connect(sh);sh.connect(wet);wet.connect(g);}
+ g.connect(out);g.gain.value=0;
+ const oscillators=[o,twin];
+ if(o.detune&&twin.detune){const lfo=c.createOscillator(),depth=c.createGain();lfo.type="sine";lfo.frequency.value=timbre.vibrato[0];depth.gain.value=timbre.vibrato[1];lfo.connect(depth);depth.connect(o.detune);depth.connect(twin.detune);oscillators.push(lfo);}
+ v={o,twin,blend,g,mouth,tone,dry,wet,filters,oscillators,timbre,start:t,sweepEnd:t,lastScheduledTime:t,mode:null,out};voices.set(key,v);
+ for(const osc of oscillators)osc.start(t);return v;
+}
+function ensureVoxInhale(m,v,t){
+ if(v.inhale)return v.inhale;const c=m.ctx;if(!c.createBufferSource||!c.createBuffer)return null;
+ // One seamless noise loop per phrase, softened by two airway filters.
+ // It is not restarted for consecutive rests and shares the weapon bus.
+ const buffer=m.voxInhaleBuffer||(m.voxInhaleBuffer=c.createBuffer(1,Math.max(1,Math.floor(c.sampleRate||44100)),c.sampleRate||44100));
+ if(!m.voxInhaleReady){const data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;m.voxInhaleReady=true;}
+ const source=c.createBufferSource(),band=c.createBiquadFilter(),air=c.createBiquadFilter(),gain=c.createGain();
+ source.buffer=buffer;source.loop=true;band.type="bandpass";band.frequency.value=950;band.Q.value=.65;air.type="lowpass";air.frequency.value=3200;air.Q.value=.45;gain.gain.value=0;
+ source.connect(band);band.connect(air);air.connect(gain);gain.connect(v.out);source.start(t);return v.inhale={source,band,air,gain,start:t};
+}
+export function playVoxRest(m,entry,shape,when,output){
+ if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),v=ensureVoxVoice(m,110,t,output);if(!v)return;
+ if(v.mode==="inhale")return;
+ const inhale=ensureVoxInhale(m,v,t);v.mode="inhale";v.lastScheduledTime=t;
+ target(v.g.gain,0,t,.008);
+ if(inhale){const s=shape?.formants?shape:voxShape(0,0);target(inhale.band.frequency,680+420*s.open,t,.025);target(inhale.gain.gain,.19*v.timbre.level,t,.018);}
+ return ()=>{}; // Release cancels the whole phrase, including future automation.
 }
 export function playVoxVoice(m,entry,midi,component,shape,when,output){
- if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),mod=componentTimbre(component),timbre=instrumentTimbre(m,"vox"),freq=440*2**((midi-69)/12),out=output||m.weaponInstrumentBus||m.weaponOut;
- if(!out)return;const key=output||"combat",voices=m.voxSustains||(m.voxSustains=new Map());let v=voices.get(key);
- if(!v){
-  const o=c.createOscillator(),twin=c.createOscillator(),blend=c.createGain(),g=c.createGain(),mix=c.createGain(),mouth=c.createBiquadFilter(),tone=c.createBiquadFilter(),dry=c.createGain(),wet=c.createGain(),filters=[];
-  applyInstrumentWave(m,o,"vox");applyInstrumentWave(m,twin,"vox");o.frequency.value=freq;twin.frequency.value=freq*2**(8/1200);blend.gain.value=0;
-  mouth.type="lowpass";mouth.Q.value=.8;o.connect(mouth);twin.connect(blend);blend.connect(mouth);
-  for(let j=0;j<3;j++){const filter=c.createBiquadFilter(),level=c.createGain();filter.type="bandpass";filter.Q.value=[7.5,10,13][j]*timbre.q;level.gain.value=[1.35,.95,.58][j];mouth.connect(filter);filter.connect(level);level.connect(mix);filters.push(filter);}
-  tone.type="lowpass";tone.frequency.value=5200;mix.connect(tone);tone.connect(dry);dry.connect(g);dry.gain.value=1;wet.gain.value=0;
-  if(c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(3*(i/64-1))/Math.tanh(3));tone.connect(sh);sh.connect(wet);wet.connect(g);}
-  g.connect(out);g.gain.value=0;at(g.gain,.001,t);g.gain.linearRampToValueAtTime(.82*timbre.level,t+.045);
-  const oscillators=[o,twin];
-  if(o.detune&&twin.detune){const lfo=c.createOscillator(),depth=c.createGain();lfo.type="sine";lfo.frequency.value=timbre.vibrato[0];depth.gain.value=timbre.vibrato[1];lfo.connect(depth);depth.connect(o.detune);depth.connect(twin.detune);oscillators.push(lfo);}
-  v={o,twin,blend,g,mouth,tone,dry,wet,filters,oscillators,timbre,start:t,sweepEnd:t+OPEN_SWEEP};voices.set(key,v);voiceShape(v,shape,t,true);
-  for(const osc of oscillators)osc.start(t);
+ if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),mod=componentTimbre(component),freq=440*2**((midi-69)/12),v=ensureVoxVoice(m,freq,t,output);if(!v)return;
+ const previous=v.mode,fromBreath=previous==="inhale"||(!previous&&(shape?.breath||0)>0);
+ if(previous!=="sing"){
+  if(v.inhale)target(v.inhale.gain.gain,0,t,.008);
+  voiceShape(v,shape,t,true,fromBreath);
+  at(v.g.gain,.001,t);v.g.gain.linearRampToValueAtTime(.82*v.timbre.level,t+(fromBreath?.028:.045));
  }
+ v.mode="sing";v.lastScheduledTime=t;
  if(v.freq!==freq){target(v.o.frequency,freq,t,.012);target(v.twin.frequency,freq*2**(8/1200),t,.012);v.freq=freq;}
- target(v.tone.frequency,clamp(5200*mod.brightness*timbre.brightness,500,9500),t,.016);target(v.blend.gain,mod.chorus*.26,t,.016);
+ target(v.tone.frequency,clamp(5200*mod.brightness*v.timbre.brightness,500,9500),t,.016);target(v.blend.gain,mod.chorus*.26,t,.016);
  const drive=clamp(mod.drive*.65,0,.85);target(v.wet.gain,drive,t,.016);target(v.dry.gain,1-drive*.6,t,.016);
- return ()=>{}; // Stop the phrase, not individual notes.
+ return ()=>{};
 }
 export function stopVoxVoice(m,output){
  const key=output||"combat",v=m.voxSustains?.get(key);if(!v||!m.ctx)return;
@@ -335,5 +363,6 @@ export function stopVoxVoice(m,output){
  v.mouth.frequency.cancelScheduledValues?.(t);target(v.mouth.frequency,170,t,.026);
  v.o.onended=()=>{try{v.g.disconnect?.();}catch{}};
  for(const o of v.oscillators)try{o.stop(v.start>t?t:t+.13);}catch{}
+ if(v.inhale){const n=v.inhale;n.gain.gain.cancelScheduledValues?.(t);target(n.gain.gain,0,t,.012);n.source.onended=()=>{try{n.gain.disconnect?.();}catch{}};try{n.source.stop(n.start>t?t:t+.08);}catch{}}
 }
-export function retargetVoxVoice(m,shape){const v=m.voxSustains?.get("combat");if(v&&m.ctx&&shape?.formants)voiceShape(v,shape,m.ctx.currentTime);}
+export function retargetVoxVoice(m,shape){const v=m.voxSustains?.get("combat");if(v&&m.ctx&&shape?.formants){voiceShape(v,shape,m.ctx.currentTime);if(v.inhale)target(v.inhale.band.frequency,680+420*shape.open,m.ctx.currentTime,.025);}}

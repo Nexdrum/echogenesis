@@ -136,14 +136,15 @@ export function drawComponentEffect(c,component,x,y,r,time=0,projectile=false){
 export function drawDirectionalWave(c,shot,hue,time=0){
  const {x,y,r}=shot;if(![x,y,r,hue,time,shot.angle??0].every(Number.isFinite)||r<=0)return;
  const style=shot.polyStyle,depth=shot.waveDepth??Math.max(2.5,r*(style==="heavy"?.62:.5)),width=style==="heavy"?3.0:style==="rapid"?1.45:2.3,
- component=shot.stats?.component,traits=Object.keys(component||{}).filter(k=>VISUALS[k]&&component[k]>0),
+ charge=Math.max(0,Math.min(1,Number(shot.waveCharge)||0)),component=shot.stats?.component,traits=Object.keys(component||{}).filter(k=>VISUALS[k]&&component[k]>0),
  color=traits.length===1?VISUALS[traits[0]][0]:"hsl("+hue+",82%,70%)";
  const point=(a,offset=0,scale=1)=>[Math.cos(a)*depth+offset,Math.sin(a)*r*scale];
  const trace=(offset,scale,stroke,w,alpha)=>{c.globalAlpha=alpha*(shot.waveFade??1);c.strokeStyle=stroke;c.lineWidth=w;c.beginPath();c.ellipse(offset,0,depth,r*scale,0,-Math.PI/2,Math.PI/2);c.stroke();};
  c.save();c.translate(x,y);c.rotate(shot.angle??0);c.lineCap="round";c.lineJoin="round";
  trace(-depth*1.25,.82,color,width*.75,.18);trace(-depth*.63,.92,color,width*.85,.32);
- trace(0,1,color,width*2.5,.12);trace(0,1,color,width,.77);
- trace(.5,.97,"#fff5e0",Math.max(.55,width*.36),.34);
+ trace(0,1,color,width*2.5*(1+1.6*charge),.12+.13*charge);trace(0,1,color,width*(1+1.25*charge),.77+.18*charge);
+ trace(.5,.97,"#fff5e0",Math.max(.55,width*.36)*(1+charge),.34+.36*charge);
+ if(charge>0){trace(-depth*.36,.96,color,width*(.7+charge),.45*charge);trace(-depth*1.65,.79,color,width*(.5+.65*charge),.28*charge);}
  for(let j=0;j<traits.length;j++){
   const [tint,shape]=VISUALS[traits[j]],shift=-j*Math.min(1.5,depth*.15),n=Math.max(3,Math.min(9,Math.ceil(r/2))),size=Math.max(1.5,r*.27);
   c.strokeStyle=tint;c.fillStyle=tint;c.globalAlpha=.82*(shot.waveFade??1);c.lineWidth=Math.max(.8,width*.5);

@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,voxTailRibbon,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER,advanceVoxBreath,voxJawGeometry,VOX_BREATH_MAX,VOX_PASSIVE_BREATH_MAX} from "../src/vox.js";
+import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,voxTailRibbon,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER,advanceVoxBreath,voxJawGeometry,VOX_BREATH_MAX,VOX_PASSIVE_BREATH_MAX} from "../src/vox.js";
 import {newSequence,placeComponent,sequencePositions} from "../src/sequence.js";
 import {instrumentUnlocked,META_CATALOG} from "../src/meta.js";
 import {weaponStats} from "../src/game.js";
@@ -111,4 +111,33 @@ test("Vox breath swells the vocal chambers and lateral skin without changing the
  assert.ok(full.section(-.3).outer>empty.section(-.3).outer+.1);assert.equal(full.section(1.1).outer,empty.section(1.1).outer);
  assert.deepEqual(voxTailRibbon({...p,r:20}).edges[0][0],{x:-.98,y:-.28});
  p.vox.breath=0;advanceVoxMotion(p,0,0,.016);assert.ok(p.vox.breathVisual>0&&p.vox.breathVisual<.999);for(let i=0;i<90;i++)advanceVoxMotion(p,0,0,.016);assert.ok(p.vox.breathVisual<.001);
+});
+
+test("held rests schedule inhalation, not attacks, and preview uses its own inhalation bus",()=>{
+ const m=new FluxMusic(),p={weaponId:"vox",sequence:newSequence(),vox:voxShape(0,1)},calls=[];
+ p.sequence[1].enabled=false;p.sequence[2].enabled=false;
+ m.ctx={currentTime:0,createGain:()=>({gain:{value:1},connect(){}})};m.weaponInstrumentBus={};
+ m.voxNote=(...x)=>calls.push(["note",x[0].id,x[5]]);m.voxRest=(...x)=>calls.push(["rest",x[0].id,x[3]]);
+ m.resonatorGrid=[0,1,2,3].map(i=>({id:i+1,step:i,bar:0,t:.1+i*.125,period:.5}));
+ m.startCornuHold(p,{});assert.deepEqual(calls.map(x=>x.slice(0,2)),[["note",1],["rest",2],["rest",3],["note",4]]);
+ assert.deepEqual(m.takeCornuShots(.6).map(x=>x.id),[4]);m.stopCornuHold();
+ calls.length=0;m.startSequencePreview(p,{});assert.deepEqual(calls.map(x=>x.slice(0,2)),[["note",1],["rest",2],["rest",3],["note",4]]);assert.ok(calls.every(x=>x[2]===m.sequencePreview.bus));
+});
+test("Vox inhalation crossfades without restarting the oscillators and resumes with a gentler sweep",()=>{
+ const events=[],starts=[],stops=[],param=()=>({value:0,setValueAtTime(v,t){this.value=v;events.push(["set",v,t]);},linearRampToValueAtTime(v,t){this.value=v;events.push(["linear",v,t]);},exponentialRampToValueAtTime(v,t){this.value=v;events.push(["exp",v,t]);},setTargetAtTime(v,t){this.value=v;events.push(["target",v,t]);},cancelScheduledValues(t){events.push(["cancel",t]);}}),node=()=>({frequency:param(),gain:param(),Q:param(),connect(){},start(t){starts.push(t);},stop(t){stops.push(t);}});
+ const m={ctx:{currentTime:1,sampleRate:100,createOscillator:node,createGain:node,createBiquadFilter:node,createBufferSource:node,createBuffer:()=>({getChannelData:()=>new Float32Array(100)})},weaponInstrumentBus:node()},shape=voxShape(0,1);
+ playVoxVoice(m,{period:.5},48,null,shape,1.1);const v=m.voxSustains.get("combat");assert.equal(v.mode,"sing");
+ playVoxRest(m,{period:.5},shape,1.225);assert.equal(v.mode,"inhale");assert.equal(v.g.gain.value,0);assert.ok(v.inhale.gain.gain.value>0);assert.equal(starts.length,3);
+ playVoxRest(m,{period:.5},shape,1.35);assert.equal(starts.length,3);
+ playVoxVoice(m,{period:.5},50,null,shape,1.475);assert.equal(v.mode,"sing");assert.equal(v.inhale.gain.gain.value,0);assert.equal(starts.length,3);
+ assert.ok(events.some(([k,f,t])=>k==="set"&&Math.abs(f-shape.cutoff*.62)<1e-8&&t===1.475));assert.ok(events.some(([k,f,t])=>k==="exp"&&f===shape.cutoff&&Math.abs(t-1.52)<1e-8));
+ stopVoxVoice(m);assert.equal(m.voxSustains.size,0);assert.equal(stops.length,3);assert.equal(v.g.gain.value,0);
+});
+test("charged wave stores its visual intensity before breath clears and keeps identical range and angle",()=>{
+ const p={weaponId:"vox",x:0,y:0,r:20,face:0,muts:[],forms:[],sequence:newSequence(),vox:newVoxState()},g={player:p,time:1,music:{},_lineClear:()=>true};setVoxShape(p,0,1);const st=weaponStats(p);
+ for(const [i,breath] of [0,4,16].entries()){p.vox.breath=breath;assert.ok(fireVox(g,{id:i+1,step:0},st));}
+ const [normal,low,full]=p.vox.waves;assert.deepEqual([normal.breath,low.breath,full.breath],[0,4,16]);assert.ok(p.vox.waves.every(w=>w.max===normal.max&&w.half===normal.half));assert.equal(p.vox.breath,0);
+ const widths=[];const c={save(){},restore(){},translate(){},rotate(){},beginPath(){},ellipse(){},stroke(){widths.push(this.lineWidth);}};
+ for(const w of [normal,low,full]){w.r=100;widths.length=0;drawVoxWaves(c,{vox:{waves:[w]}},1,"original");w.visualWidth=Math.max(...widths);}
+ assert.ok(normal.visualWidth<low.visualWidth&&low.visualWidth<full.visualWidth);
 });

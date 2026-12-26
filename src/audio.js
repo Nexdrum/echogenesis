@@ -1,6 +1,6 @@
 import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
 import {polyPercussionProfile,polyPercussionLabels,synthPolyPercussion} from "./poly-percussion.js";
-import {playVoxVoice,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
+import {playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
 import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer,playableNote,sequenceDegree} from "./sequence.js";
 import {polyProximityVolume} from "./polyrhythm.js";
 import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato} from "./arco.js";
@@ -911,7 +911,8 @@ export class FluxMusic {
       local={...entry,bar:Math.floor((entry.id-p.startId)/16)},
       index=sequenceIndex(local,positions),note=p.player.sequence[index],layer=rhythmLayer(entry.step);
     p.history.push({id:entry.id,t:entry.t,index});if(p.history.length>64)p.history.shift();
-    if(!positions.includes(index)||!note?.enabled||this.muted)return;
+    if(this.muted)return;
+    if(!positions.includes(index)||!note?.enabled){if(p.player.weaponId==="vox")this.voxRest(entry,voxShape(0,0),entry.t,p.bus);return;}
     if(p.player.weaponId==="polyrhythm")this.polyCymbal(["heavy","hybrid","rapid"][layer],note.component,1,entry.t,p.bus);
     else if(p.player.weaponId==="vox")this.voxNote(entry,note.pitch,note.component,voxShape(0,0),entry.t,p.bus);
     else if(p.player.weaponId==="arco")this.sequenceVoice(entry,note.pitch,note.component,["previewLow","previewMid","previewHigh"][layer],1,entry.t,p.bus);
@@ -929,7 +930,7 @@ export class FluxMusic {
     if(this.cornuHold?.player===player)return true;
     this.stopCornuHold();const now=this.ctx.currentTime,heard=this.resonatorAudibleTime()??now;
     this.cornuPlayed=this.cornuPlayed||new Map();
-    this.cornuHold={player,profile,queue:[]};
+    this.cornuHold={player,profile,queue:[],rests:[]};
     const latest=this.resonatorGrid.filter(e=>e.t<now+.006).at(-1);
     if(latest&&heard-latest.t<=Math.min(.045,this._gridTapWindow(latest,heard))&&latest.t>=heard-.045)this._scheduleCornu(latest,true);
     for(const e of this.resonatorGrid)if(e.t>=now+.006)this._scheduleCornu(e);
@@ -939,6 +940,7 @@ export class FluxMusic {
     const hold=this.cornuHold;this.cornuHold=null;stopVoxVoice(this);if(!hold)return;
     const now=this.ctx?.currentTime??Infinity;
     for(const e of hold.queue)if(e.playTime>now){e.cancel?.();this.cornuPlayed?.delete(e.id);}
+    for(const e of hold.rests||[])if(e.playTime>now)this.cornuPlayed?.delete(e.id);
   }
   _scheduleCornu(entry,initialLate=false){
     const hold=this.cornuHold;if(!hold||!this.ctx)return;
@@ -948,8 +950,8 @@ export class FluxMusic {
     for(const [id,t] of played)if(t<now-3)played.delete(id);
     if(played.has(entry.id))return;
     const positions=activeSequencePositions(hold.player,hold.profile),index=sequenceIndex(entry,positions),note=hold.player.sequence[index];
-    if(!positions.includes(index)||!note?.enabled)return;
     const playTime=initialLate?Math.max(entry.t,now+.004):entry.t;
+    if(!positions.includes(index)||!note?.enabled){if(hold.player.weaponId==="vox"){this.voxRest(entry,hold.player.vox,playTime);played.set(entry.id,playTime);hold.rests=(hold.rests||[]).filter(e=>e.playTime>=now);hold.rests.push({id:entry.id,playTime});}return;}
     const cancel=hold.player.weaponId==="vox"?this.voxNote(entry,note.pitch,note.component,hold.player.vox,playTime):this.sequenceVoice(entry,note.pitch,note.component,"cornu",1,playTime);
     played.set(entry.id,playTime);
     hold.queue.push({...entry,playTime,audioScheduled:true,cancel});hold.queue.sort((a,b)=>a.t-b.t);
@@ -959,6 +961,7 @@ export class FluxMusic {
     const due=[];while(q.length&&q[0].t<=now){const e=q.shift();if(now-e.t<.25)due.push(e);}return due;
   }
   voxNote(entry,pitch,component,shape,at=null,output=null){try{return playVoxVoice(this,entry,sequencePitch(entry,this.score(),pitch,0),component,shape,at,output);}catch(error){console.warn("Vox voice",error);}}
+  voxRest(entry,shape,at=null,output=null){try{return playVoxRest(this,entry,shape,at,output);}catch(error){console.warn("Vox inhale",error);}}
   retargetVox(shape){retargetVoxVoice(this,shape);}
   cornuNote(entry,pitch,component=null){this.sequenceVoice(entry,pitch,component,"cornu");}
   arcoAccent(entry,pitch,component,string){this.sequenceVoice(entry,pitch,component,["arcoLow","arcoMid","arcoHigh"][string]);}
