@@ -43,7 +43,7 @@ export function activeSequencePositions(player,profile){const positions=sequence
 export const THEME_SEQUENCE_PATTERNS=Object.freeze({
  original:"1111 3333 5555 3333 | 1112 3333 5554 3337",
  metal:"1161 1611 4111 1112 | 1161 1611 5111 1112",
- jazz:"1131 5171 5131 7171 | 5131 5171 5434 3212",
+ jazz:"1355 3531 1377 3731 | 1355 1351 1355 1351",
  alternative:"1351 3523 5432 3212 | 1351 3546 7654 3212",
  industrial:"1115 1173 1141 1311 | 1117 5552 5545 5355",
  primordial:"1112 2233 3444 5567 | 1112 2267 1234 5432",
