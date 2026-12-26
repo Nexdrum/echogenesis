@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,voxTailRibbon,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER} from "../src/vox.js";
+import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,voxTailRibbon,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER,advanceVoxBreath,voxJawGeometry,VOX_BREATH_MAX,VOX_PASSIVE_BREATH_MAX} from "../src/vox.js";
 import {newSequence,placeComponent,sequencePositions} from "../src/sequence.js";
 import {instrumentUnlocked,META_CATALOG} from "../src/meta.js";
 import {weaponStats} from "../src/game.js";
@@ -63,4 +63,36 @@ test("Vox body and tail meet at one fixed tapered cross-section during turns",()
    for(const edge of edges){assert.ok(edge[1].x<=-.98&&edge[2].x<=-.98);assert.ok(edge.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));}
   }
  }
+});
+
+test("Vox charges 5 passive or 15 held-rest damage ticks in three measures, once per slot",()=>{
+ const p={sequence:newSequence(),vox:newVoxState()};p.sequence.forEach(n=>n.enabled=false);
+ const grid=i=>({id:i,step:i%16,bar:Math.floor(i/16),period:.5});
+ for(let i=0;i<48;i++){advanceVoxBreath(p,grid(i),false,{});advanceVoxBreath(p,grid(i),false,{});}
+ assert.ok(Math.abs(p.vox.breath-VOX_PASSIVE_BREATH_MAX)<1e-9);
+ for(let i=48;i<80;i++)advanceVoxBreath(p,grid(i),false,{});assert.equal(p.vox.breath,5);
+ p.vox=newVoxState();for(let i=0;i<48;i++)advanceVoxBreath(p,grid(i),true,{});
+ assert.equal(p.vox.breath,VOX_BREATH_MAX);
+ for(let i=48;i<80;i++)advanceVoxBreath(p,grid(i),false,{});assert.equal(p.vox.breath,15);
+ advanceVoxBreath(p,grid(80),true,{});assert.equal(p.vox.breath,15);
+});
+test("held notes do not charge; the next valid Vox wave consumes stored sixteenth damage once",()=>{
+ const p={weaponId:"vox",x:0,y:0,r:20,face:0,muts:[],forms:[],sequence:newSequence(),vox:newVoxState()},g={player:p,time:1,music:{},_lineClear:()=>true};
+ setVoxShape(p,0,0);const st=weaponStats(p);
+ advanceVoxBreath(p,{id:1,step:0},true,{});assert.equal(p.vox.breath,0);
+ assert.ok(fireVox(g,{id:1,step:0},st));const normal=p.vox.waves.at(-1).dmg;
+ p.vox.breath=5;g._lineClear=()=>false;assert.equal(fireVox(g,{id:2,step:0},st),false);assert.equal(p.vox.breath,5);
+ g._lineClear=()=>true;assert.ok(fireVox(g,{id:2,step:0},st));const boosted=p.vox.waves.at(-1).dmg;
+ assert.ok(Math.abs(boosted-normal-st.damage*p.vox.damageMul*5)<1e-8);assert.equal(p.vox.breath,0);
+ assert.ok(fireVox(g,{id:3,step:0},st));assert.equal(p.vox.waves.at(-1).dmg,normal);
+ // Forgiven attack on the same slot cannot retain a free passive tick.
+ advanceVoxBreath(p,{id:4,step:0},false,{});assert.ok(p.vox.breath>0);fireVox(g,{id:4,step:0},st);assert.equal(p.vox.waves.at(-1).dmg,normal);
+});
+test("Vox breath swells the vocal chambers and lateral skin without changing the lip or tail seam",()=>{
+ const p={face:0,vox:newVoxState()};p.vox.breath=15;
+ for(let i=0;i<90;i++)advanceVoxMotion(p,0,0,.016);assert.ok(p.vox.breathVisual>.999);
+ const empty=voxJawGeometry(.6),full=voxJawGeometry(.6,p.vox.breathVisual);assert.equal(empty.wide,full.wide);
+ assert.ok(full.section(-.3).outer>empty.section(-.3).outer+.1);assert.equal(full.section(1.1).outer,empty.section(1.1).outer);
+ assert.deepEqual(voxTailRibbon({...p,r:20}).edges[0][0],{x:-.98,y:-.28});
+ p.vox.breath=0;advanceVoxMotion(p,0,0,.016);assert.ok(p.vox.breathVisual>0&&p.vox.breathVisual<.999);for(let i=0;i<90;i++)advanceVoxMotion(p,0,0,.016);assert.ok(p.vox.breathVisual<.001);
 });

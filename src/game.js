@@ -1,4 +1,4 @@
-import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,advanceVoxTail,advanceVoxFins,resetVoxTail,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
+import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,advanceVoxTail,advanceVoxFins,resetVoxTail,advanceVoxBreath,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
 import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,carryPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
@@ -568,7 +568,17 @@ export class Game {
   _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events)recordPolyHit(this.poly,entry,entry.pad,1);polyStep(this,this.music.resonatorGridState?.(),st);for(const entry of events){markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,this.player.sequence?instrumentBeatStats(st,entry):componentForEntry(this,st,entry));}}
   _attackWeapon(dt){
     if(this.pendingEvolve||this.mutationAimSuspended||["polyrhythm","arco"].includes(this.player?.weaponId))return;
-    const p=this.player;if(p.weaponId==="cornu"||p.weaponId==="vox"){if(!this.aim.active)return;let entries;if(this.music.ctx&&this.music.takeCornuShots){this.music.startCornuHold(p,this.meta?.profile);entries=this.music.takeCornuShots();}else{const entry=this.music.resonatorGridState?.()||{id:Math.floor(this.time/.125),step:Math.floor(this.time/.125)%16,bar:Math.floor(this.time/2)%2};if(this.cornuLastGrid===entry.id)return;this.cornuLastGrid=entry.id;entries=[entry];}if(!entries.length)return;const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;const aim=Math.atan2(this.aim.y,this.aim.x);p.aimFace=aim;for(const entry of entries){if(p.weaponId==="vox")fireVox(this,entry,st);else fireCornu(this,entry,st,cornuApertures(p,this.motionTime,this.beatPulse,aim));}return;}
+    const p=this.player;if(p.weaponId==="vox"){
+      const profile=this.meta?.profile,clocked=!!(this.music.ctx&&this.music.takeCornuShots);
+      const slot=this.music.resonatorGridState?.()||(!clocked?{id:Math.floor(this.time/.125),step:Math.floor(this.time/.125)%16,bar:Math.floor(this.time/2)%2}:null);
+      if(!this.aim.active){advanceVoxBreath(p,slot,false,profile);return;}
+      let entries=[];
+      if(clocked){this.music.startCornuHold(p,profile);entries=this.music.takeCornuShots();}
+      else if(slot&&this.cornuLastGrid!==slot.id){this.cornuLastGrid=slot.id;entries=[slot];}
+      if(entries.length){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;for(const entry of entries)fireVox(this,entry,st);}
+      advanceVoxBreath(p,slot,true,profile);return;
+    }
+    if(p.weaponId==="cornu"){if(!this.aim.active)return;let entries;if(this.music.ctx&&this.music.takeCornuShots){this.music.startCornuHold(p,this.meta?.profile);entries=this.music.takeCornuShots();}else{const entry=this.music.resonatorGridState?.()||{id:Math.floor(this.time/.125),step:Math.floor(this.time/.125)%16,bar:Math.floor(this.time/2)%2};if(this.cornuLastGrid===entry.id)return;this.cornuLastGrid=entry.id;entries=[entry];}if(!entries.length)return;const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;const aim=Math.atan2(this.aim.y,this.aim.x);p.aimFace=aim;for(const entry of entries)fireCornu(this,entry,st,cornuApertures(p,this.motionTime,this.beatPulse,aim));return;}
     p.weaponCd=Math.max(0,(p.weaponCd||0)-dt);p.attackT=Math.max(0,(p.attackT||0)-dt);
     const resonating=p.weaponId==="resonator",rr=resonating?resonatorRhythm(this.music,this.rhythm):null;let volley=null;
     if(!this.aim.active){releaseWeaponVisual(p);releaseResonator(p);p.prismTarget=null;p.prismCharge=0;p.prismNodes={};if(resonating&&rr.clocked)volley=this.music.takeResonatorShot();if(!volley)return;}

@@ -4,7 +4,10 @@ import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTi
 import {themedHue} from "./metal.js";
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:158,range:400,interval:.25,speed:610};
-export function newVoxState(){return {open:0,front:0,active:false,waves:[],prey:[],jaw:0,finPhase:0,finDrive:0,finTurn:0,flashAt:-100,swallowAt:-100};}
+export const VOX_BREATH_MAX=15;
+export const VOX_PASSIVE_BREATH_MAX=5;
+export const VOX_BREATH_PER_SLOT=5/16;
+export function newVoxState(){return {breath:0,breathVisual:0,breathGrid:null,breathCredit:0,open:0,front:0,active:false,waves:[],prey:[],jaw:0,finPhase:0,finDrive:0,finTurn:0,flashAt:-100,swallowAt:-100};}
 export function voxShape(x=0,y=0,active=true){x=clamp(Number(x)||0,-1,1);y=clamp(Number(y)||0,-1,1);const open=active?.28+.72*(y+1)/2:0,front=-x;return {open,front,active,halfAngle:.52+open*.72,rangeMul:1.10-.47*open,damageMul:1.13-.23*open,formants:[190+open*720,1440+front*(930-210*open)+open*100,2750+front*520],cutoff:420+4800*Math.pow(open,1.65)};}
 export function setVoxShape(p,x,y,active=true){const s=p.vox||(p.vox=newVoxState());Object.assign(s,voxShape(x,y,active));return s;}
 export function voxCanSwallow(p,e,lineClear=()=>true){
@@ -29,6 +32,7 @@ export function advanceVoxMotion(p,x,y,dt){
  const s=p.vox;if(!s)return;const h=Math.max(0,Math.min(.08,dt)),a=p.face||0;
  if(Math.hypot(x,y)>.01){const target=Math.atan2(y,x),diff=Math.atan2(Math.sin(target-a),Math.cos(target-a));p.face=a+diff*(1-Math.exp(-h*22));}
  s.jaw=(s.jaw||0)+((s.open||0)-(s.jaw||0))*(1-Math.exp(-h*26));
+ s.breathVisual=(s.breathVisual||0)+(clamp((s.breath||0)/VOX_BREATH_MAX,0,1)-(s.breathVisual||0))*(1-Math.exp(-h*11));
 }
 // An independent world-space chain. Never reconstruct the tail on the
 // current head axis: each link follows the previous link with inertia.
@@ -118,6 +122,17 @@ export function voxTailRibbon(p){
  const last=points.at(-1),before=points.at(-2),dx=last.x-before.x,dy=last.y-before.y,d=Math.hypot(dx,dy)||1,tip={x:last.x+.25*dx/d,y:last.y+.25*dy/d};
  return {points,segments,normals,edges,tip,widthAt};
 }
+// Charge only once per audible sixteenth. An idle cap never drains breath
+// already stored by deliberate held rests. Enabled notes do not charge.
+export function advanceVoxBreath(p,entry,held,profile){
+ const s=p?.vox;if(!s||entry?.id==null||s.breathGrid===entry.id)return 0;
+ s.breathGrid=entry.id;s.breathCredit=0;
+ const note=held&&p.sequence?noteAt(p.sequence,entry,activeSequencePositions(p,profile)):null;
+ if(held&&note?.enabled)return 0;
+ const before=clamp(s.breath||0,0,VOX_BREATH_MAX),cap=held?VOX_BREATH_MAX:VOX_PASSIVE_BREATH_MAX;
+ const gain=Math.max(0,Math.min(cap-before,VOX_BREATH_PER_SLOT/(held?1:3)));
+ s.breath=before+gain;s.breathCredit=gain;return gain;
+}
 export function voxHeal(p,preHp){p.hp=Math.min(p.maxHp,Math.max(p.hp,preHp+p.maxHp*.12));}
 export function fireVox(g,entry,base){
  const p=g.player,s=p.vox;if(!s?.active)return false;const positions=activeSequencePositions(p,g.meta?.profile),note=noteAt(p.sequence,entry,positions);if(!note?.enabled)return false;
@@ -126,10 +141,16 @@ export function fireVox(g,entry,base){
  if(!g._lineClear(p.x,p.y,x,y))return false;
  st.force=(st.force||100)*(1-.28*shape.front);st.bypass=Math.min(1,(st.bypass||0)+Math.max(0,shape.front)*.18);
  const count=Math.max(1,st.count||1),split=Math.min(3,Math.ceil(Math.log2(1+(note.component?.fission||0)))),half=clamp(shape.halfAngle+.035*(count-1),.45,1.38),range=st.reach*shape.rangeMul;
- const dmg=st.damage*shape.damageMul*energy*multistrikeGain(count);
+ const normalDamage=st.damage*shape.damageMul*energy*multistrikeGain(count);
+ // Stored units represent ordinary sixteenth-note damage, not the sparse
+ // sequence energy multiplier. Undo any passive credit on this same slot
+ // when the existing late-onset forgiveness turns it into a sung note.
+ const breath=clamp((s.breath||0)-(s.breathGrid===entry.id?(s.breathCredit||0):0),0,VOX_BREATH_MAX);
+ const dmg=normalDamage+st.damage*shape.damageMul*multistrikeGain(count)*breath;
+ s.breath=0;s.breathGrid=entry.id;s.breathCredit=0;
  s.waves.push({x,y,angle:a,half,r:0,max:range,speed:VOX_WEAPON.speed*(st.propagation||1),dmg,stats:st,hue:note.component?describeComponent(note.component).hue:322,hit:new Set()});
  // Fission on a vocal wave gives a slightly delayed trailing front, not a new glyph.
- if(split>0)s.waves.push({x,y,angle:a,half:half*.92,r:-24,max:range*.84,speed:VOX_WEAPON.speed*(st.propagation||1),dmg:dmg*.34*Math.sqrt(split),stats:{...st,component:null},hue:note.component?describeComponent(note.component).hue:322,hit:new Set()});
+ if(split>0)s.waves.push({x,y,angle:a,half:half*.92,r:-24,max:range*.84,speed:VOX_WEAPON.speed*(st.propagation||1),dmg:normalDamage*.34*Math.sqrt(split),stats:{...st,component:null},hue:note.component?describeComponent(note.component).hue:322,hit:new Set()});
  if(s.waves.length>90)s.waves.splice(0,s.waves.length-90);s.flashAt=g.time;
  if(!entry.audioScheduled)g.music.voxNote?.(entry,note.pitch,note.component,s);
  return true;
@@ -150,24 +171,24 @@ export function drawVoxWaves(c,p,time,theme){
 }
 // Same curves as the moving body and intake. u=0 is the inner lip;
 // u=1 is the outer skin. Attached tissue uses material coordinates.
-export function voxJawGeometry(open=0){
- const wide=.12+.86*clamp(Number(open)||0,0,1),cache=new Map();
+export function voxJawGeometry(open=0,inflation=0){
+ const wide=.12+.86*clamp(Number(open)||0,0,1),bulge=.20*clamp(Number(inflation)||0,0,1),cache=new Map();
  const cubic=(a,b,c,d,t)=>{const v=1-t;return v*v*v*a+3*v*v*t*b+3*v*t*t*c+t*t*t*d;};
  const quad=(a,b,c,t)=>{const v=1-t;return v*v*a+2*v*t*b+t*t*c;};
  const solve=(x,fn)=>{let lo=0,hi=1;for(let i=0;i<14;i++){const mid=(lo+hi)/2;if(fn(mid)<x)lo=mid;else hi=mid;}return (lo+hi)/2;};
  function section(x){
   x=clamp(x,-.48,1.10);if(cache.has(x))return cache.get(x);
-  const t=solve(x,v=>cubic(-.48,-.13,.50,1.10,v)),outer=x===1.10?wide:x===-.48?.53:cubic(.53,.75,.88,wide,t);
+  const t=solve(x,v=>cubic(-.48,-.13,.50,1.10,v)),outer=x===1.10?wide:x===-.48?.53+bulge:cubic(.53+bulge,.75+bulge*.85,.88+bulge*.25,wide,t);
   const q=x<=.12?0:solve(x,v=>quad(.12,.15,1.10,v)),inner=x===1.10?wide:quad(0,wide*.74,wide,q);
   const result={x,inner,outer:Math.max(inner,outer),thickness:Math.max(0,outer-inner)};cache.set(x,result);return result;
  }
  const point=(x,u,side=1)=>{const q=section(x);return [q.x,side*(q.inner+q.thickness*u)];};
- return {wide,section,point};
+ return {wide,bulge,section,point};
 }
 // Top-down filter-feeding shark: translucent cartilage, paired gills, broad jaw,
 // flexible swimming tail. The same opening variable drives the swallow geometry.
 export function drawVoxPlayer(c,p,st,time,theme){
- const s=p.vox||newVoxState(),r=p.r,forms=formLevels(p),tissue=instrumentMutationAnatomy(p),h=themedHue(322,theme),open=s.jaw??s.open??0,jaw=voxJawGeometry(open),wide=jaw.wide,
+ const s=p.vox||newVoxState(),r=p.r,forms=formLevels(p),tissue=instrumentMutationAnatomy(p),h=themedHue(322,theme),open=s.jaw??s.open??0,inflation=clamp(s.breathVisual||0,0,1),jaw=voxJawGeometry(open,inflation),wide=jaw.wide,bulge=jaw.bulge,
  speed=Math.min(1,Math.hypot(p.vx||0,p.vy||0)/180),phase=p.bodyRig?.swimPhase??time*5,tail=Math.sin(phase)*.30*speed,
  flash=clamp(1-(time-s.flashAt)/.18,0,1),eat=clamp(1-(time-s.swallowAt)/.32,0,1),col=(l,alpha)=>"hsla("+h+",64%,"+l+"%,"+livingTissueAlpha(alpha)+")";
  c.save();c.translate(p.x,p.y);c.rotate(p.face||0);c.scale(r,r);c.lineJoin="round";c.lineCap="round";c.globalAlpha=p.iframes>0?.72:1;
@@ -204,20 +225,20 @@ export function drawVoxPlayer(c,p,st,time,theme){
  const gr=c.createLinearGradient(-TAIL_ROOT,0,1.15,0);gr.addColorStop(0,col(48,.20));gr.addColorStop(.55,col(57,.32));gr.addColorStop(1,col(65,.23));
  const upper=edges[0][0];
  c.beginPath();c.moveTo(1.10,-wide);
- c.bezierCurveTo(.50,-.88,-.13,-.75,-.48,-.53);
- c.quadraticCurveTo(-.76,-.30,upper.x,upper.y);
+ c.bezierCurveTo(.50,-.88-bulge*.25,-.13,-.75-bulge*.85,-.48,-.53-bulge);
+ c.quadraticCurveTo(-.76,-.30-bulge*.35,upper.x,upper.y);
  smoothEdge(edges[0]);c.quadraticCurveTo(tip.x,tip.y,edges[1].at(-1).x,edges[1].at(-1).y);
  smoothEdge([...edges[1]].reverse());
- c.quadraticCurveTo(-.76,.30,-.48,.53);
- c.bezierCurveTo(-.13,.75,.50,.88,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane(gr,col(80,.43),.032);
+ c.quadraticCurveTo(-.76,.30+bulge*.35,-.48,.53+bulge);
+ c.bezierCurveTo(-.13,.75+bulge*.85,.50,.88+bulge*.25,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane(gr,col(80,.43),.032);
  // Reinforcement is a translucent internal lamina, not a heavier outline.
  // Its front shares the jaw map and its rear follows the articulated tail.
  if(G("membrane")){const g=G("membrane"),u=.90-.25*g;
   for(const side of [-1,1]){
    const edge=edges[side<0?0:1],inner=edge.map((q,i)=>({x:points[i].x+(q.x-points[i].x)*u,y:points[i].y+(q.y-points[i].y)*u}));
    c.beginPath();c.moveTo(...jp(side,1.10,1));for(let i=1;i<=18;i++)c.lineTo(...jp(side,1.10-1.58*i/18,.97));
-   c.quadraticCurveTo(-.76,side*.29,edge[0].x,edge[0].y);smoothEdge(edge);c.lineTo(inner.at(-1).x,inner.at(-1).y);smoothEdge([...inner].reverse());
-   c.quadraticCurveTo(-.76,side*.29*u,...jp(side,-.48,u));for(let i=1;i<=18;i++)c.lineTo(...jp(side,-.48+1.58*i/18,u));
+   c.quadraticCurveTo(-.76,side*(.29+bulge*.35),edge[0].x,edge[0].y);smoothEdge(edge);c.lineTo(inner.at(-1).x,inner.at(-1).y);smoothEdge([...inner].reverse());
+   c.quadraticCurveTo(-.76,side*(.29+bulge*.35)*u,...jp(side,-.48,u));for(let i=1;i<=18;i++)c.lineTo(...jp(side,-.48+1.58*i/18,u));
    membrane(col(76,.12+.19*g),col(88,.22+.17*g),.014);
    if(S("membrane")){for(let i=0;i<7;i++)jawCell(side,-.34+i*.16,.84,.063,.095,col(80,.22),col(92,.42),.014);
     for(let i=1;i<points.length-1;i+=2){const q=points[i],n=normals[i],prev=points[i-1],a=Math.atan2(q.y-prev.y,q.x-prev.x),w=widthAt(i/segments),x=q.x+n.x*w*side*.81,y=q.y+n.y*w*side*.81;c.save();c.translate(x,y);c.rotate(a);ellipse(0,0,.08,w*.16,col(80,.19),col(92,.38),.013);c.restore();}
@@ -234,7 +255,8 @@ export function drawVoxPlayer(c,p,st,time,theme){
  }
  // Visible inner vocal chambers and gill rakers.
  for(const side of [-1,1]){
-  jawCell(side,-.15,.48,.26,.25,col(60,.17+flash*.17),col(80,.25));
+  jawCell(side,-.15,.48,.26+.055*inflation,.25+.13*inflation,col(60,.17+flash*.17+.10*inflation),col(80,.25+.15*inflation));
+  if(inflation>.005)jawCell(side,-.15,.48,.17+.05*inflation,.12+.07*inflation,col(76,.06+.12*inflation),col(86,.14+.16*inflation),.013);
   for(let j=0;j<5;j++){const x=.42-j*.15;jawCurve(side,[x,.27],[x-.10,.53],[x-.06,.82],col(78,.28+flash*.26),.025);}
   for(let j=0;j<3;j++){const x=.69-j*.095;jawCurve(side,[x,.31],[x-.07,.66],[x-.17,.80],col(85,.22+flash*.15),.022);}
  }
