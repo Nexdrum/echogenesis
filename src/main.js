@@ -8,6 +8,7 @@ import { MetaProgress, hardModeUnlocked, instrumentUnlocked, META_CATALOG, SLOT_
 import { TwinStickControls, bindChoiceButton } from "./input.js";
 import { GameOptions, THEMES, resolveTheme } from "./themes.js";
 import { MODULATION_LABELS } from "./theme-modulation.js";
+import {mountMenuThemes,syncMenuTheme} from "./menu-theme.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
@@ -109,7 +110,9 @@ function applyOptions(){
  document.documentElement.dataset.theme=theme.visual;
  game.theme=theme;game.deferMutations=options.values.upgradeMode==="passive";music.setTheme(theme.id);
  music.setVolumes(options.values.musicVolume,options.values.sfxVolume);
+ syncMenuTheme(document,theme);
 }
+mountMenuThemes(document,THEMES,id=>{const saved=options.update({theme:id});applyOptions();const status=$("menuThemeStatus");status.hidden=saved;status.textContent=saved?"":"Theme could not be saved on this device.";});
 applyOptions();
 function renderWeaponSlots(slots){
  if(game.instrumentRun){const strip=$("weaponSlots"),count=game.bankedMutationCount||0;strip.hidden=!game.running||game.over||game.won||game.pendingEvolve;const key="sequence:"+sequencePositions(meta.profile).length+":"+count;if(lastLoadout!==key){lastLoadout=key;strip.style.setProperty("--slot-columns",count?2:1);const btn=document.createElement("button");btn.className="weapon-slot";btn.textContent="♫";btn.title="Edit sequence";btn.setAttribute("aria-label","Edit sequence");bindChoiceButton(btn,()=>{if(canPlay())openSequence();});strip.replaceChildren(btn);
@@ -224,17 +227,8 @@ function refreshMeta(){
 function openMeta(){refreshMeta();$("menuOverlay").hidden=true;$("metaOverlay").hidden=false;}
 function refreshOptions(){
  refreshPadEditor();refreshArcoEditor();
- const choices=$("themeChoices");choices.replaceChildren();
- let hint=$("themeModHint");if(!hint){hint=document.createElement("p");hint.id="themeModHint";choices.after(hint);}
- const mod=MODULATION_LABELS[options.values.theme];hint.textContent="Left stick ↕ "+mod.move+" · Right stick ↔ "+mod.aim;
- let diagnostic=$("audioDiagnostic");if(!diagnostic){diagnostic=document.createElement("p");diagnostic.id="audioDiagnostic";diagnostic.style.fontSize="11px";diagnostic.style.opacity=".7";hint.after(diagnostic);}diagnostic.textContent="Audio timing (session): "+(music.audioLateRecoveries||0)+" late scheduler recoveries · worst "+(music.audioWorstLateMs||0)+" ms";
- for(const theme of THEMES){
-  const button=document.createElement("button");button.type="button";button.className="theme-choice";button.disabled=!theme.enabled;
-  const selected=options.values.theme===theme.id;button.setAttribute("aria-pressed",String(selected));
-  const name=document.createElement("strong");name.textContent=theme.name;
-  const status=document.createElement("small");status.textContent=selected?"Active":theme.enabled?"Available":"Coming soon";
-  button.append(name,status);button.onclick=()=>{if(!theme.enabled)return;const saved=options.update({theme:theme.id});applyOptions();refreshOptions();$("optionsStatus").textContent=saved?"":"Settings could not be saved on this device.";};choices.append(button);
- }
+ const mod=MODULATION_LABELS[options.values.theme];$("themeModHint").textContent="Left stick ↕ "+mod.move+" · Right stick ↔ "+mod.aim;
+ $("audioDiagnostic").textContent="Audio timing (session): "+(music.audioLateRecoveries||0)+" late scheduler recoveries · worst "+(music.audioWorstLateMs||0)+" ms";
  $("upgradeMode").value=options.values.upgradeMode;
  for(const key of ["musicVolume","sfxVolume"]){const value=Math.round(options.values[key]*100);$(key).value=value;$(key+"Value").textContent=value+"%";}
 }

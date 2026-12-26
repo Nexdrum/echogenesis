@@ -1,0 +1,32 @@
+// Static vector artwork. Only the start screen receives these environments;
+// no animation loop, image download, simulation or extra audio voices.
+const P=(d,fill="none",width=1.6)=>'<path d="'+d+'" fill="'+fill+'" stroke="currentColor" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="round"/>';
+const C=(x,y,r,fill="none")=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="currentColor" stroke-width="1.3"/>';
+const R=(x,y,w,h,r=0)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="none" stroke="currentColor" stroke-width="1.5"/>';
+const wash="currentColor";
+const defs={
+ original:{color:"#5df2c8",accent:"#7aa8ff",name:"Pulse",art:()=>P("M 4 146 C 17 96 9 53 61 27 S 113 15 151 4")+P("M 5 109 C 35 97 33 61 67 51 S 122 29 130 6")+P("M 13 77 Q 38 48 19 19 Q 46 23 52 45 Q 79 34 74 9", "none",1.2)+C(24,91,7)+C(54,40,12)+C(104,23,6)+C(36,15,3)},
+ metal:{color:"#dd6b43",accent:"#ffd095",name:"Feral",art:()=>P("M 3 150 Q 29 113 23 71 Q 53 77 62 48 Q 88 56 108 28 L 151 3 L 113 10 L 93 6 L 81 24 L 59 13 L 49 43 L 26 35 L 30 64 L 7 55 Z","currentColor",1.3)+P("M 7 145 L 30 84 L 68 47 L 119 21", "none",3)+P("M 20 112 L 52 89 L 36 65 M 54 61 L 86 52 L 69 24 M 89 34 L 116 38 L 111 15","none",2)},
+ jazz:{color:"#d7b36b",accent:"#5fc7c2",name:"Sway",art:()=>P("M 4 153 C 20 111 9 69 43 39 S 106 10 149 7","none",3)+P("M 11 131 C 51 97 10 60 61 35 S 114 28 132 6","none",1.3)+P("M 23 98 C 48 100 63 83 52 72 C 42 61 27 79 39 87 C 55 101 85 52 64 45 C 46 39 52 63 68 56 C 94 44 106 15 95 10","none",2)+C(20,47,8)+C(109,36,5)+C(77,17,4)},
+ alternative:{color:"#a7bf98",accent:"#e5b68b",name:"Bloom",art:()=>P("M 5 158 C 27 110 10 75 42 43 S 107 16 154 4","none",2.2)+P("M 23 109 Q 3 89 10 65 Q 39 76 23 109 Z M 23 88 Q 56 83 57 57 Q 29 58 23 88 Z M 42 44 Q 25 12 51 7 Q 70 27 42 44 Z M 67 29 Q 85 3 114 7 Q 101 36 67 29 Z","currentColor",1.2)+P("M 42 44 L 48 17 M 23 88 L 48 67 M 23 109 L 14 75 M 67 29 L 105 12","none",.9)+C(38,122,3)+C(69,65,3)+C(119,34,2)},
+ industrial:{color:"#e4ad48",accent:"#c2cbca",name:"Forge",art:()=>P("M 4 151 V 64 L 21 47 V 23 L 45 5 H 151","none",4)+P("M 15 151 V 69 L 34 52 V 29 L 49 17 H 151","none",1.4)+R(9,79,20,39,3)+R(45,9,47,20,3)+R(18,32,26,26,3)+P("M 17 84 H 25 M 17 92 H 25 M 17 100 H 25 M 17 108 H 25 M 51 17 H 85","none",2)+C(31,45,7)+C(31,45,3)+P("M 105 7 V 24 H 133 V 7 M 7 126 H 26 V 144 H 7","none",2)},
+ primordial:{color:"#d9be7b",accent:"#a8c28b",name:"Anima",art:()=>P("M 6 151 Q 16 95 46 48 T 150 5","none",3)+[0,1,2,3,4].map(i=>{const x=13+i*14,y=126-i*24;return P("M "+x+" "+y+" q -13 -15 2 -29 q 8 -7 17 4 q -12 6 -19 25","none",2);}).join("")+P("M 15 121 Q 39 122 43 103 M 30 91 Q 58 95 63 72 M 51 59 Q 80 67 91 39 M 81 32 Q 113 38 124 16","none",2)+C(16,30,6)+C(94,9,4)},
+ neoclassical:{color:"#e5c57e",accent:"#b49add",name:"Opus",art:()=>P("M 5 151 Q 15 106 22 65 Q 32 25 74 18 Q 114 12 151 5","none",2)+P("M 18 114 C 56 105 67 62 44 57 C 20 52 22 89 41 83 C 60 78 42 65 36 73","none",1.7)+P("M 31 55 C 45 18 90 41 87 24 C 84 8 57 12 67 25 C 83 45 108 18 137 12","none",1.7)+P("M 9 143 Q 43 137 48 106 Q 52 121 75 111 M 55 23 Q 54 5 75 5 M 95 25 Q 119 44 143 19","none",1.3)+C(43,73,3)+C(76,21,3)},
+ spectral:{color:"#e597f4",accent:"#84e9f3",name:"Prism",art:()=>P("M 6 142 L 12 68 L 41 47 L 25 108 Z M 33 64 L 37 20 L 64 4 L 75 31 L 57 59 Z M 76 27 L 105 6 L 151 4 L 126 28 L 98 40 Z","currentColor",1.2)+P("M 12 68 L 25 108 L 41 47 M 37 20 L 57 59 L 64 4 M 105 6 L 98 40 L 151 4","none",1.5)+P("M 16 28 L 22 12 L 29 26 L 22 39 Z M 70 77 L 78 61 L 85 76 L 77 93 Z","none",1.2)+C(100,54,2)},
+ chiptune:{color:"#ff71ce",accent:"#62f9ba",name:"Pixel",art:()=>P("M 5 150 H 15 V 110 H 27 V 79 H 39 V 51 H 61 V 29 H 92 V 17 H 150","none",2.8)+P("M 8 100 H 20 V 62 H 32 V 36 H 52 V 18 H 83 V 6 H 149","none",1.3)+R(28,88,15,15)+R(42,54,17,17)+R(63,32,15,15)+R(97,22,13,13)+R(17,18,12,12)+R(68,74,10,10)+R(125,43,7,7)},
+ dub:{color:"#62d8b5",accent:"#e4c776",name:"Abyss",art:()=>P("M 4 150 C 18 116 9 81 35 56 S 103 19 150 6","none",2)+P("M 12 129 Q 32 94 22 64 M 29 83 Q 55 84 58 52 M 48 51 Q 68 57 77 28 M 89 27 Q 111 36 120 13","none",1.8)+[ [22,64,10],[58,52,8],[77,28,9],[120,13,6] ].map(([x,y,r])=>C(x,y,r)+C(x,y,r*.46,wash)).join("")+C(47,117,3)+C(96,67,4)+C(136,47,2)},
+ funk:{color:"#f7b742",accent:"#bce777",name:"Groove",art:()=>P("M 5 150 C 62 126 2 90 49 66 S 51 17 151 5","none",3)+P("M 10 137 C 35 124 36 101 25 95 S 35 70 57 66 S 89 37 73 30 S 113 10 146 17","none",1.6)+[[19,118,9],[47,91,12],[50,43,16],[88,24,9],[118,14,6]].map(([x,y,r])=>C(x,y,r)+C(x,y,r*.55)).join("")+C(24,42,4)+C(109,50,4)},
+ flamenco:{color:"#e8a04e",accent:"#f6d7a0",name:"Ascua",art:()=>P("M 5 152 Q 20 113 16 87 Q 42 104 36 66 Q 33 42 57 31 Q 52 53 76 42 Q 96 30 92 11 Q 111 23 151 5 Q 112 54 78 58 Q 53 62 56 89 Q 31 85 37 114 Q 21 118 5 152 Z","currentColor",1.2)+P("M 9 142 Q 28 111 25 98 Q 44 90 48 73 Q 40 57 61 49 Q 90 55 109 24","none",2)+P("M 61 93 Q 75 78 68 65 Q 90 73 61 93 Z M 106 65 Q 114 52 126 46 Q 120 62 106 65 Z","none",1.2)+C(29,44,3)+C(84,86,2)}
+};
+export const MENU_THEME_IDS=Object.freeze(Object.keys(defs));
+export function menuThemeArtwork(id){const q=defs[id]||defs.original;return {color:q.color,accent:q.accent,name:q.name,svg:'<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">'+q.art()+'</svg>'};}
+export function mountMenuThemes(doc,themes,onSelect){
+ const grid=doc.getElementById("themeChoices");grid.replaceChildren();
+ for(const theme of themes){const b=doc.createElement("button");b.type="button";b.className="theme-choice";b.dataset.themeId=theme.id;b.disabled=!theme.enabled;b.textContent=theme.name;b.setAttribute("aria-pressed","false");b.onclick=()=>{if(theme.enabled)onSelect(theme.id);};grid.append(b);}
+}
+export function syncMenuTheme(doc,theme){
+ const grid=doc.getElementById("themeChoices");for(const b of grid.children)b.setAttribute("aria-pressed",String(b.dataset.themeId===theme.id));
+ const frame=doc.getElementById("menuThemeFrame"),back=doc.getElementById("menuThemeBackdrop");if(frame.dataset.theme===theme.visual)return;
+ const art=menuThemeArtwork(theme.visual);
+ for(const el of [frame,back]){el.dataset.theme=theme.visual;el.style.setProperty("--ornament",art.color);el.style.setProperty("--ornament-accent",art.accent);el.innerHTML=["tl","tr","bl","br"].map(pos=>'<div class="menu-ornament '+pos+'">'+art.svg+'</div>').join("");}
+}
