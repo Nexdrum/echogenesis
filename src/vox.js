@@ -1,6 +1,6 @@
 import {instrumentTimbre,applyInstrumentWave} from "./instrument-timbres.js";
 import {activeSequencePositions,noteAt,componentStats,instrumentBeatStats,describeComponent,drawDirectionalWave,componentTimbre,multistrikeGain} from "./sequence.js";
-import {formLevels,instrumentMutationAnatomy,livingTissueAlpha} from "./biology.js";
+import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTissue} from "./biology.js";
 import {themedHue} from "./metal.js";
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:158,range:400,interval:.25,speed:610};
@@ -187,6 +187,13 @@ export function drawVoxPlayer(c,p,st,time,theme){
   c.beginPath();c.moveTo(...xy(.08,.52));c.bezierCurveTo(...xy(-.14,span),...xy(-.58,span+.22),...xy(-1.04,span-.1));
   c.quadraticCurveTo(...xy(-.90,.72),...xy(-1.26,.83));c.quadraticCurveTo(...xy(-.86,.50),...xy(-.61,.35));membrane(col(50,.19),col(82,.32));
   if(G("membrane")){const g=G("membrane"),inset=(x,y)=>xy(-.54+(x+.54)*(.82+.07*g),.48+(y-.48)*(.66+.22*g));c.beginPath();c.moveTo(...inset(.08,.52));c.bezierCurveTo(...inset(-.14,span),...inset(-.58,span+.22),...inset(-1.04,span-.1));c.quadraticCurveTo(...inset(-.90,.72),...inset(-1.26,.83));c.quadraticCurveTo(...inset(-.86,.50),...inset(-.61,.35));membrane(col(75,.10+.16*g),col(86,.28+.18*g),.019);if(S("membrane"))for(let i=0;i<3;i++){const x=-.27-i*.24,y=.64+(span-.64)*.36;const a=inset(x-.07,y),b=inset(x+.07,y),d=inset(x,y+.085),e=inset(x,y-.085);c.beginPath();c.moveTo(...a);c.lineTo(...d);c.lineTo(...b);c.lineTo(...e);membrane(col(78,.22),col(91,.42),.015);}}
+  // Ornament follows the very same fin deformation as the outer skin.
+  // Interpolate inside the fin's leading cubic and posterior return edge,
+  // rather than placing a rigid decal on top of the swimming appendage.
+  if(theme!=="original")drawLivingThemeTissue(c,theme,(u,v)=>{
+   const t=.22+.53*u,k=1-t,x=k*k*k*.08+3*k*k*t*(-.14)+3*k*t*t*(-.58)+t*t*t*(-1.04),y=k*k*k*.52+3*k*k*t*span+3*k*t*t*(span+.22)+t*t*t*(span-.1);
+   const innerX=-.30-.46*t,innerY=.43+.16*t,f=.30+.53*v;return xy(innerX+(x-innerX)*f,innerY+(y-innerY)*f);
+  },.018);
   // Internal membrane ribs bend with the same stroke instead of sliding
   // independently of the skin.
   for(let j=0;j<3;j++){c.beginPath();c.moveTo(...xy(-.23-j*.18,.48));c.quadraticCurveTo(...xy(-.35-j*.24,.85),...xy(-.50-j*.22,span-.04));c.strokeStyle=col(82,.23);c.lineWidth=.022;c.stroke();}
@@ -219,6 +226,12 @@ export function drawVoxPlayer(c,p,st,time,theme){
  }
  // Tail ribs stop at the narrow joint rather than passing through the body.
  for(let i=1;i<points.length;i++){const q=points[i],prev=points[i-1],n=normals[i],w=widthAt(i/segments)*.82;line(prev.x,prev.y,q.x,q.y,col(76,.22),.026);if(forms.serpentine&&i%2===0)line(q.x-n.x*w,q.y-n.y*w,q.x+n.x*w,q.y+n.y*w,col(83,.42),.035);}
+ // Motifs on the tail are carried by the existing ribbon edges. Sample
+ // interpolated material coordinates, not the resting body centerline.
+ if(theme!=="original")for(const side of [0,1])for(let patch=0;patch<2;patch++){
+  const edge=edges[side];drawLivingThemeTissue(c,theme,(u,v)=>{const at=(.18+.34*patch+.23*u)*segments,i=Math.floor(at),t=at-i,a=points[i],b=points[i+1],e=edge[i],f=edge[i+1],k=.24+.60*v;
+   const x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,ex=e.x+(f.x-e.x)*t,ey=e.y+(f.y-e.y)*t;return [x+(ex-x)*k,y+(ey-y)*k];},.013);
+ }
  // Visible inner vocal chambers and gill rakers.
  for(const side of [-1,1]){
   jawCell(side,-.15,.48,.26,.25,col(60,.17+flash*.17),col(80,.25));
@@ -229,6 +242,12 @@ export function drawVoxPlayer(c,p,st,time,theme){
  c.beginPath();c.moveTo(1.10,-wide);c.quadraticCurveTo(.15,-wide*.74,.12,0);c.quadraticCurveTo(.15,wide*.74,1.10,wide);c.quadraticCurveTo(.76,0,1.10,-wide);membrane("rgba(9,18,30,.27)",col(78,.48+flash*.24),.042);
  c.beginPath();for(let i=0;i<=24;i++){const a=i*TAU/24,x=.39+.14*Math.cos(a),y=jaw.section(x).inner*.74*Math.sin(a);if(i===0)c.moveTo(x,y);else c.lineTo(x,y);}membrane(col(55,.30+flash*.40+eat*.15),col(88,.38),.024);
  for(const side of [-1,1])for(let j=0;j<5;j++){const x=.50+j*.10,q=jaw.section(x),end=jaw.section(x-.04);line(x,side*q.inner,x-.04,side*end.inner*.76,col(85,.35+flash*.14),.020);}
+ // Cheek ornaments use the actual inner/outer jaw walls. Every vertex
+ // stays within the jaw material during the entire opening animation.
+ if(theme!=="original")for(const side of [-1,1]){
+  drawLivingThemeTissue(c,theme,(u,v)=>jp(side,-.36+.63*u,.22+.56*v),.019);
+  drawLivingThemeTissue(c,theme,(u,v)=>jp(side,.36+.49*u,.23+.54*v),.017);
+ }
  // Guardian metamorphoses visibly add tissue without obscuring the mouth.
  if(forms.carapace)for(const side of [-1,1]){const n=Math.min(6,forms.carapace+2);for(let i=0;i<n;i++){const x=.53-i*.86/Math.max(1,n-1);jawCell(side,x,.68,.10,.23,col(30,.30),col(85,.55),.029);}}
  
