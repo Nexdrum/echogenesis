@@ -6,9 +6,9 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 export const VOX_WEAPON={id:"vox",name:"Vox",glyph:"◖",hue:322,damage:158,range:400,interval:.25,speed:610};
 export const VOX_BREATH_MAX=16;
 export const VOX_PASSIVE_BREATH_MAX=4;
-export function newVoxState(){return {breath:0,breathVisual:0,breathGrid:null,breathCredit:0,open:0,front:0,active:false,waves:[],prey:[],jaw:0,finPhase:0,finDrive:0,finTurn:0,flashAt:-100,swallowAt:-100};}
+export function newVoxState(){return {breath:0,breathVisual:0,breathGrid:null,breathCredit:0,inhaling:false,inhaleVisual:0,open:0,front:0,active:false,waves:[],prey:[],jaw:0,finPhase:0,finDrive:0,finTurn:0,flashAt:-100,swallowAt:-100};}
 export function voxShape(x=0,y=0,active=true){x=clamp(Number(x)||0,-1,1);y=clamp(Number(y)||0,-1,1);const open=active?.28+.72*(y+1)/2:0,front=-x;return {open,front,active,halfAngle:.52+open*.72,rangeMul:1.10-.47*open,damageMul:1.13-.23*open,formants:[190+open*720,1440+front*(930-210*open)+open*100,2750+front*520],cutoff:420+4800*Math.pow(open,1.65)};}
-export function setVoxShape(p,x,y,active=true){const s=p.vox||(p.vox=newVoxState());Object.assign(s,voxShape(x,y,active));return s;}
+export function setVoxShape(p,x,y,active=true){const s=p.vox||(p.vox=newVoxState());Object.assign(s,voxShape(x,y,active));if(!active)s.inhaling=false;return s;}
 export function voxCanSwallow(p,e,lineClear=()=>true){
  const s=p.vox;if(!s?.active||s.open<.32||!e||e.mass<=0||e.boss||e.ancient||e.training||e.guardianBrood||e.labKind==="organ"||e.labKind==="mine"||e.labKind==="splitter"||(e.kind==="urchin"&&!e.defeated&&e.mass>=12))return false;
  const a=p.face||0,dx=e.x-p.x,dy=e.y-p.y,forward=dx*Math.cos(a)+dy*Math.sin(a),side=Math.abs(-dx*Math.sin(a)+dy*Math.cos(a)),maw=p.mawMul||1,opening=p.r*(.28+.70*s.open)*Math.sqrt(maw);
@@ -20,9 +20,21 @@ export function leaveVoxPrey(g,e){
  (s.prey||(s.prey=[])).push({...e,mass:Math.min(Math.max(5,e.mass),p.mass*.62),r:Math.min(e.r,p.r*.76),vx:(e.vx||0)*.28,vy:(e.vy||0)*.28,flash:0,tell:0,labTell:0,life:VOX_PREY_LINGER,bodyRig:null,defeated:true});
  e.mass=0;return true;
 }
+// Weak, local suction applies only to detached defeated prey in front of
+// the open mouth, never living enemies or targets across a wall.
+export function voxInhalePull(p,e,lineClear=()=>true){
+ const s=p.vox;if(!s?.active||!s.inhaling||!e?.defeated||e.mass<=0||!(p.r>0))return {x:0,y:0};
+ const a=p.face||0,ca=Math.cos(a),sa=Math.sin(a),dx=e.x-p.x,dy=e.y-p.y,forward=dx*ca+dy*sa,side=-dx*sa+dy*ca;
+ const reach=p.r*(3.3+.7*s.open),width=p.r*(.45+.85*s.open)+Math.max(0,forward-p.r)*.45;
+ if(forward<p.r*.55||forward>=reach||Math.abs(side)>width||!lineClear(p.x,p.y,e.x,e.y))return {x:0,y:0};
+ const mx=p.x+ca*p.r*.94,my=p.y+sa*p.r*.94,x=mx-e.x,y=my-e.y,d=Math.hypot(x,y);
+ if(d<.001)return {x:0,y:0};
+ const speed=Math.min(42,p.r*1.8)*(.35+.65*s.open)*clamp(1-(forward-p.r)/(reach-p.r),0,1)*clamp(1-Math.abs(side)/width,0,1);
+ return {x:x/d*speed,y:y/d*speed};
+}
 export function updateVoxPrey(g,dt,moveDt=dt){
  const p=g.player,list=p?.vox?.prey;if(!list)return;
- for(let i=list.length-1;i>=0;i--){const e=list[i];e.life-=dt;const decay=Math.exp(-moveDt*2.8);e.x+=e.vx*moveDt;e.y+=e.vy*moveDt;e.vx*=decay;e.vy*=decay;g._contain?.(e,Math.max(12,e.r));
+ for(let i=list.length-1;i>=0;i--){const e=list[i];e.life-=dt;const decay=Math.exp(-moveDt*2.8);const pull=voxInhalePull(p,e,(...args)=>g._lineClear(...args));e.x+=(e.vx+pull.x)*moveDt;e.y+=(e.vy+pull.y)*moveDt;e.vx*=decay;e.vy*=decay;g._contain?.(e,Math.max(12,e.r));
   if(e.life>0&&voxCanSwallow(p,e,(...args)=>g._lineClear(...args))){const hp=p.hp;g._eatCritter(e);voxHeal(p,hp);p.bioHealAt=g.time;p.vox.swallowAt=g.time;list.splice(i,1);}
   else if(e.life<=0){list.splice(i,1);g._killCritter(e,true);}
  }
@@ -31,6 +43,7 @@ export function advanceVoxMotion(p,x,y,dt){
  const s=p.vox;if(!s)return;const h=Math.max(0,Math.min(.08,dt)),a=p.face||0;
  if(Math.hypot(x,y)>.01){const target=Math.atan2(y,x),diff=Math.atan2(Math.sin(target-a),Math.cos(target-a));p.face=a+diff*(1-Math.exp(-h*22));}
  s.jaw=(s.jaw||0)+((s.open||0)-(s.jaw||0))*(1-Math.exp(-h*26));
+ s.inhaleVisual=(s.inhaleVisual||0)+((s.inhaling&&s.active?1:0)-(s.inhaleVisual||0))*(1-Math.exp(-h*20));
  s.breathVisual=(s.breathVisual||0)+(clamp((s.breath||0)/VOX_BREATH_MAX,0,1)-(s.breathVisual||0))*(1-Math.exp(-h*11));
 }
 // An independent world-space chain. Never reconstruct the tail on the
@@ -125,9 +138,11 @@ export function voxTailRibbon(p){
 // Idle breathing stores one tick on quarter-note downbeats (4 maximum).
 // Neither mode repeats a slot, and idling never drains stored breath.
 export function advanceVoxBreath(p,entry,held,profile){
- const s=p?.vox;if(!s||entry?.id==null||s.breathGrid===entry.id)return 0;
+ const s=p?.vox;if(!s)return 0;
+ const note=held&&p.sequence&&entry?noteAt(p.sequence,entry,activeSequencePositions(p,profile)):null;
+ s.inhaling=!!(held&&entry?.id!=null&&!note?.enabled);
+ if(entry?.id==null||s.breathGrid===entry.id)return 0;
  s.breathGrid=entry.id;s.breathCredit=0;
- const note=held&&p.sequence?noteAt(p.sequence,entry,activeSequencePositions(p,profile)):null;
  if(held?note?.enabled:entry.step%4!==0)return 0;
  const before=clamp(s.breath||0,0,VOX_BREATH_MAX),cap=held?VOX_BREATH_MAX:VOX_PASSIVE_BREATH_MAX;
  const gain=Math.max(0,Math.min(cap-before,1));
@@ -147,7 +162,7 @@ export function fireVox(g,entry,base){
  // when the existing late-onset forgiveness turns it into a sung note.
  const breath=clamp((s.breath||0)-(s.breathGrid===entry.id?(s.breathCredit||0):0),0,VOX_BREATH_MAX);
  const dmg=normalDamage+st.damage*shape.damageMul*multistrikeGain(count)*breath;
- s.breath=0;s.breathGrid=entry.id;s.breathCredit=0;
+ s.breath=0;s.breathGrid=entry.id;s.breathCredit=0;s.inhaling=false;
  s.waves.push({x,y,angle:a,half,r:0,max:range,speed:VOX_WEAPON.speed*(st.propagation||1),dmg,breath,stats:st,hue:note.component?describeComponent(note.component).hue:322,hit:new Set()});
  // Fission on a vocal wave gives a slightly delayed trailing front, not a new glyph.
  if(split>0)s.waves.push({x,y,angle:a,half:half*.92,r:-24,max:range*.84,speed:VOX_WEAPON.speed*(st.propagation||1),dmg:normalDamage*.34*Math.sqrt(split),stats:{...st,component:null},hue:note.component?describeComponent(note.component).hue:322,hit:new Set()});
@@ -168,6 +183,26 @@ export function drawVoxWaves(c,p,time,theme){
  for(const w of p?.vox?.waves||[]){if(w.r<=0)continue;const depth=Math.max(.5,w.r*(1-Math.cos(w.half))),offset=w.r*Math.cos(w.half);
   drawDirectionalWave(c,{x:w.x+Math.cos(w.angle)*offset,y:w.y+Math.sin(w.angle)*offset,r:Math.max(1,w.r*Math.sin(w.half)),waveDepth:depth,angle:w.angle,stats:w.stats,organ:"vox",waveCharge:clamp((w.breath||0)/VOX_BREATH_MAX,0,1),waveFade:Math.max(.12,1-w.r/w.max*.75)},themedHue(w.hue,theme),time);
  }
+}
+// Air streamlines travel from the surrounding water toward the open
+// intake. They stay in front of the organism and do not alter hit geometry.
+export function voxInhaleLines(open,time=0){
+ const mouth=clamp(open||0,0,1),span=.52+.72*mouth;
+ return Array.from({length:7},(_,i)=>{
+  const lane=(i-3)/3,u=((time*1.8+i*.173)%1+1)%1;
+  const point=k=>{const d=1-clamp(k,0,1);return {x:1.04+(1.8+.55*mouth)*d,y:lane*span*(.20+.95*d)*d+.06*Math.sin(d*5+i)*d};};
+  return {a:point(u),b:point(u+.11),c:point(u+.22),alpha:Math.sin(Math.PI*u)*clamp((1-u)*8,0,1)};
+ });
+}
+export function drawVoxInhale(c,s,time,theme){
+ const level=clamp(s?.inhaleVisual||0,0,1);if(level<.005)return;
+ const open=s.jaw??s.open??0,h=themedHue(187,theme);
+ c.save();c.lineCap="round";c.lineWidth=.028;
+ c.strokeStyle="hsl("+h+" 75% 85%)";
+ for(const {a,b,c:d,alpha} of voxInhaleLines(open,time)){
+  c.globalAlpha=level*alpha*.52;c.beginPath();c.moveTo(a.x,a.y);c.quadraticCurveTo(b.x,b.y,d.x,d.y);c.stroke();
+ }
+ c.restore();
 }
 // Same curves as the moving body and intake. u=0 is the inner lip;
 // u=1 is the outer skin. Attached tissue uses material coordinates.
@@ -295,6 +330,7 @@ export function drawVoxPlayer(c,p,st,time,theme){
  if(chambers%2)chamber(-.48,0);
  for(let j=0;j<Math.floor(chambers/2);j++){const x=-.39+(j%2)*.20,u=.27+Math.floor(j/2)*.25;for(const side of [-1,1])jawCell(side,x,u,rr*.78,.09+.06*G("multi"),col(86,.25+flash*.4+.38*G("multi")),G("multi")?col(92,.56):undefined,S("multi")?.027:.019);}
 
+ drawVoxInhale(c,s,time,theme);
  c.restore();
 }
 // Continuous glottal source per held phrase, with a separate preview voice.
@@ -339,7 +375,7 @@ export function playVoxRest(m,entry,shape,when,output){
  if(v.mode==="inhale")return;
  const inhale=ensureVoxInhale(m,v,t);v.mode="inhale";v.lastScheduledTime=t;
  target(v.g.gain,0,t,.008);
- if(inhale){const s=shape?.formants?shape:voxShape(0,0);target(inhale.band.frequency,680+420*s.open,t,.025);target(inhale.gain.gain,.095*v.timbre.level,t,.018);}
+ if(inhale){const s=shape?.formants?shape:voxShape(0,0);target(inhale.band.frequency,680+420*s.open,t,.025);target(inhale.gain.gain,.06*v.timbre.level,t,.018);}
  return ()=>{}; // Release cancels the whole phrase, including future automation.
 }
 export function playVoxVoice(m,entry,midi,component,shape,when,output){

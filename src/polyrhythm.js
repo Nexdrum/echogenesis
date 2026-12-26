@@ -136,7 +136,6 @@ export function drawPoly(c,state,time=0,theme="original"){
  const drawAmp=a=>{const fade=polyEggFade(a,time);if(fade<=0)return;const flash=Number.isFinite(a.firedAt)?Math.max(0,1-Math.max(0,time-a.firedAt)/.19):0,r=(8.4+.35*Math.sin(time*3))*(.84+.16*fade),h=a.pad==="kick"?46:320;
   c.save();c.translate(a.x,a.y);c.globalAlpha=fade;
   // Unfertilized egg: pale, homogeneous yolk, no embryo or firing pores.
-  tendrils(r,153,flash);
   disk(0,0,r,fluid(0,0,r,153,false));ring(0,0,r,"rgba(200,244,210,.72)",.85);
   disk(.7,1,r*.63,fluid(.7,1,r*.63,58,true));disk(-r*.31,-r*.40,r*.15,"rgba(255,255,220,.55)");
   // Keep the unfertilized yolk intact; theme structures belong to the chorion.

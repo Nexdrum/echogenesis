@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,voxTailRibbon,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER,advanceVoxBreath,voxJawGeometry,VOX_BREATH_MAX,VOX_PASSIVE_BREATH_MAX} from "../src/vox.js";
+import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,voxTailRibbon,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER,advanceVoxBreath,voxJawGeometry,VOX_BREATH_MAX,VOX_PASSIVE_BREATH_MAX,voxInhalePull,voxInhaleLines,drawVoxInhale} from "../src/vox.js";
 import {newSequence,placeComponent,sequencePositions} from "../src/sequence.js";
 import {instrumentUnlocked,META_CATALOG} from "../src/meta.js";
 import {weaponStats} from "../src/game.js";
@@ -140,4 +140,32 @@ test("charged wave stores its visual intensity before breath clears and keeps id
  const widths=[];const c={save(){},restore(){},translate(){},rotate(){},beginPath(){},ellipse(){},stroke(){widths.push(this.lineWidth);}};
  for(const w of [normal,low,full]){w.r=100;widths.length=0;drawVoxWaves(c,{vox:{waves:[w]}},1,"original");w.visualWidth=Math.max(...widths);}
  assert.ok(normal.visualWidth<low.visualWidth&&low.visualWidth<full.visualWidth);
+});
+
+test("Vox inhalation follows held rests even when full and ceases on note or release",()=>{
+ const p={vox:newVoxState(),sequence:newSequence()};setVoxShape(p,0,1);p.vox.breath=16;
+ advanceVoxBreath(p,{id:1,step:5},true,{});assert.equal(p.vox.inhaling,true);assert.equal(p.vox.breath,16);
+ advanceVoxBreath(p,{id:2,step:8},true,{});assert.equal(p.vox.inhaling,false);
+ advanceVoxBreath(p,{id:3,step:5},true,{});assert.equal(p.vox.inhaling,true);setVoxShape(p,0,0,false);assert.equal(p.vox.inhaling,false);
+ advanceVoxBreath(p,{id:4,step:0},false,{});assert.equal(p.vox.inhaling,false);
+});
+test("inhaling gently pulls only nearby detached prey in the frontal cone",()=>{
+ const p={x:0,y:0,r:25,face:0,mass:60,hp:30,maxHp:100,vox:newVoxState(),sequence:newSequence()};setVoxShape(p,0,1);
+ const e={x:67,y:8,r:5,mass:10,defeated:true,vx:0,vy:0,life:2};
+ assert.deepEqual(voxInhalePull(p,e),{x:0,y:0});
+ advanceVoxBreath(p,{id:1,step:5},true,{});const pull=voxInhalePull(p,e);
+ assert.ok(pull.x<0&&pull.y<0&&Math.hypot(pull.x,pull.y)<=42);
+ for(const q of [{...e,defeated:false},{...e,x:-60},{...e,x:200},{...e,y:100}])assert.deepEqual(voxInhalePull(p,q),{x:0,y:0});
+ assert.deepEqual(voxInhalePull(p,e,()=>false),{x:0,y:0});
+ p.vox.prey=[e];const g={player:p,time:1,_lineClear:()=>true,_eatCritter(){throw Error("not yet in mouth")},_killCritter(){throw Error("not expired")}};
+ updateVoxPrey(g,.1);assert.ok(e.x<67&&e.x>62&&e.y<8);
+ const x=e.x;advanceVoxBreath(p,{id:2,step:8},true,{});updateVoxPrey(g,.1);assert.equal(e.x,x);
+});
+test("inhalation streamlines travel inward and fade without affecting mouth geometry",()=>{
+ const p={face:0,vox:newVoxState()};setVoxShape(p,0,1);p.vox.inhaling=true;
+ for(let i=0;i<20;i++)advanceVoxMotion(p,0,0,.016);assert.ok(p.vox.inhaleVisual>.95);
+ const a=voxInhaleLines(1,.1),b=voxInhaleLines(1,.12);assert.equal(a.length,7);assert.ok(a[0].a.x>b[0].a.x&&a[0].a.x>a[0].c.x);
+ let curves=0;const c={save(){},restore(){},beginPath(){},moveTo(...v){assert.ok(v.every(Number.isFinite));},quadraticCurveTo(...v){assert.ok(v.every(Number.isFinite));curves++;},stroke(){}};
+ drawVoxInhale(c,p.vox,.1,"original");assert.equal(curves,7);setVoxShape(p,0,0,false);
+ for(let i=0;i<40;i++)advanceVoxMotion(p,0,0,.016);drawVoxInhale(c,p.vox,.1,"original");assert.equal(curves,7);
 });

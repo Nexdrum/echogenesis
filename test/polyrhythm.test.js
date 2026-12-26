@@ -84,7 +84,7 @@ test("Amp is independently rendered and its overlapping pulse hits each enemy on
 
 test("replaced eggs dissolve visually while only their replacements attack",async()=>{const {polyEggFade,POLY_EGG_DISSOLVE,carryPolyState}=await import("../src/polyrhythm.js");const poly=newPolyState(),g={time:0,poly,player:{weaponId:"polyrhythm",x:0,y:0},critters:[],shots:[],music:{},_lineClear:()=>true},st={reach:650,count:1,damage:85,pierce:0};polyStep(g,{id:1,step:0},st);recordPolyHit(poly,{id:9,step:8},"snare",1);g.time=2;g.player.x=40;polyStep(g,{id:17,step:0},st);const old=poly.turrets[0];assert.equal(poly.retiring.length,1);assert.ok(poly.retiring[0].amp);recordPolyHit(poly,{id:25,step:8},"snare",1);g.time=4;g.player.x=80;polyStep(g,{id:33,step:0},st);assert.equal(poly.turrets.length,1);assert.notEqual(poly.turrets[0],old);assert.equal(poly.retiring.length,2);assert.equal(poly.retiring.find(q=>!q.amp).x,40);assert.equal(polyEggFade(poly.retiring[0],4),1);assert.ok(polyEggFade(poly.retiring[0],4.3)<1);polyWave(g,"kick",st);assert.equal(poly.waves.at(-1).x,80);assert.equal(carryPolyState(poly,g.player).retiring.length,0);g.time=4+POLY_EGG_DISSOLVE+.01;updatePolyWaves(g,.01);assert.equal(poly.retiring.length,0);assert.ok(polyOrganGeometry(poly.turrets[0],g.time).pool<16);});
 
-test("egg tendrils have fixed roots, short animated tips, and appear on fertilized and unfertilized eggs",()=>{
+test("egg tendrils have fixed roots, short animated tips, and appear only on fertilized eggs",()=>{
  const r=9,a=polyEggTendrils(r,0),b=polyEggTendrils(r,1);
  assert.equal(a.length,6);assert.deepEqual(a.map(x=>x[0]),b.map(x=>x[0]));
  assert.ok(a.every(x=>Math.abs(Math.hypot(x[0].x,x[0].y)-r*.92)<1e-8));
@@ -92,5 +92,5 @@ test("egg tendrils have fixed roots, short animated tips, and appear on fertiliz
  assert.notDeepEqual(a,b);
  const state=newPolyState(),counts=[];state.amp={x:0,y:0};state.turrets=["heavy","hybrid","rapid"].map((style,i)=>({style,x:i*50+50,y:0,stats:{}}));
  const c={save(){},restore(){},translate(){counts.push(0);},beginPath(){},moveTo(){},bezierCurveTo(){counts[counts.length-1]++;},arc(){},fill(){},stroke(){}};
- drawPoly(c,state,1);assert.deepEqual(counts,[12,12,12,12]);
+ drawPoly(c,state,1);assert.deepEqual(counts,[0,12,12,12]);
 });
