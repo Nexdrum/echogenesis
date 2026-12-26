@@ -1,5 +1,5 @@
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,multistrikeGain} from "./sequence.js";
-import {formLevels,instrumentMutationAnatomy,livingTissueAlpha} from "./biology.js";
+import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTissue} from "./biology.js";
 // Audible bar recorder and persistent rhythmic colonies.
 export const POLY_STYLES=Object.freeze({
  heavy:{name:"Half-time",hue:46,speed:360,r:12,damage:1.55},
@@ -102,7 +102,7 @@ export function polyOrganGeometry(q,time=0){
  const pores=Array.from({length:count},(_,i)=>{const a=-Math.PI/2+i*Math.PI*2/count,orbit=count===1?0:core*.55;return {x:Math.cos(a)*orbit,y:Math.sin(a)*orbit,r:poreRadius};});
  return {core,pool,pores,flash,damage,rate,reach,pierce,fade:polyEggFade(q,time)};
 }
-export function drawPoly(c,state,time=0){
+export function drawPoly(c,state,time=0,theme="original"){
  if(!state)return;
  const tau=Math.PI*2;
  for(const w of state.waves){c.save();c.strokeStyle=w.pad==="kick"?"#ffd052":"#f563cd";c.globalAlpha=(w.amp?.62:.85)*(1-w.r/w.max*.75);c.lineWidth=(w.pad==="kick"?5:2)*(w.amp?.65:1);c.beginPath();c.arc(w.x,w.y,w.r,0,tau);c.stroke();c.restore();}
@@ -117,6 +117,8 @@ export function drawPoly(c,state,time=0){
   // Unfertilized egg: pale, homogeneous yolk, no embryo or firing pores.
   disk(0,0,r,fluid(0,0,r,153,false));ring(0,0,r,"rgba(200,244,210,.72)",.85);
   disk(.7,1,r*.63,fluid(.7,1,r*.63,58,true));disk(-r*.31,-r*.40,r*.15,"rgba(255,255,220,.55)");
+  // Keep the unfertilized yolk intact; theme structures belong to the chorion.
+  if(theme!=="original")for(let i=0;i<3;i++){const a=i*tau/3;drawLivingThemeTissue(c,theme,(u,v)=>{const rr=r*(.70+.24*u),b=a+(v-.5)*.83;return [rr*Math.cos(b),rr*Math.sin(b)];},.35,153);}
   if(flash>0)ring(0,0,r*(1.12+.30*(1-flash)),"hsla("+h+" 85% 74% / "+(.8*flash)+")",1.1);
   c.restore();};
  const drawColony=q=>{const st=q.stats||{},style=POLY_STYLES[q.style];if(!style)return;
@@ -136,6 +138,7 @@ export function drawPoly(c,state,time=0){
   if(st.resonance>0)ring(0,0,n*.43,col(82,.59,275),.65);
   if(st.crit>0)ring(0,0,n*.25,col(86,.48,46),.65);
   if(pierce>0||st.bypass>0){ring(0,0,n*.20,col(92,.8),.75);ring(0,0,n*.12,col(95,.55),.5);}
+  if(theme!=="original")for(let i=0;i<3;i++){const a=i*tau/3;drawLivingThemeTissue(c,theme,(u,v)=>{const rr=r*(.72+.24*u),b=a+(v-.5)*.90;return [rr*Math.cos(b),rr*Math.sin(b)];},.36,h);}
   if(flash>0)ring(0,0,r*(1.08+.24*(1-flash)),col(90,.76*flash),1.2);
   c.restore();};
  for(const q of state.retiring||[]){if(q.amp)drawAmp(q);else drawColony(q);}
@@ -227,14 +230,11 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
   disk(0,0,rr*(.42+.19*G("multi")),col(cyan,87,.48+.38*snare+.22*G("multi")));
   c.restore();
  }
- // Theme-specific circular tissue textures: no appendages or directional armor.
+ // Six identical patches conform to the bell and pulse with its radius.
+ // The filaments use their actual bending centerlines, not static spokes.
  if(theme!=="original"){
-  for(let i=0;i<12;i++){
-   const a=i*P_TAU/12+Math.PI/12;
-   c.beginPath();c.arc(0,0,body*.965,a-.10,a+.10);
-   c.strokeStyle=col(theme==="metal"?violet:cyan,theme==="alternative"?83:70,theme==="alternative"?.24:.47);
-   c.lineWidth=theme==="industrial"?.046:theme==="metal"?.055:.025;c.stroke();
-  }
+  for(let i=0;i<6;i++){const a=i*P_TAU/6;drawLivingThemeTissue(c,theme,(u,v)=>{const rr=body*(.74+.22*u),b=a+(v-.5)*.72;return [rr*Math.cos(b),rr*Math.sin(b)];},.018);}
+  for(const points of flagella){drawLivingThemeTissue(c,theme,(u,v)=>{const at=(.14+.38*u)*(points.length-1),i=Math.floor(at),t=at-i,a=points[i],b=points[Math.min(i+1,points.length-1)],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,offset=(v-.5)*.055;return [a.x+dx*t-dy/d*offset,a.y+dy*t+dx/d*offset];},.012);}
  }
  // Symbiotic satellite sacs remain separate from the normal Multistrike chambers.
  for(const layer of colonySacs)for(const q of layer){const rr=.092*body;disk(q.x,q.y,rr,col(violet,light-9,.95));disk(q.x,q.y,rr*.75,col(154,77,.82));disk(q.x,q.y,rr*.30,col(cyan,94,.88));}
