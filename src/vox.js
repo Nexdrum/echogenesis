@@ -370,12 +370,22 @@ function ensureVoxInhale(m,v,t){
  source.buffer=buffer;source.loop=true;band.type="bandpass";band.frequency.value=950;band.Q.value=.65;air.type="lowpass";air.frequency.value=3200;air.Q.value=.45;gain.gain.value=0;
  source.connect(band);band.connect(air);air.connect(gain);gain.connect(v.out);source.start(t);return v.inhale={source,band,air,gain,start:t};
 }
+// Airflow uses a broad, unpitched version of the vocal tract's shape:
+// narrow openings sound focused and muffled, wide openings more airy.
+export function voxInhaleFilter(shape){
+ const s=shape?.formants?shape:voxShape(0,0),open=clamp(s.open||0,0,1),front=clamp(s.front||0,-1,1);
+ return {band:680+420*open+front*100,cutoff:1500+2300*open+front*180,q:.88-.28*open};
+}
+function shapeVoxInhale(inhale,shape,t){
+ if(!inhale)return;const f=voxInhaleFilter(shape);
+ target(inhale.band.frequency,f.band,t,.025);target(inhale.band.Q,f.q,t,.025);target(inhale.air.frequency,f.cutoff,t,.025);
+}
 export function playVoxRest(m,entry,shape,when,output){
  if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),v=ensureVoxVoice(m,110,t,output);if(!v)return;
- if(v.mode==="inhale")return;
+ if(v.mode==="inhale"){shapeVoxInhale(v.inhale,shape,t);return;}
  const inhale=ensureVoxInhale(m,v,t);v.mode="inhale";v.lastScheduledTime=t;
  target(v.g.gain,0,t,.008);
- if(inhale){const s=shape?.formants?shape:voxShape(0,0);target(inhale.band.frequency,680+420*s.open,t,.025);target(inhale.gain.gain,.06*v.timbre.level,t,.018);}
+ if(inhale){shapeVoxInhale(inhale,shape,t);target(inhale.gain.gain,.06*v.timbre.level,t,.018);}
  return ()=>{}; // Release cancels the whole phrase, including future automation.
 }
 export function playVoxVoice(m,entry,midi,component,shape,when,output){
@@ -401,4 +411,4 @@ export function stopVoxVoice(m,output){
  for(const o of v.oscillators)try{o.stop(v.start>t?t:t+.13);}catch{}
  if(v.inhale){const n=v.inhale;n.gain.gain.cancelScheduledValues?.(t);target(n.gain.gain,0,t,.012);n.source.onended=()=>{try{n.gain.disconnect?.();}catch{}};try{n.source.stop(n.start>t?t:t+.08);}catch{}}
 }
-export function retargetVoxVoice(m,shape){const v=m.voxSustains?.get("combat");if(v&&m.ctx&&shape?.formants){voiceShape(v,shape,m.ctx.currentTime);if(v.inhale)target(v.inhale.band.frequency,680+420*shape.open,m.ctx.currentTime,.025);}}
+export function retargetVoxVoice(m,shape){const v=m.voxSustains?.get("combat");if(v&&m.ctx&&shape?.formants){voiceShape(v,shape,m.ctx.currentTime);shapeVoxInhale(v.inhale,shape,m.ctx.currentTime);}}

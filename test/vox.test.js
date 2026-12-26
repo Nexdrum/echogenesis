@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,voxTailRibbon,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER,advanceVoxBreath,voxJawGeometry,VOX_BREATH_MAX,VOX_PASSIVE_BREATH_MAX,voxInhalePull,voxInhaleLines,drawVoxInhale} from "../src/vox.js";
+import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,voxTailRibbon,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER,advanceVoxBreath,voxJawGeometry,VOX_BREATH_MAX,VOX_PASSIVE_BREATH_MAX,voxInhalePull,voxInhaleLines,drawVoxInhale,voxInhaleFilter} from "../src/vox.js";
 import {newSequence,placeComponent,sequencePositions} from "../src/sequence.js";
 import {instrumentUnlocked,META_CATALOG} from "../src/meta.js";
 import {weaponStats} from "../src/game.js";
@@ -168,4 +168,16 @@ test("inhalation streamlines travel inward and fade without affecting mouth geom
  let curves=0;const c={save(){},restore(){},beginPath(){},moveTo(...v){assert.ok(v.every(Number.isFinite));},quadraticCurveTo(...v){assert.ok(v.every(Number.isFinite));curves++;},stroke(){}};
  drawVoxInhale(c,p.vox,.1,"original");assert.equal(curves,7);setVoxShape(p,0,0,false);
  for(let i=0;i<40;i++)advanceVoxMotion(p,0,0,.016);drawVoxInhale(c,p.vox,.1,"original");assert.equal(curves,7);
+});
+
+test("Vox inhale uses a softer mouth-position filter and retargets continuously without changing gain",()=>{
+ const narrow=voxShape(0,-1),wide=voxShape(0,1),front=voxShape(-1,0),back=voxShape(1,0),a=voxInhaleFilter(narrow),b=voxInhaleFilter(wide);
+ assert.ok(b.cutoff>a.cutoff&&b.band>a.band&&b.q<a.q);
+ assert.ok(voxInhaleFilter(front).band>voxInhaleFilter(back).band);
+ const param=()=>({value:0,setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){this.value=v;},setTargetAtTime(v){this.value=v;},cancelScheduledValues(){}}),starts=[],node=()=>({frequency:param(),gain:param(),Q:param(),connect(){},start(t){starts.push(t);},stop(){}});
+ const m={ctx:{currentTime:1,sampleRate:100,createOscillator:node,createGain:node,createBiquadFilter:node,createBufferSource:node,createBuffer:()=>({getChannelData:()=>new Float32Array(100)})},weaponInstrumentBus:node()};
+ playVoxRest(m,{period:.5},narrow,1.1);const n=m.voxSustains.get("combat").inhale,gain=n.gain.gain.value;
+ assert.equal(n.band.frequency.value,a.band);assert.equal(n.air.frequency.value,a.cutoff);assert.equal(n.band.Q.value,a.q);
+ m.ctx.currentTime=1.15;retargetVoxVoice(m,wide);assert.equal(n.band.frequency.value,b.band);assert.equal(n.air.frequency.value,b.cutoff);assert.equal(n.band.Q.value,b.q);
+ playVoxRest(m,{period:.5},front,1.225);assert.equal(n.air.frequency.value,voxInhaleFilter(front).cutoff);assert.equal(n.gain.gain.value,gain);assert.equal(starts.length,3);
 });
