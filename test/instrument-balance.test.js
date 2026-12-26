@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {weaponStats} from "../src/game.js";
 import {newSequence,fireCornu,multistrikeGain,sequencePositions} from "../src/sequence.js";
-import {newArcoState,arcoCombat} from "../src/arco.js";
+import {newArcoState,arcoCombat,ARCO_SEQUENCE_DAMAGE,ARCO_FIELD_DAMAGE} from "../src/arco.js";
 import {newVoxState,setVoxShape,fireVox} from "../src/vox.js";
 import {newPolyState,polyStep,polyWave,polyImpact} from "../src/polyrhythm.js";
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7*Math.max(1,Math.abs(b)),a+" != "+b);
@@ -23,13 +23,13 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
   const roots=Array.from({length:9},(_,id)=>({x:0,y:0,id}));
   assert.ok(fireCornu(g,entry,base(155,count),roots));assert.equal(g.shots.length,count);
   close(g.shots.reduce((s,q)=>s+q.dmg,0),155*gain*Math.pow(4/7,.55));
-  const arco=newArcoState(),hits=[],ag={player:{x:0,y:0},music:{},rings:[],critters:[{x:5,y:0,r:10,mass:100}],_lineClear:()=>true,_weaponHit(e,d){hits.push(d);}};
+  const arco=newArcoState(),hits=[],ag={player:{x:0,y:0},music:{},rings:[],critters:[{x:5,y:0,r:10,mass:100}],_lineClear:()=>true,_weaponHit(e,d,st){if(!st.arcoField)hits.push(d);}};
   arco.plucks.push(...[0,1,2].map(string=>({string,bowed:false})));arcoCombat(ag,arco,base(45,count),.01,{id:0,step:3,period:.5});
   arco.sounding.fill(true);arco.level=1;
   for(const [id,step] of [[1,0],[2,2],[3,1]])arcoCombat(ag,arco,base(45,count),.01,{id,step,period:.5});
   assert.equal(arco.waves.filter(w=>w.pizzicato).length,3);assert.equal(arco.waves.filter(w=>!w.pizzicato).length,2);assert.equal(hits.length,1);
-  for(const w of arco.waves)close(w.dmg,45*(w.pizzicato?.16:w.string===0?.85*.5/.18:.65*.25/.18)*gain);
-  close(hits[0],45*.58*gain*.5/.18);
+  for(const w of arco.waves)close(w.dmg,45*(w.pizzicato?.16:(w.string===0?.85*.5/.18:.65*.25/.18)*ARCO_SEQUENCE_DAMAGE)*gain);
+  close(hits[0],45*.58*gain*.5/.18*ARCO_SEQUENCE_DAMAGE);
   const vp={weaponId:"vox",x:0,y:0,r:20,face:0,sequence:newSequence(),vox:newVoxState()},vg={player:vp,music:{},_lineClear:()=>true};
   for(const y of [-1,1]){
    setVoxShape(vp,0,y);assert.ok(fireVox(vg,entry,base(158,count)));
@@ -49,10 +49,10 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
  }
 });
 
-test("Arco's three bowed strings partition the enabled grid and preserve each full-coverage DPS",()=>{
+test("Arco's three bowed strings partition the enabled grid at the approved 11/12 damage multiplier",()=>{
  const profile={achievements:Array.from({length:12},(_,i)=>"slot"+i)};
  for(const period of [.33,.5,.75]){
-  const s=newArcoState(),seq=newSequence(profile),hits=[],g={player:{x:0,y:0,sequence:seq},meta:{profile},music:{ctx:{}},rings:[],critters:[{x:5,y:0,r:1,mass:1}],_lineClear:()=>true,_weaponHit(e,d){hits.push(d);}};
+  const s=newArcoState(),seq=newSequence(profile),hits=[],g={player:{x:0,y:0,sequence:seq},meta:{profile},music:{ctx:{}},rings:[],critters:[{x:5,y:0,r:1,mass:1}],_lineClear:()=>true,_weaponHit(e,d,st){if(!st.arcoField)hits.push(d);}};
   seq.forEach(n=>n.enabled=true);s.sounding.fill(true);s.level=1;
   const sums=[0,0,0],counts=[0,0,0],st=base(45,9);
   for(let step=0;step<32;step++){
@@ -63,7 +63,7 @@ test("Arco's three bowed strings partition the enabled grid and preserve each fu
    sums[i]+=i===1?hits.at(-1):s.waves.at(-1).dmg;counts[i]++;
   }
   assert.deepEqual(counts,[8,8,16]);
-  for(let i=0;i<3;i++)close(sums[i]/(8*period),45*[.85,.58,.65][i]*3/.18);
+  for(let i=0;i<3;i++)close(sums[i]/(8*period),45*[.85,.58,.65][i]*3/.18*ARCO_SEQUENCE_DAMAGE);
   const old=s.waves.length;seq[0].enabled=false;arcoCombat(g,s,st,.016,{id:33,step:0,bar:0,period});assert.equal(s.waves.length,old);
   s.sounding[2]=false;arcoCombat(g,s,st,.016,{id:34,step:1,bar:0,period});assert.equal(s.waves.length,old);
  }
@@ -87,7 +87,7 @@ test("radial reach at maximum Extended Nerves equals former starting radius; Vox
 });
 
 test("fresh sequencer enables all three Arco and colony layers; achievement growth preserves prior unlocks",()=>{
- const seq=newSequence(),counts=[0,0,0],s=newArcoState(),hits=[],g={player:{x:0,y:0,sequence:seq,weaponId:"arco"},music:{ctx:{}},rings:[],critters:[{x:5,y:0,r:1,mass:1}],_lineClear:()=>true,_weaponHit(e,d){hits.push(d);}};
+ const seq=newSequence(),counts=[0,0,0],s=newArcoState(),hits=[],g={player:{x:0,y:0,sequence:seq,weaponId:"arco"},music:{ctx:{}},rings:[],critters:[{x:5,y:0,r:1,mass:1}],_lineClear:()=>true,_weaponHit(e,d,st){if(!st.arcoField)hits.push(d);}};
  s.sounding.fill(true);s.level=1;
  const poly=newPolyState(),pg={...g,player:{...g.player,weaponId:"polyrhythm"},poly,shots:[]};
  for(const style of ["heavy","hybrid","rapid"])poly.turrets.push({style,x:0,y:0,accuracy:1});

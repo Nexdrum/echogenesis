@@ -5,6 +5,7 @@ import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTi
 export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:45,interval:.18,range:650,speed:820,hue:165});
 export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
 export const ARCO_STROKE_DISTANCE=1600;
+export const ARCO_FIELD_DAMAGE=.25,ARCO_FIELD_REACH=.43/6,ARCO_SEQUENCE_DAMAGE=11/12;
 export const ARCO_LAYOUT_KEY="echogenesis.arcoPads.v1";
 export const DEFAULT_ARCO_LAYOUT={portrait:{low:{x:.56,y:.77},mid:{x:.73,y:.77},high:{x:.90,y:.77},size:56,opacity:1},landscape:{low:{x:.73,y:.72},mid:{x:.84,y:.72},high:{x:.94,y:.72},size:56,opacity:1}};
 export const ARCO_PAD_IDS=["low","mid","high"];
@@ -12,7 +13,7 @@ export function normalizeArcoLayout(raw){const bounded=(v,a,b,d)=>typeof v==="nu
 export function loadArcoLayout(storage){try{return normalizeArcoLayout(JSON.parse(storage?.getItem(ARCO_LAYOUT_KEY)||"null"));}catch{return normalizeArcoLayout(null);}}
 export function saveArcoLayout(storage,layout){try{if(!storage)return false;storage.setItem(ARCO_LAYOUT_KEY,JSON.stringify(normalizeArcoLayout(layout)));return true;}catch{return false;}}
 const TAU=Math.PI*2,clamp=(n,l,h)=>Math.max(l,Math.min(h,n)),diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,lastBowGrid:null,fallbackClock:0,waves:[],plucks:[],pluckFlash:[0,0,0],lastComponentGrid:[null,null,null],bowMods:[null,null,null]};}
+export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,lastBowGrid:null,fallbackClock:0,field:null,lastFieldGrid:null,waves:[],plucks:[],pluckFlash:[0,0,0],lastComponentGrid:[null,null,null],bowMods:[null,null,null]};}
 export function steerArco(s,x,y,dt){
  if(Math.hypot(x,y)<=.01)return s.lead;
  const desired=Math.atan2(y,x),dot=Math.cos(desired-s.axis);
@@ -41,13 +42,12 @@ export function advanceArco(s,x,y,dx,dy,dt){
 export function setArcoHeld(s,i,held){
  const next=!!held;if(s.held[i]===next)return;
  s.held[i]=next;
- // Every press starts with the same weak shockwave, but only a
- // genuine pluck should trigger its sound. Capture the physical bow
- // state at the press, including taps that end between frames.
+ // Capture the physical bow state at the press. Only a true pluck
+ // produces an input-triggered attack; bowed notes use the shared field.
  if(next)s.plucks.push({string:i,bowed:s.level>0&&Math.abs(s.bow)<1-1e-8});
- if(!next)s.sounding[i]=false;
+ if(!next){s.sounding[i]=false;if(!s.sounding.some(Boolean))s.field=null;}
 }
-export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.plucks.length=0;s.pluckFlash.fill(0);s.bowMods.fill(null);}
+export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.field=null;s.plucks.length=0;s.pluckFlash.fill(0);s.bowMods.fill(null);}
 export function arcoCombat(g,s,base,dt,entry=null){
  const p=g.player;
  // Normal gameplay uses the audible transport, including swung onsets.
@@ -66,15 +66,24 @@ export function arcoCombat(g,s,base,dt,entry=null){
   s.lastComponentGrid[i]=entry.id;if(bowed)mods[i]={id:entry.id,component:note.component};
   return componentStats(beatStats,note.component);
  };
- // Only the weak pizzicato onset is free of grid timing. Full-strength
- // bowed attacks retain their original subdivision, power and range.
+ // A single shared vibration field follows the moving bow regardless
+ // of the number of sounding strings or unlocked sequence positions.
+ const wasActive=!!s.field,active=s.sounding.some(Boolean)&&s.level>0;
+ const fieldPeriod=Number.isFinite(entry?.period)&&entry.period>0?entry.period:60/(Number(g.music?.currentBpm)||120);
+ s.field=active?{x:p.x,y:p.y,radius:base.reach*ARCO_FIELD_REACH,level:s.level,period:fieldPeriod}:null;
+ // Same initial late window as Cornu/Vox and colony onsets. Never
+ // re-arm an already damaged subdivision on release or a bow reversal.
+ const heard=g.music?.resonatorAudibleTime?.();
+ const age=Number.isFinite(entry?.t)&&Number.isFinite(heard)?heard-entry.t:entry?.id?.toString().startsWith("silent:")?Math.max(0,s.fallbackClock-Math.max(0,dt)-Number(entry.id.slice(7))*fieldPeriod/4):null;
+ const grace=entry?Math.min(.045,g.music?._gridTapWindow?.(entry,heard)??fieldPeriod/8):0;
+ const initialAllowed=age===null||age>=-1e-9&&age<=grace+1e-9;
  const fresh=entry&&entry.id!=null&&entry.id!==s.lastBowGrid;
  const started=new Set();
  const emitBow=(i,st,level)=>{
   const power=.52+.48*level,range=st.reach/3;
   const period=Number.isFinite(entry?.period)&&entry.period>0?entry.period:60/(Number(g.music?.currentBpm)||120);
   const rateComp=period/ARCO_WEAPON.interval/(i===2?2:1);
-  const damage=st.damage*[.85,.58,.65][i]*power*multistrikeGain(st.count)*rateComp;
+  const damage=st.damage*[.85,.58,.65][i]*power*multistrikeGain(st.count)*rateComp*ARCO_SEQUENCE_DAMAGE;
   if(i===0||i===2){const high=i===2;s.waves.push({string:i,x:p.x,y:p.y,r:0,max:range*(high?.84:.62),speed:(high?1100:450)*(st.propagation||1),dmg:damage,stats:{...st},hit:new Set()});}
   else{const radius=range*.43;
    g.rings.push({x:p.x,y:p.y,r:radius*.91,grow:radius*.30,life:.21,max:.21,component:st.component,color:st.component?"hsl("+describeComponent(st.component).hue+",85%,72%)":ARCO_STRINGS[1].color});
@@ -82,12 +91,11 @@ export function arcoCombat(g,s,base,dt,entry=null){
   }
  };
  for(const {string:i,bowed} of s.plucks.splice(0)){
-  // Also recognize a bow that starts moving during the same frame.
-  // Keep damage and shape identical for both kinds of weak onset.
-  const bowAttack=bowed||s.sounding[i],st=statsFor(i,false);
+  // A moving press is no longer a separate shockwave or audio event.
+  if(bowed||s.sounding[i])continue;
+  const st=statsFor(i,false);
   s.waves.push({string:i,pizzicato:true,x:p.x,y:p.y,r:0,max:st.reach*.20/3,speed:720*(st.propagation||1),dmg:st.damage*.16*multistrikeGain(st.count),stats:{...st},hit:new Set()});
-  started.add(i);
-  if(!bowAttack){s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i,st.component);}
+  started.add(i);s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i,st.component);
  }
  // Consume each musical slot once. A coincident onset is that string's
  // attack for this slot, but does not suppress another string's sustain.
@@ -96,12 +104,20 @@ export function arcoCombat(g,s,base,dt,entry=null){
   const i=rhythmLayer(entry.step),note=playableNote(g,entry);
   if(!started.has(i)&&s.sounding[i]&&(!p.sequence||note?.enabled))emitBow(i,statsFor(i,true),s.level);
  }
+ // Field damage is radial, immediate within its short radius, and
+ // independent of note components. It uses the universal passive stats.
+ if(active&&entry&&entry.id!=null&&entry.id!==s.lastFieldGrid&&((fresh&&wasActive)||(!wasActive&&initialAllowed&&(fresh||age!==null)))){
+  s.lastFieldGrid=entry.id;
+  const st={...base,arcoField:true},damage=base.damage*ARCO_FIELD_DAMAGE*multistrikeGain(base.count),radius=s.field.radius;
+  for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||Math.hypot(e.x-p.x,e.y-p.y)>radius+e.r*.5||!g._lineClear(p.x,p.y,e.x,e.y))continue;g._weaponHit(e,damage,st,Math.atan2(e.y-p.y,e.x-p.x));}
+ }
  g.music.updateArcoVoice?.(s.sounding,s.level,mods.map(m=>m?.component||null));
 }
 export function updateArcoWaves(g,s,dt){for(let i=s.waves.length-1;i>=0;i--){const w=s.waves[i],prev=w.r;w.r=Math.min(w.max,w.r+w.speed*dt);
  for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
  if(w.r>=w.max)s.waves.splice(i,1);}}
-export function drawArcoWaves(c,s,time=0){if(!s)return;for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=w.stats?.component?"hsl("+describeComponent(w.stats.component).hue+",85%,72%)":(ARCO_STRINGS[w.string]||ARCO_STRINGS[0]).color;c.lineWidth=w.pizzicato?1.8:w.string===2?2.5:4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();if(w.stats?.component)drawComponentEffect(c,w.stats.component,w.x,w.y,w.r,time);c.restore();}}
+export function drawArcoField(c,field,time=0){if(!field||!Number.isFinite(field.radius)||field.radius<=0)return;const {x,y,radius,level,period}=field;if(![x,y,level,period].every(Number.isFinite)||period<=0)return;c.save();c.strokeStyle="#e2eef2";c.lineWidth=1.25;const phase=((time/(period/4))%1+1)%1;for(let i=0;i<3;i++){const u=(i+phase)/3;c.globalAlpha=(.10+.13*level)*(1-u);c.beginPath();c.arc(x,y,radius*(.20+.80*u),0,TAU);c.stroke();}c.restore();}
+export function drawArcoWaves(c,s,time=0){if(!s)return;drawArcoField(c,s.field,time);for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=w.stats?.component?"hsl("+describeComponent(w.stats.component).hue+",85%,72%)":(ARCO_STRINGS[w.string]||ARCO_STRINGS[0]).color;c.lineWidth=w.pizzicato?1.8:w.string===2?2.5:4;c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();if(w.stats?.component)drawComponentEffect(c,w.stats.component,w.x,w.y,w.r,time);c.restore();}}
 export function arcoGeometry(s,t=0,p={}){
  const forms=formLevels(p),tissue=instrumentMutationAnatomy(p),span=1+.10*forms.medusoid+.32*tissue.fin.growth,length=1+.065*forms.serpentine,wingSamples=24+4*forms.serpentine;
  const wings=[-1,1].map(side=>Array.from({length:wingSamples+1},(_,i)=>{const u=i/wingSamples,baseY=-1.16+2.32*u,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.25),y=baseY*(1+(length-1)*shape),wave=shape*(s.wingAmplitude*Math.sin(s.wingPhase-s.wingFlow*baseY*4.3)+.012*Math.sin(t*2-baseY*2));return {x:side*(.16+1.40*shape*span+wave),y};}));
