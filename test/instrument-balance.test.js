@@ -22,7 +22,7 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
   const p={weaponId:"cornu",x:0,y:0,r:20,sequence:newSequence()},g={player:p,aim:{x:1,y:0},music:{},shots:[],time:1,_lineClear:()=>true};
   const roots=Array.from({length:9},(_,id)=>({x:0,y:0,id}));
   assert.ok(fireCornu(g,entry,base(155,count),roots));assert.equal(g.shots.length,count);
-  close(g.shots.reduce((s,q)=>s+q.dmg,0),155*gain*Math.pow(4/7,.55));
+  close(g.shots.reduce((s,q)=>s+q.dmg,0),155*gain*Math.pow(4/8,.55));
   const arco=newArcoState(),hits=[],ag={player:{x:0,y:0},music:{},rings:[],critters:[{x:5,y:0,r:10,mass:100}],_lineClear:()=>true,_weaponHit(e,d,st){if(!st.arcoField)hits.push(d);}};
   arco.plucks.push(...[0,1,2].map(string=>({string,bowed:false})));arcoCombat(ag,arco,base(45,count),.01,{id:0,step:3,period:.5});
   arco.sounding.fill(true);arco.level=1;
@@ -32,7 +32,7 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
   const vp={weaponId:"vox",x:0,y:0,r:20,face:0,sequence:newSequence(),vox:newVoxState()},vg={player:vp,music:{},_lineClear:()=>true};
   for(const y of [-1,1]){
    setVoxShape(vp,0,y);assert.ok(fireVox(vg,entry,base(158,count)));
-   close(vp.vox.waves.at(-1).dmg,158*(1.13-.23*vp.vox.open)*gain*Math.pow(4/7,.55));
+   close(vp.vox.waves.at(-1).dmg,158*(1.13-.23*vp.vox.open)*gain*Math.pow(4/8,.55));
   }
   const poly=newPolyState(),pg={poly,player:{weaponId:"polyrhythm",x:0,y:0},music:{},shots:[],rings:[],critters:[{x:100,y:0,r:10,mass:100}],_lineClear:()=>true};
   for(const [style,step,mul] of [["heavy",0,1.55],["hybrid",2,1.1],["rapid",1,.85]]){
