@@ -27,17 +27,29 @@ export function newComponent(id){const c=COMPONENTS.find(c=>c.id===id);return c?
 export function fuseComponents(a,b){const result={};for(const k of Object.keys(byKey)){const n=(a?.[k]||0)+(b?.[k]||0);if(n>0)result[k]=n;}return result;}
 const names={"inferno+venom":"Toxic Flame","inferno+vortex":"Firestorm","frost+rupture":"Glacial Shatter","chain+fission":"Chain Storm","echo+rupture":"Aftershock","parasite+venom":"Infection","rupture+vortex":"Implosion","fission+refraction":"Prismatic Cascade"};
 export function describeComponent(c){const keys=Object.keys(c||{}).filter(k=>byKey[k]&&c[k]>0).sort();if(!keys.length)return {name:"Pure Tone",glyph:"●",hue:166,detail:"Unmodified sound"};const label=keys.map(k=>byKey[k].name+(c[k]>1?" "+c[k]:"")).join(" + "),named=names[keys.join("+")];return {name:named||(keys.length===1?label:keys.length===2?label:"Hybrid · "+keys.length+" traits"),glyph:keys.length===1?byKey[keys[0]].glyph:"✣",hue:Math.round(keys.reduce((n,k)=>n+byKey[k].hue,0)/keys.length),detail:label};}
-// Start with every rhythmic layer represented in beat one, plus the
-// remaining quarter notes. Preserve all old achievement entitlements.
-export function sequencePositions(profile){
- const n=cap(new Set(profile?.achievements||[]).size,0,12),out=[0,1,2,3,4,8,12];
- const remaining=[6,10,14,5,7,9,11,13,15];
- out.push(...remaining.slice(0,n>=8?9:Math.min(n,7)));
- for(let j=0;j<Math.max(0,n-8)*4;j++)out.push(16+[0,4,8,12,2,6,10,14,1,3,5,7,9,11,13,15][j]);
- return out.sort((a,b)=>a-b);
-}
-// The loop length is independent of permanent slot unlocks and the stored notes.
+// Purchased capacity is independent of achievements. All 16 positions
+// in the first measure are editable even before expansion.
+export function sequenceCapacity(profile){const ids=profile?.unlocked||[];return ids.includes("sequence-16")?(ids.includes("sequence-32")?32:16):8;}
+export function sequencePositions(profile){return Array.from({length:sequenceCapacity(profile)===32?32:16},(_,i)=>i);}
 export function activeSequencePositions(player,profile){const positions=sequencePositions(profile);return player?.secondMeasureEnabled===false?positions.filter(i=>i<16):positions;}
+// The artist's starter masks, one per theme. 1=note, 0=rest.
+// Vox inherits Cornu; Arco inherits Pulsus.
+export const CORNU_REST_PATTERNS=Object.freeze({
+ original:"1010 1010 1010 1010",metal:"1010 1100 1100 1001",jazz:"1010 1100 1010 1100",
+ alternative:"1001 1010 1010 1100",industrial:"1001 0011 1010 1100",primordial:"1001 0011 1010 1010",
+ neoclassical:"1001 1001 1101 0010",spectral:"1011 0100 1100 1010",chiptune:"1010 1010 1101 0010",
+ dub:"1010 1010 0101 1010",funk:"1001 1001 0110 1010",flamenco:"1100 1001 0110 1100"
+});
+export const PULSUS_REST_PATTERNS=Object.freeze({
+ original:"1010 0110 1001 0110",metal:"1010 1010 1001 1100",jazz:"1010 0110 0110 0110",
+ alternative:"1010 0110 1010 0110",industrial:"1010 1010 1100 1001",primordial:"0110 1010 0010 1011",
+ neoclassical:"1001 0011 0101 0011",spectral:"1001 0101 0110 1010",chiptune:"1010 0110 1010 0011",
+ dub:"1010 0110 1010 0110",funk:"1010 0110 0011 0110",flamenco:"1100 0110 0110 1100"
+});
+export function sequenceRestMask(theme="original",instrument="cornu"){
+ const masks=["arco","polyrhythm"].includes(instrument)?PULSUS_REST_PATTERNS:CORNU_REST_PATTERNS;
+ return (masks[theme]||masks.original).replace(/ /g,"");
+}
 // Each theme has a two-measure motif. Beat one has every subdivision;
 // overflow pitch slots adapt to the current scale's octave.
 export const THEME_SEQUENCE_PATTERNS=Object.freeze({
@@ -63,13 +75,42 @@ export function sequenceDegree(pitch,scale){
  const slot=sequencePitchSlot(pitch),count=sequenceDegreeCount(scale),index=slot%count,octaves=Math.floor(slot/count);
  return {index,octaves,label:(octaves?"+".repeat(octaves):"")+String(index+1)};
 }
-export function newSequence(profile,theme="original"){
- const open=new Set(sequencePositions(profile)),pattern=(THEME_SEQUENCE_PATTERNS[theme]||THEME_SEQUENCE_PATTERNS.original).replace(/[^0-9]/g,"");
- return Array.from({length:32},(_,i)=>({enabled:open.has(i),pitch:sequencePitchSlot(Number(pattern[i])-1),component:null}));
+export function newSequence(profile,theme="original",instrument="cornu",patternId=1){
+ const positions=sequencePositions(profile),full=patternId===2&&sequenceCapacity(profile)>=16,mask=sequenceRestMask(theme,instrument),pattern=(THEME_SEQUENCE_PATTERNS[theme]||THEME_SEQUENCE_PATTERNS.original).replace(/[^0-9]/g,"");
+ return Array.from({length:32},(_,i)=>({enabled:positions.includes(i)&&(full||mask[i%16]==="1"),pitch:sequencePitchSlot(Number(pattern[i])-1),component:null}));
 }
-// Only newly unlocked slots are filled. Existing intentional rests and fusions survive.
-export function syncSequenceUnlocks(p,profile){if(!p?.sequence)return;const next=sequencePositions(profile),old=p.sequenceUnlocked||[];if(next.length===old.length&&next.every(i=>old.includes(i)))return;for(const i of next)if(!old.includes(i)&&!p.sequence[i].component)p.sequence[i].enabled=true;p.sequenceUnlocked=next;}
-export function placeComponent(sequence,index,id,positions){if(!positions.includes(index)||!sequence[index])return false;const part=newComponent(id);if(!part)return false;const note=sequence[index];note.component=fuseComponents(note.component,part);note.enabled=true;return true;}
+// Each run owns two separate arrangements, including components and
+// measure-2 switches. Mutations never leak between arrangements.
+export function initializeSequence(p,profile,theme="original"){
+ p.sequenceTheme=theme;p.sequencePattern=1;p.sequencePatterns=[newSequence(profile,theme,p.weaponId,1),newSequence(profile,theme,p.weaponId,2)];
+ p.sequence=p.sequencePatterns[0];p.sequenceMeasureStates=[true,true];p.secondMeasureEnabled=true;
+ p.sequenceUnlocked=sequencePositions(profile);p.sequenceLimit=sequenceCapacity(profile);return p.sequence;
+}
+export function selectSequencePattern(p,profile,id){
+ if(!p?.sequence||sequenceCapacity(profile)<16||![1,2].includes(id))return false;
+ if(!p.sequencePatterns){const first=p.sequence;p.sequencePatterns=[first,newSequence(profile,p.sequenceTheme,p.weaponId,2)];p.sequencePattern=1;p.sequenceMeasureStates=[p.secondMeasureEnabled!==false,true];}
+ const old=(p.sequencePattern||1)-1;p.sequencePatterns[old]=p.sequence;p.sequenceMeasureStates[old]=p.secondMeasureEnabled!==false;
+ p.sequencePattern=id;p.sequence=p.sequencePatterns[id-1];p.secondMeasureEnabled=p.sequenceMeasureStates[id-1];return true;
+}
+// Purchase expansions can initialize a newly accessible measure without
+// rewriting any existing intentional rest, pitch or component.
+export function syncSequenceUnlocks(p,profile){
+ if(!p?.sequence)return;const next=sequencePositions(profile),limit=sequenceCapacity(profile),old=p.sequenceUnlocked||next,oldLimit=p.sequenceLimit??limit;
+ if(limit===oldLimit&&next.length===old.length)return;
+ const patterns=p.sequencePatterns||[p.sequence];for(let k=0;k<patterns.length;k++){
+  const fresh=newSequence(profile,p.sequenceTheme,p.weaponId,k+1),seq=patterns[k];
+  for(const i of next)if(!old.includes(i)||(k===1&&oldLimit<16&&limit>=16))seq[i]={...fresh[i]};
+ }
+ p.sequenceUnlocked=next;p.sequenceLimit=limit;
+}
+export function canEnableSequenceNote(sequence,index,positions,limit=positions.length){
+ return positions.includes(index)&&!!sequence[index]&&(sequence[index].enabled||positions.filter(i=>sequence[i]?.enabled).length<limit);
+}
+export function toggleSequenceNote(sequence,index,positions,limit=positions.length){
+ if(!canEnableSequenceNote(sequence,index,positions,limit))return false;
+ sequence[index].enabled=!sequence[index].enabled;return true;
+}
+export function placeComponent(sequence,index,id,positions,limit=positions.length){if(!canEnableSequenceNote(sequence,index,positions,limit))return false;const part=newComponent(id);if(!part)return false;const note=sequence[index];note.component=fuseComponents(note.component,part);note.enabled=true;return true;}
 export function swapNotes(sequence,a,b,positions){if(a===b||!positions.includes(a)||!positions.includes(b))return false;[sequence[a],sequence[b]]=[sequence[b],sequence[a]];return true;}
 export function sequenceIndex(entry,positions){return (entry?.step??0)+(positions.some(i=>i>=16)?16*((entry?.bar??0)%2):0);}
 // Disjoint rhythmic layers: quarters, offbeat eighths, and odd sixteenths.

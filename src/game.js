@@ -1,5 +1,5 @@
 import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,advanceVoxTail,advanceVoxFins,resetVoxTail,advanceVoxBreath,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
-import {CORNU_WEAPON,COMPONENTS,newSequence,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
+import {CORNU_WEAPON,COMPONENTS,initializeSequence,sequenceCapacity,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,carryPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
 import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,resonatorVolleyMode,resonatorImpact,resonatorDrain,drawResonatorPool,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
@@ -274,7 +274,7 @@ export class Game {
       dashing: 0,
       arsenal: {}, coolMul: 1, weaponId:this.instrumentRun||this.hard?this.mode:startingWeapon(this.meta?.profile,initialWeapon,Math.random,tutorial), weaponCd:0, aimFace:0, attackT:0,
     };
-    if(this.instrumentRun){this.player.sequence=newSequence(this.meta?.profile,this.music.theme?.id||this.theme?.id);this.player.sequenceUnlocked=sequencePositions(this.meta?.profile);this.player.componentHistory=[];this.cornuLastGrid=null;if(this.mode==="vox")this.player.vox=newVoxState();}
+    if(this.instrumentRun){initializeSequence(this.player,this.meta?.profile,this.music.theme?.id||this.theme?.id||"original");this.player.componentHistory=[];this.cornuLastGrid=null;if(this.mode==="vox")this.player.vox=newVoxState();}
     this.player.weaponSlots=[this.player.weaponId];this.player.weaponHistory=[this.player.weaponId];
     initWeaponVisual(this.player,true);this.releaseSteering(true);this.releaseAim();
     this._syncR(this.player);resetBodyRig(this.player);if(this.player.vox)resetVoxTail(this.player);
@@ -1654,7 +1654,7 @@ export class Game {
     if(!this.pendingEvolve||!this.pendingChoices?.includes(m)||this.won||this.over)return;
     const p=this.player;
     if(m.form&&!this.formRewardPending)return;
-    if(m.component){if(!p.sequence||!placeComponent(p.sequence,replaceIndex,m.id,sequencePositions(this.meta?.profile)))return;p.componentHistory=[...new Set([...p.componentHistory,m.id])];this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;if(!m.secretReward){p.nodes++;p.mass+=2;this._finishDnaMutation();this._recordDepthNode();}this._checkCollection();this._syncR(p);this.ui.toast(m.name+" · sequence evolved");this.ui.hud(this._hudState());return;}
+    if(m.component){if(!p.sequence||!placeComponent(p.sequence,replaceIndex,m.id,sequencePositions(this.meta?.profile),sequenceCapacity(this.meta?.profile)))return;p.componentHistory=[...new Set([...p.componentHistory,m.id])];this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;if(!m.secretReward){p.nodes++;p.mass+=2;this._finishDnaMutation();this._recordDepthNode();}this._checkCollection();this._syncR(p);this.ui.toast(m.name+" · sequence evolved");this.ui.hud(this._hudState());return;}
     if(m.weapon){if(this.needsReplacement(m.id)&&(!Number.isInteger(replaceIndex)||replaceIndex<0||replaceIndex>=this.loadout().length))return;if(!this.acquireWeapon(m.id,replaceIndex))return;const secret=!!m.secretReward;this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;if(!secret){p.nodes++;this._finishDnaMutation();this._recordDepthNode();}this.ui.toast(m.glyph+' '+m.name+' equipped · mutations retained');this.ui.hud(this._hudState());return;}
     if(!m.form&&(!availableContent(m.id,this.tutorial?null:this.meta?.profile)||mastery(p,m.id)||mutationLevel(p,m.id)>=10&&!m.super||m.super&&mutationLevel(p,m.id)!==10))return;
     m.apply(p);

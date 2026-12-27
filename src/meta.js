@@ -1,6 +1,8 @@
 // Persistent unlocks are content, not permanent stat increases.
 export const META_KEY="echogenesis.meta.v1";
 export const META_CATALOG=[
+ {id:"sequence-16",kind:"sequencer",cost:10,name:"Sequencer Expansion",desc:"Unlock all 16 active notes in the first measure and a second editable pattern."},
+ {id:"sequence-32",kind:"sequencer",cost:20,requires:"sequence-16",name:"Second Measure",desc:"Unlock a second measure and 32 total note positions in both patterns."},
  {id:"whip",kind:"weapon",cost:3,name:"Neural Whip",desc:"Flexible lash · strikes the aimed fan and pulls prey inward."},
  {id:"broodshot",kind:"weapon",cost:4,name:"Brood Launcher",desc:"Living guided offspring seek nearby prey."},
  {id:"crown",kind:"weapon",cost:4,name:"Resonance Crown",desc:"Penetrating directional pressure waves."},
@@ -28,7 +30,7 @@ export const META_CATALOG=[
  {id:"hemorrhage",kind:"component",cost:5,name:"Hemorrhage",desc:"Life-draining attack component."},
  {id:"resonator",kind:"weapon",cost:100,name:"Resonator",desc:"Ultimate rhythm organ · black body with beat-colored outline. Lock one of eight percussion-driven attacks when firing begins; silver needles fill every other sixteenth. Fire Rate accelerates secondary effects."}
 ];
-// Each permanent achievement grants exactly one additional run-local slot.
+// Achievements unlock Vox independently of Evolution purchases. Legacy weapon-slot accounting remains for old non-instrument modes.
 export const SLOT_ACHIEVEMENTS=[
  ...["The First Hunger","Twilight Fang","Bloom Colossus","Abyssal Warden","Chorus Titan","Ember Devourer","Crystal Sovereign","The Maw Incarnate"].map((name,i)=>({id:"flawless-"+i,name:"Flawless · "+name,desc:"Defeat this guardian without losing any HP while it is alive."})),
  {id:"pressure-survivor",name:"Pressure Survivor",desc:"Survive 30 continuous gameplay seconds at maximum pressure in one depth."},
@@ -44,9 +46,10 @@ export function normalizeProfile(raw){
  const achievements=[...new Set(Array.isArray(raw.achievements)?raw.achievements.filter(id=>SLOT_ACHIEVEMENTS.some(a=>a.id===id)):[])];if(integer(raw.labyrinthWins)>0&&!achievements.includes('labyrinth-victory'))achievements.push('labyrinth-victory');
  return {version:1,labyrinthVisited:raw.labyrinthVisited===true||integer(raw.labyrinthWins)>0||achievements.includes("labyrinth-victory")||!!raw.unlocked?.includes?.("prism")||!!raw.unlocked?.includes?.("gravity"),achievements,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
 }
-export const hardModeUnlocked=profile=>META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.id!=="hemorrhage").every(x=>profile?.unlocked?.includes(x.id));
-// The original three instruments are starter characters. Keep the archive completion predicate intact for future secret content.
-export function instrumentUnlocked(id,profile){return ["cornu","arco","polyrhythm"].includes(id)||(id==="vox"&&hardModeUnlocked(profile));}
+export const hardModeUnlocked=profile=>META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.kind!=="sequencer"&&x.id!=="hemorrhage").every(x=>profile?.unlocked?.includes(x.id));
+export function voxUnlocked(profile){return SLOT_ACHIEVEMENTS.every(a=>profile?.achievements?.includes(a.id));}
+// The original three instruments are free; Vox is the achievement reward.
+export function instrumentUnlocked(id,profile){return ["cornu","arco","polyrhythm"].includes(id)||(id==="vox"&&voxUnlocked(profile));}
 export function availableContent(id,profile){return !META_CATALOG.some(x=>x.id===id)||!!profile?.unlocked?.includes(id);}
 // Text backups are portable across installs; reject malformed or unsupported data.
 export function parseBackup(text){
@@ -68,7 +71,7 @@ export class MetaProgress{
  visitLabyrinth(){if(this.profile.labyrinthVisited)return false;this.profile.labyrinthVisited=true;this.save();return true;}
  labyrinthVictory(hard=false){this.profile.labyrinthVisited=true;this.profile.labyrinthWins++;if(hard&&hardModeUnlocked(this.profile)&&!this.profile.unlocked.includes("polyrhythm"))this.profile.unlocked.push("polyrhythm");this.achievement('labyrinth-victory');this.save();}
  achievement(id){if(!SLOT_ACHIEVEMENTS.some(a=>a.id===id)||this.profile.achievements.includes(id))return false;this.profile.achievements.push(id);if(id==="labyrinth-victory")this.profile.labyrinthVisited=true;this.save();return true;}
- purchase(id){const item=META_CATALOG.find(x=>x.id===id);if(!item||item.secret||item.retired||this.profile.unlocked.includes(id)||this.profile.superDNA<item.cost)return false;
+ purchase(id){const item=META_CATALOG.find(x=>x.id===id);if(!item||item.secret||item.retired||this.profile.unlocked.includes(id)||(item.requires&&!this.profile.unlocked.includes(item.requires))||this.profile.superDNA<item.cost)return false;
   const old=normalizeProfile(this.profile);this.profile.superDNA-=item.cost;this.profile.unlocked.push(id);if(!this.save()){this.profile=old;return false;}return true;}
  discover(id){const item=META_CATALOG.find(x=>x.id===id);if(!item?.secret||item.hardReward||this.profile.unlocked.includes(id))return false;this.profile.unlocked.push(id);this.profile.labyrinthVisited=true;this.save();return true;}
 }
