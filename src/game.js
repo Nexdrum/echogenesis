@@ -104,7 +104,7 @@ export const MUTATIONS=[
  stat("backbeatheal","♥","Backbeat Heart","Restore 0.15 HP per level on beats 2 and 4","Living Backbeat","Double backbeat healing"),
  stat("harmonicreach","◎","Harmonic Aperture","+4% reach per level near the offbeat","Open Harmonics","Double offbeat reach bonus")
 ];
-// Instrument runs use only non-duplicating passive adaptations. Keep the old catalog for the legacy practice tutorial.
+// Instrument runs and practice use non-duplicating passive adaptations.
 const COMPONENT_ONLY=new Set(["venom","frost","resonance","vampire","piercing","force"]);
 export function passivesFor(p){if(!p.sequence)return MUTATIONS;return MUTATIONS.filter(m=>!COMPONENT_ONLY.has(m.id)).map(m=>m.id==="over"?{...m,name:"Pressure Conduits",desc:"+18% sound-wave travel speed per level",superName:"Supersonic Conduits",superDesc:"Sound-wave travel speed ×1.5"}:m.id==="offbeat"?{...m,name:"Offbeat Amplifier",desc:"+4% damage per level on offbeat eighth notes",superName:"Syncopated Current",superDesc:"Double offbeat damage bonus"}:m.id==="multi"?{...m,desc:"Every two levels add an emitter; total attack damage scales with the square root of emitter count",superDesc:"Nine emitters; all attacks deal 3× total damage"}:m);}
 export const SUPER_MUTATIONS=Object.fromEntries(MUTATIONS.map(m=>[m.id,[m.superName,m.superDesc,m.superApply]]));
@@ -254,7 +254,7 @@ export class Game {
   }
 
   start(zone = 0, tutorial=false, initialWeapon=null, hard=false) {
-    this.instrumentRun=!tutorial&&["cornu","arco","polyrhythm","vox"].includes(initialWeapon);const instrument=this.instrumentRun&&instrumentUnlocked(initialWeapon,this.meta?.profile)?initialWeapon:"cornu";this.hard=!!(!this.instrumentRun&&!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.instrumentRun?instrument:this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.arcoRenderFaults=new Set();this.arcoLastError=null;this.ui.runtimeError?.(null);this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
+    this.instrumentRun=!!tutorial||["cornu","arco","polyrhythm","vox"].includes(initialWeapon);const instrument=this.instrumentRun&&instrumentUnlocked(initialWeapon,this.meta?.profile)?initialWeapon:"cornu";this.hard=!!(!this.instrumentRun&&!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.instrumentRun?instrument:this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.arcoRenderFaults=new Set();this.arcoLastError=null;this.ui.runtimeError?.(null);this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
     this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.bankedMutationCount=0;this.bankedMutationChoices=null;this.bankedMutationOpen=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
     this.zone = zone;
     this.pendingEvolve = false; this.pendingChoices = null; this.shots = []; this.rings = []; this.beams = [];
@@ -293,9 +293,11 @@ export class Game {
   // A self-contained practice session uses the same collision, weapon, DNA,
   // mutation, guardian, and gate systems as the campaign.
   _startTutorial(){
-    this.tutorial={phase:"move",step:1,total:7,anchor:{x:this.player.x,y:this.player.y},target:null,foodNode:-1};
+    this.tutorial={phase:"move",step:1,total:["polyrhythm","vox"].includes(this.player.weaponId)?9:8,anchor:{x:this.player.x,y:this.player.y},target:null,foodNode:-1,sequenceVisited:false,fed:false,beat:null};
     this.foods=[];this.critters=[];this.gates=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.beams=[];this.swings=[];
-    this.player.weaponSlots=["needle"];this.player.weaponHistory=["needle"];this.equipWeapon("needle");initWeaponVisual(this.player,true);
+    // Normally start() has already initialized the selected instrument.
+    // A direct practice entry also defaults to Cornu, never a legacy weapon.
+    if(!this.player.sequence){this.instrumentRun=true;this.mode="cornu";this.player.weaponId="cornu";this.player.weaponSlots=["cornu"];this.player.weaponHistory=["cornu"];initializeSequence(this.player,this.meta?.profile,this.music.theme?.id||this.theme?.id||"original");this.player.componentHistory=[];initWeaponVisual(this.player,true);}
     this._tutorialMessage("Swim","Touch the left half and drag. Swim away from your starting point. The stick moves you relative to its center; release to glide.");
   }
   _tutorialMessage(title,body){
@@ -312,42 +314,71 @@ export class Game {
     this.foods.push(f);this.tutorial.foodNode=p.nodes;
   }
   _tutorialOffers(){
-    const p=this.player,ids=p.nodes===0?["damage","fins","heart"]:p.nodes===1?["over","reach","membrane"]:p.nodes===2?["multi","venom","resonance"]:["damage","crit","regen"];
-    const picks=ids.map(id=>{const m=MUTATIONS.find(m=>m.id===id);return {...m,level:mutationLevel(p,id)+1};});
-    if(p.nodes===1){const w=WEAPONS.find(w=>w.id==="scythe");picks[2]={...w,weapon:true,desc:"Replace the needle cannon. Your passive mutations carry over."};}
+    const p=this.player,ids=p.nodes===0?["damage","fins","heart"]:p.nodes===1?["over","reach","membrane"]:p.nodes===2?["multi","reach","regen"]:["damage","crit","regen"];
+    const pool=passivesFor(p);
+    const picks=ids.map(id=>{const m=pool.find(m=>m.id===id);return {...m,level:mutationLevel(p,id)+1};});
+    // Free starter components are practice-only and use the real note editor.
+    if(p.nodes<2){const w=COMPONENTS.find(w=>w.id===(p.nodes===0?"acid":"scythe"));picks[0]={...w,component:true};}
     return picks;
+  }
+  _tutorialAdvance(phase,title,body){
+    const q=this.tutorial;q.phase=phase;q.step++;this._tutorialMessage(title,body);
+  }
+  _tutorialCollect(){
+    const p=this.player;
+    if(p.dnaXP<dnaCost(p)){
+      if(!this.foods.length)this._tutorialFood();
+      else{const total=this.foods.reduce((n,f)=>n+f.mass*.9,0),scale=(dnaCost(p)-p.dnaXP+.2)/Math.max(1,total);for(const f of this.foods){f.energyScale=Math.max(1,scale);f.training=true;}}
+    }
+    this._tutorialAdvance("collect","Collect DNA","Collect the glowing DNA to fill the bar. Choose Venom and place it on an enabled note to learn attack components, or choose a passive. Adaptations fill growth nodes.");
   }
   _tutorialTick(){
     const q=this.tutorial,p=this.player;if(!q||q.phase==="complete"||this.pendingEvolve)return;
+    const id=p.weaponId;
     if(q.phase==="move"&&Math.hypot(p.x-q.anchor.x,p.y-q.anchor.y)>=75){
-      q.phase="aim";q.step=2;
-      const e=this._mkCritter("hunter");Object.assign(e,this._tutorialPoint(145,0),{mass:65,training:true,vx:0,vy:0});this._syncR(e);this.critters=[e];q.target=e;
-      this._tutorialMessage("Aim and attack","Drag on the right half toward the marked target. Hold the stick deflected to fire. You can swim and aim independently; the sticks also shape the music.");
+      const e=this._mkCritter("hunter");Object.assign(e,this._tutorialPoint(id==="arco"?85:id==="polyrhythm"?90:145,0),{mass:65,training:true,vx:0,vy:0});this._syncR(e);this.critters=[e];q.target=e;
+      const instructions={
+        cornu:["Play your horn","Drag and hold the right stick toward the marked target. Cornu fires on enabled sequencer notes. Swim and aim independently; rest slots produce no shot."],
+        polyrhythm:["Play the drums","Swim near the marked target and tap KICK or SNARE. Each pad emits a radial wave on the beat. Kick reaches farther; snare travels faster. The Amp mirrors your attacks at half strength."],
+        arco:["Bow your strings","Swim near the target while holding LOW, MID or HIGH. Reverse your swimming direction when the bow runs out. The short vibration field deals damage while bowing; enabled notes add longer waves. Tap a string at rest to pluck."],
+        vox:["Sing and breathe","Swim to face the target. Hold the right stick to sing; up opens the mouth, down narrows it, left/right shape the vowel. Rest slots inhale and store damage for the next note. Released stick slowly stores up to four units."]
+      }[id];
+      this._tutorialAdvance("aim",...instructions);
     }else if(q.phase==="aim"&&q.target.mass<=0){
-      q.phase="collect";q.step=3;
-      if(!this.foods.length)this._tutorialFood();
-      else{const total=this.foods.reduce((n,f)=>n+f.mass*.9,0),scale=(dnaCost(p)-p.dnaXP+.2)/Math.max(1,total);for(const f of this.foods){f.energyScale=Math.max(1,scale);f.training=true;}}
-      this._tutorialMessage("Collect DNA","Swim into the glowing DNA dropped by the target. Each collection plays a note. Fill the DNA bar to unlock your first adaptation.");
+      if(id==="polyrhythm"){
+        this._tutorialAdvance("rhythm","Grow a colony","Follow the live beat count below. For a half-time colony, tap SNARE on beat 3 only, then wait for the next measure. Normal: beats 2 and 4. Double: the & of every beat. Each colony stays until its next replacement.");
+      }else if(id==="vox"){
+        const prey=this._mkCritter("grazer");Object.assign(prey,this._tutorialPoint(85,0),{mass:10,practicePrey:true,vx:0,vy:0});this._syncR(prey);this.critters.push(prey);q.prey=prey;
+        this._tutorialAdvance("feed","Swallow prey","Hold the right stick up to open your mouth and swim directly into the small marked prey. Swallowing restores health. In combat, defeated prey can linger briefly; inhaling draws it toward your mouth. Pattern 1 has rests for breathing.");
+      }else this._tutorialCollect();
+    }else if(q.phase==="rhythm"){
+      const entry=this.music.resonatorGridState?.();if(entry&&entry.step!==q.beat){q.beat=entry.step;this.ui.tutorialBeat?.(entry.step);}
+      if(this.poly?.turrets.some(colony=>!colony.fallback))this._tutorialCollect();
+    }else if(q.phase==="feed"&&q.fed){
+      this._tutorialCollect();
     }else if(q.phase==="collect"&&p.nodes>=1){
-      q.phase="grow";q.step=4;this.foods=[];this._tutorialFood();
-      this._tutorialMessage("Grow and adapt","Collect the marked practice DNA and choose adaptations until all four growth nodes are full. Passives carry over to new weapons. Skip a choice for +10 max HP and restore 15 HP.");
+      this.foods=[];this._tutorialAdvance("sequence","Shape your sequence","Tap the musical-note button to open your sequence. Select a note, change it or move it, and try Play to hear the rhythm. Return when ready. Before expansion you can enable any eight of the sixteen positions.");
+    }else if(q.phase==="sequence"&&q.sequenceVisited){
+      this.foods=[];this._tutorialFood();this._tutorialAdvance("grow","Grow and adapt","Collect the marked practice DNA and choose adaptations until four growth nodes are full. Passives affect the whole organism; components belong to individual notes. Skip a choice for +10 max HP and restore 15 HP.");
     }else if(q.phase==="grow"){
       if(this.depthNodes>=4&&this.boss){
-        q.phase="guardian";q.step=5;this.foods=[];this.shots=[];this.hazards=[];p.hp=p.maxHp;
-        this._tutorialMessage("Defeat the guardian","Aim at the practice guardian while moving away from its attacks. Watch its warning shapes and listen for the changing drone. Real guardians are much tougher.");
+        this.foods=[];this.shots=[];this.hazards=[];p.hp=p.maxHp;
+        const tactic={cornu:"Aim your horn at",polyrhythm:"Swim near and drum at",arco:"Bow your strings close to",vox:"Face and sing at"}[id];
+        this._tutorialAdvance("guardian","Defeat the guardian",tactic+" the practice guardian while dodging its attacks. Watch warning shapes and listen to the changing drone. Real guardians are much tougher.");
       }else if(q.foodNode!==p.nodes&&!this.boss&&p.dnaXP<dnaCost(p)){this.foods=[];this._tutorialFood();}
     }else if(q.phase==="guardian"&&this.bossesDefeated>0){
-      q.phase="form";q.step=6;this._tutorialMessage("Metamorphosis","Choose a new body plan. Defeating a guardian and claiming its form unlocks the next depth.");
+      this._tutorialAdvance("form","Metamorphosis","Choose a new body plan. Defeating a guardian and claiming its form unlocks the next depth.");
     }
     if((q.phase==="form"||q.phase==="guardian")&&this.formRewardClaimed){
-      q.phase="dive";q.step=7;this.foods=[];this.critters=[];this.shots=[];this.enemyShots=[];this.hazards=[];
+      this.foods=[];this.critters=[];this.shots=[];this.enemyShots=[];this.hazards=[];
       this.gates=[{...this._tutorialPoint(170,.45),r:52,chan:0,seed:1}];
-      this._tutorialMessage("Descend","Follow the golden DIVE arrow and stay inside the gate until it opens. In the real game, pressure rises if you linger, increasing tempo and danger.");
+      this._tutorialAdvance("dive","Descend","Follow the golden DIVE arrow and stay inside the gate until it opens. In the real game, pressure rises if you linger, increasing tempo and danger.");
     }
   }
   _tutorialGuide(){
     const q=this.tutorial;if(!q||q.phase==="complete"||q.phase==="move"||q.phase==="dive"||q.phase==="form")return null;
     if(q.phase==="aim"&&q.target?.mass>0)return {entity:q.target,label:"TARGET"};
+    if(q.phase==="feed"&&!q.fed&&q.prey)return {entity:q.prey,label:"SWALLOW"};
     if(q.phase==="guardian"&&this.boss)return {entity:this.boss,label:"GUARDIAN"};
     if(q.phase==="collect"||q.phase==="grow"){const p=this.player,e=this.foods.reduce((best,f)=>!best||dist2(p.x,p.y,f.x,f.y)<dist2(p.x,p.y,best.x,best.y)?f:best,null);if(e)return {entity:e,label:"DNA"};}
     return null;
@@ -362,7 +393,7 @@ export class Game {
     ctx.restore();
   }
   _completeTutorial(){
-    this.tutorial.phase="complete";this.running=false;this.paused=false;this.releaseSteering(true);this.releaseAim();this.music.setBoss(false);this.music.chime("dive");
+    this.tutorial.phase="complete";this.running=false;this.paused=false;this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();this.music.setPolyrhythmMode?.(false);this.music.setBoss(false);this.music.chime("dive");
     this.ui.tutorialComplete?.();
   }
 
@@ -1251,13 +1282,13 @@ export class Game {
       const e = this.critters[i];
       if(e.mass<=0){this.critters.splice(i,1);continue;}
       // Spiny organisms must be softened by weapons, not swallowed while their thorns are intact.
-      if(p.weaponId==="vox"&&voxCanSwallow(p,e,(...args)=>this._lineClear(...args))){const hp=p.hp;this._eatCritter(e);voxHeal(p,hp);p.bioHealAt=this.time;p.vox.swallowAt=this.time;this.critters.splice(i,1);if(e.kind==="grazer"&&!this.labyrinth&&this.critters.filter(c=>c.kind==="grazer").length<10+this.zone)this.critters.push(this._mkCritter("grazer"));continue;}
+      if(p.weaponId==="vox"&&voxCanSwallow(p,e,(...args)=>this._lineClear(...args))){const hp=p.hp;this._eatCritter(e);voxHeal(p,hp);p.bioHealAt=this.time;p.vox.swallowAt=this.time;this.critters.splice(i,1);if(e.kind==="grazer"&&!this.tutorial&&!this.labyrinth&&this.critters.filter(c=>c.kind==="grazer").length<10+this.zone)this.critters.push(this._mkCritter("grazer"));continue;}
       if (p.weaponId!=="vox" && this.zone<7 && !e.boss && !e.training && !e.guardianBrood && (e.kind!=="urchin"||e.mass<12) && e.mass < p.mass * eatMul) {
         const rr = maw * 0.6 + e.r * 0.6;
         if (dist2(p.x, p.y, e.x, e.y) < rr * rr) {
           this._eatCritter(e);
           this.critters.splice(i, 1);
-          if(e.kind==="grazer"&&this.critters.filter(c=>c.kind==="grazer").length<10+this.zone)this.critters.push(this._mkCritter("grazer"));
+          if(e.kind==="grazer"&&!this.tutorial&&this.critters.filter(c=>c.kind==="grazer").length<10+this.zone)this.critters.push(this._mkCritter("grazer"));
           continue;
         }
       }
@@ -1383,7 +1414,7 @@ export class Game {
   _ai(e, dt) {
     const p = this.player;
     if(this.labyrinth){if(e.ancient)this._ancientAI(e,dt);else if(e.architect){for(const o of this.critters)if(o.labKind==="organ"&&o.mass>0)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*.0008*dt);this._architectAI(e,dt);}else this._labEnemyAI(e,dt);return;}
-    if(e.training){e.vx=e.vy=0;return;}
+    if(e.training||e.practicePrey){e.vx=e.vy=0;return;}
     if(e.boss){this._bossAI(e,dt);return;}
     if(e.guardianBrood&&this.boss){const boss=this.boss;boss.hp=Math.min(boss.maxHp,boss.hp+boss.maxHp*.004*dt);const dx=boss.x-e.x,dy=boss.y-e.y,d=Math.hypot(dx,dy)||1,desired=135;e.vx+=(dx/d*(d-desired)*1.2-e.vx)*Math.min(1,dt*3);e.vy+=(dy/d*(d-desired)*1.2-e.vy)*Math.min(1,dt*3);return;}
     if(e.stunT>0){e.stunT-=dt;e.vx*=Math.max(0,1-dt*6);e.vy*=Math.max(0,1-dt*6);return;}
@@ -1599,7 +1630,7 @@ export class Game {
     if (this.combo >= 3) this._floater(f.x, f.y - 10, `x${this.combo}`, "#ffd479");
   }
   _eatCritter(e) {
-    const p = this.player;
+    const p = this.player;if(this.tutorial?.phase==="feed"&&e===this.tutorial.prey)this.tutorial.fed=true;
     const gain = e.mass * 0.8;
     p.mass += gain*.20;
     this._syncR(p);
@@ -1619,6 +1650,7 @@ export class Game {
   _nextDnaCost(){return dnaCost({nodes:(this.player.nodes||0)+(this.bankedMutationCount||0)});}
   _earnDnaMutation(){
     const p=this.player,cost=this._nextDnaCost();
+    if(this.tutorial&&!["collect","grow"].includes(this.tutorial.phase))return false;
     if(p.dnaXP<cost||this.pendingEvolve||this.won||this.over||(!this.tutorial&&this.time<this.nextMutationAt))return false;
     p.dnaXP-=cost;this.music.chime("evolve");
     if(this.deferMutations&&!this.tutorial&&this.instrumentRun){

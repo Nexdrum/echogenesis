@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Game,MUTATIONS,pressureProfile,sonarProfile,ambientFoodTarget,mutationInventory,guardianHP,mutationLevel,mutationOffer,SUPER_MUTATIONS,BOSS_SPECIALS,WEAPONS,DEPTH_SPECIES,musicAdaptations,availableWeapons,weaponStats,randomWeapon,arenaPoint,arenaContains,constrainArena} from "../src/game.js";
+import {initializeSequence} from "../src/sequence.js";
+import {newVoxState} from "../src/vox.js";
+import {newPolyState} from "../src/polyrhythm.js";
 function fixture(){
  globalThis.innerWidth=800;globalThis.innerHeight=600;
  const music=new Proxy({},{get:()=>()=>{}});
@@ -80,15 +83,20 @@ test("circular terrain clips radial motion but preserves tangential velocity",()
 test("all eight circular habitats spawn food, predators, gates and guardians within the boundary",()=>{for(let z=0;z<8;z++){const g=fixture();g.zone=z;g.world=2600+z*350;g.player.x=g.world-55;g.player.y=g.world/2;g._buildWorld();for(const f of g.foods)assert.ok(arenaContains(g.world,f.x,f.y,20));for(const e of g.critters)assert.ok(arenaContains(g.world,e.x,e.y,Math.max(40,e.r)));for(const gate of g.gates)assert.ok(arenaContains(g.world,gate.x,gate.y,gate.r+30));for(let n=0;n<4;n++)g._recordDepthNode();assert.ok(arenaContains(g.world,g.boss.x,g.boss.y,g.boss.r+8));assert.ok(Math.hypot(g.boss.x-g.player.x,g.boss.y-g.player.y)>=270);}});
 test("guardian refuge and thermal warning positions remain reachable near circular wall",()=>{for(const z of [1,5,7]){const g=fixture();g.zone=z;g.world=2600+z*350;g.player.x=g.world-41;g.player.y=g.world/2;g._buildWorld();for(let n=0;n<4;n++)g._recordDepthNode();const e=g.boss;e.specialCd=0;e.aimT=0;e.chargeT=0;assert.ok(g._bossSpecial(e,.01));const q=e.special;if(z===5){for(const v of q.circles)assert.ok(arenaContains(g.world,v.x,v.y,v.r));}else assert.ok(arenaContains(g.world,q.x,q.y,z===7?100:e.r+8));}});
 
-test("guided tutorial uses live actions, four choices, guardian reward and dive completion",()=>{
- const g=fixture(),p=g.player,seen=[];g.ui.tutorial=s=>seen.push(s.step);let completed=0;g.ui.tutorialComplete=()=>completed++;
- g._buildWorld();g._startTutorial();assert.equal(g.tutorial.phase,"move");assert.equal(g.foods.length,0);assert.equal(g.critters.length,0);
- g._tutorialTick();assert.equal(g.tutorial.phase,"move");p.x+=80;g._tutorialTick();assert.equal(g.tutorial.phase,"aim");const target=g.tutorial.target;g._damageCritter(target,1e6,0,0);g._tutorialTick();assert.equal(g.tutorial.phase,"collect");
- for(const f of g.foods)g._eatFood(f);g.foods=[];assert.ok(p.dnaXP>=32);
- const choose=()=>{p.dnaXP=0;g.pendingEvolve=true;g.pendingChoices=g._tutorialOffers();g.chooseMutation(g.pendingChoices[0]);g._tutorialTick();};
- choose();assert.equal(g.tutorial.phase,"grow");
- for(let j=0;j<3;j++){assert.ok(g.foods.length>0);for(const f of g.foods)g._eatFood(f);g.foods=[];choose();}
- assert.equal(g.depthNodes,4);assert.equal(g.tutorial.phase,"guardian");assert.equal(g.boss.maxHp,480);g._damageCritter(g.boss,1e8,0,0);g._tutorialTick();assert.equal(g.tutorial.phase,"form");assert.ok(g._offerFormReward());g.chooseMutation(g.pendingChoices[0]);g._tutorialTick();assert.equal(g.tutorial.phase,"dive");assert.ok(g._gateReady());assert.equal(g.gates.length,1);g.dive();assert.equal(completed,1);assert.equal(g.running,false);assert.equal(g.zone,0);assert.deepEqual(seen,[1,2,3,4,5,6,7]);
+test("guided tutorials use current instruments, sequence, four choices, guardian reward and dive completion",()=>{
+ for(const id of ["cornu","arco","polyrhythm","vox"]){
+  const g=fixture(),p=g.player,seen=[];g.ui.tutorial=s=>seen.push(s.step);let completed=0;g.ui.tutorialComplete=()=>completed++;
+  p.weaponId=id;initializeSequence(p,{});p.componentHistory=[];if(id==="vox")p.vox=newVoxState();g.instrumentRun=true;g.poly=newPolyState();
+  g._buildWorld();g._startTutorial();assert.equal(p.weaponId,id);assert.equal(g.tutorial.phase,"move");assert.equal(g.foods.length,0);assert.equal(g.critters.length,0);
+  g._tutorialTick();assert.equal(g.tutorial.phase,"move");p.x+=80;g._tutorialTick();assert.equal(g.tutorial.phase,"aim");const target=g.tutorial.target;g._damageCritter(target,1e6,0,0);g._tutorialTick();
+  if(id==="polyrhythm"){assert.equal(g.tutorial.phase,"rhythm");g.poly.turrets.push({style:"heavy"});g._tutorialTick();}
+  if(id==="vox"){assert.equal(g.tutorial.phase,"feed");g._eatCritter(g.tutorial.prey);g._tutorialTick();}
+  assert.equal(g.tutorial.phase,"collect");assert.ok(g.foods.length||p.dnaXP>0);
+  const choose=()=>{p.dnaXP=0;g.pendingEvolve=true;g.pendingChoices=g._tutorialOffers();assert.ok(g.pendingChoices.every(m=>!m.weapon));const m=g.pendingChoices[0];g.chooseMutation(m,m.component?p.sequence.findIndex(n=>n.enabled):null);g._tutorialTick();};
+  choose();assert.equal(g.tutorial.phase,"sequence");assert.ok(p.componentHistory.includes("acid"));g._tutorialTick();assert.equal(g.tutorial.phase,"sequence");g.tutorial.sequenceVisited=true;g._tutorialTick();assert.equal(g.tutorial.phase,"grow");
+  for(let i=0;i<3;i++)choose();
+  assert.equal(g.depthNodes,4);assert.equal(g.tutorial.phase,"guardian");assert.equal(g.boss.maxHp,480);g._damageCritter(g.boss,1e8,0,0);g._tutorialTick();assert.equal(g.tutorial.phase,"form");assert.ok(g._offerFormReward());g.chooseMutation(g.pendingChoices[0]);g._tutorialTick();assert.equal(g.tutorial.phase,"dive");assert.ok(g._gateReady());assert.equal(g.gates.length,1);g.dive();assert.equal(completed,1);assert.equal(g.running,false);assert.equal(g.zone,0);assert.deepEqual(seen,Array.from({length:g.tutorial.total},(_,i)=>i+1));
+ }
 });
 test("tutorial damage cannot kill and normal game health remains unchanged",()=>{const g=fixture();g._startTutorial();g._damagePlayer(10000,0,0);assert.equal(g.player.hp,1);assert.equal(g.over,false);g.tutorial=null;g.player.hp=100;g.player.iframes=0;g._damagePlayer(20,0,0);assert.equal(g.player.hp,80);});
 

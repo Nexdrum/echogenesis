@@ -657,3 +657,5 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 #labWinMenuBtn{margin-top:12px}
 @media (orientation:landscape) and (max-height:520px){#labWinOverlay .credits-panel{max-height:calc(100dvh - 16px);padding:12px 18px}.credits-roles{gap:9px;margin:12px 0}.credits-panel .studio-mark{width:64px}.credits-rule{margin:9px 0}}
 @media(prefers-reduced-motion:reduce){#studioIntro,.studio-lockup{transition:none}.credits-content{animation:none}}
+
+#tutorialBeat{font-size:12px;color:#b9d9e6;letter-spacing:.12em;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}#tutorialBeat.practice-accent{color:#ffd479}#tutorialBeat[hidden]{display:none}
