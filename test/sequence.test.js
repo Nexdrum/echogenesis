@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {newSequence,sequencePositions,sequenceCapacity,initializeSequence,selectSequencePattern,toggleSequenceNote,newComponent,fuseComponents,describeComponent,placeComponent,swapNotes,noteAt,componentStats,componentForEntry,componentImpact,fireCornu} from "../src/sequence.js";
+import {newSequence,THEME_SEQUENCE_PATTERNS,sequencePositions,sequenceCapacity,initializeSequence,selectSequencePattern,toggleSequenceNote,newComponent,fuseComponents,describeComponent,placeComponent,swapNotes,noteAt,componentStats,componentForEntry,componentImpact,fireCornu} from "../src/sequence.js";
 import {instrumentUnlocked,normalizeProfile,META_CATALOG,SLOT_ACHIEVEMENTS,parseBackup} from "../src/meta.js";
 import {cornuApertures,drawCornuApertures} from "../src/biology.js";
 test("old progression remains valid and unlocked bonus modes remain playable",()=>{const old=META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.id!=="hemorrhage").map(x=>x.id),p=normalizeProfile({unlocked:old,superDNA:83,achievements:["flawless-0"]});assert.ok(instrumentUnlocked("arco",p)&&instrumentUnlocked("polyrhythm",p));assert.equal(p.superDNA,83);assert.deepEqual(parseBackup(JSON.stringify(p)),p);assert.ok(instrumentUnlocked("cornu",{}));assert.ok(instrumentUnlocked("arco",{}));assert.ok(instrumentUnlocked("polyrhythm",{}));assert.ok(!instrumentUnlocked("unknown",{}));assert.ok(instrumentUnlocked("arco",{unlocked:["character-arco"]}));});
@@ -84,4 +84,14 @@ test("scheduled Cornu projectiles do not retrigger audio on simulation frames",(
 test("Cornu and all three colony projectile styles keep open directional wave fronts even with fused traits",async()=>{
  const {drawDirectionalWave}=await import("../src/sequence.js");let ellipses=[],paths=0;const c={save(){},restore(){},translate(){},rotate(){},beginPath(){},ellipse(...args){assert.ok(args.every(Number.isFinite));ellipses.push(args);},moveTo(...v){assert.ok(v.every(Number.isFinite));},lineTo(...v){assert.ok(v.every(Number.isFinite));},quadraticCurveTo(...v){assert.ok(v.every(Number.isFinite));paths++;},stroke(){},fill(){},closePath(){},arc(){throw Error("directional wave must not use circles");}};
  for(const [style,r] of [[undefined,10],["heavy",12],["hybrid",8],["rapid",5]]){ellipses=[];drawDirectionalWave(c,{x:2,y:3,r,angle:1,polyStyle:style,stats:{component:{inferno:1,venom:1,frost:1,echo:1,vortex:1,chain:1}}},32,1);assert.ok(ellipses.length>=5);assert.ok(ellipses.every(e=>Math.abs(e[6]-e[5]-Math.PI)<1e-9));}assert.ok(paths>0);
+});
+
+test("new runs start on Pattern 1 before expansion and Pattern 2 after either upgrade",()=>{
+ for(const theme of Object.keys(THEME_SEQUENCE_PATTERNS))for(const weaponId of ["cornu","arco","polyrhythm","vox"]){
+  for(const [unlocked,id,notes] of [[[],1,8],[["sequence-16"],2,16],[["sequence-16","sequence-32"],2,32]]){
+   const p={weaponId},profile={unlocked};initializeSequence(p,profile,theme);
+   assert.equal(p.sequencePattern,id);assert.equal(p.sequence,p.sequencePatterns[id-1]);assert.equal(p.sequence.filter(n=>n.enabled).length,notes);
+   if(id===2){const full=p.sequence;full[0].enabled=false;assert.ok(selectSequencePattern(p,profile,1));assert.equal(p.sequence.filter(n=>n.enabled).length,notes/2);assert.ok(selectSequencePattern(p,profile,2));assert.equal(p.sequence,full);assert.equal(full[0].enabled,false);}
+  }
+ }
 });

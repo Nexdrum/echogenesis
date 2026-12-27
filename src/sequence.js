@@ -82,8 +82,8 @@ export function newSequence(profile,theme="original",instrument="cornu",patternI
 // Each run owns two separate arrangements, including components and
 // measure-2 switches. Mutations never leak between arrangements.
 export function initializeSequence(p,profile,theme="original"){
- p.sequenceTheme=theme;p.sequencePattern=1;p.sequencePatterns=[newSequence(profile,theme,p.weaponId,1),newSequence(profile,theme,p.weaponId,2)];
- p.sequence=p.sequencePatterns[0];p.sequenceMeasureStates=[true,true];p.secondMeasureEnabled=true;
+ p.sequenceTheme=theme;p.sequencePattern=sequenceCapacity(profile)>=16?2:1;p.sequencePatterns=[newSequence(profile,theme,p.weaponId,1),newSequence(profile,theme,p.weaponId,2)];
+ p.sequence=p.sequencePatterns[p.sequencePattern-1];p.sequenceMeasureStates=[true,true];p.secondMeasureEnabled=true;
  p.sequenceUnlocked=sequencePositions(profile);p.sequenceLimit=sequenceCapacity(profile);return p.sequence;
 }
 export function selectSequencePattern(p,profile,id){
