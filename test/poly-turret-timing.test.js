@@ -4,11 +4,11 @@ import {FluxMusic} from "../src/audio.js";
 import {newPolyState,polyStep,recordPolyHit} from "../src/polyrhythm.js";
 import {newSequence,placeComponent} from "../src/sequence.js";
 import {SLOT_ACHIEVEMENTS} from "../src/meta.js";
-const profile={achievements:SLOT_ACHIEVEMENTS.map(a=>a.id)};
+const profile={unlocked:["sequence-16","sequence-32"]};
 const stats={reach:650,count:1,damage:85,pierce:0};
 const entry=(id,step,t,bar=0)=>({id,step,t,bar,period:.5,swing:.34});
 function fixture(){
- const m=new FluxMusic(),calls=[],cancelled=[],poly=newPolyState(),player={weaponId:"polyrhythm",sequence:newSequence(profile),x:0,y:0};
+ const m=new FluxMusic(),calls=[],cancelled=[],poly=newPolyState(),player={weaponId:"polyrhythm",sequence:newSequence(profile,"original","polyrhythm",2),x:0,y:0};
  const g={poly,player,meta:{profile},running:true,critters:[{x:100,y:0,r:10,mass:100}],shots:[],music:m,_lineClear:()=>true};
  m.ctx={currentTime:1.03};m.polyrhythmMode=true;m.resonatorAudibleTime=()=>m.ctx.currentTime-.02;
  m.polyCymbal=(style,component,volume,at)=>{const call={style,component,volume,at};calls.push(call);return ()=>cancelled.push(call);};

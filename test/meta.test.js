@@ -12,3 +12,10 @@ test("12 distinct permanent slot achievements grant a maximum of 13 slots and pe
 test("legacy save migrates a recorded Labyrinth victory into its earned slot",()=>{const p=normalizeProfile({labyrinthWins:1});assert.equal(weaponSlotCapacity(p),2);assert.ok(p.achievements.includes("labyrinth-victory"));});
 
 test("Labyrinth entry permanently unlocks starting weapon selection and migrates proven legacy visits",()=>{const s=storage(),m=new MetaProgress(s);m.victory();assert.equal(m.profile.labyrinthVisited,false);assert.ok(m.visitLabyrinth());assert.equal(m.visitLabyrinth(),false);assert.equal(new MetaProgress(s).profile.labyrinthVisited,true);assert.equal(parseBackup(m.exportBackup()).labyrinthVisited,true);assert.equal(normalizeProfile({wins:1,unlocked:["prism"]}).labyrinthVisited,true);assert.equal(normalizeProfile({labyrinthWins:1}).labyrinthVisited,true);assert.equal(normalizeProfile({wins:1}).labyrinthVisited,false);});
+
+test("sequencer purchases cost 10 then 20, enforce order, persist and never earn achievements",()=>{
+ const m=new MetaProgress(storage());m.profile.superDNA=30;
+ assert.equal(m.purchase("sequence-32"),false);assert.equal(m.profile.superDNA,30);
+ assert.ok(m.purchase("sequence-16"));assert.equal(m.profile.superDNA,20);assert.equal(m.purchase("sequence-16"),false);
+ assert.ok(m.purchase("sequence-32"));assert.equal(m.profile.superDNA,0);assert.deepEqual(m.profile.achievements,[]);assert.deepEqual(parseBackup(m.exportBackup()).unlocked,["sequence-16","sequence-32"]);
+});

@@ -59,7 +59,7 @@ test("stationary pizzicato works anywhere on the bow, once per press, without mo
 });
 
 test("Arco components apply only to the matching string and once per musical slot",async()=>{
- const {newSequence,placeComponent}=await import("../src/sequence.js"),{SLOT_ACHIEVEMENTS}=await import("../src/meta.js"),s=newArcoState(),seq=newSequence(),notes=[],hits=[],profile={achievements:SLOT_ACHIEVEMENTS.map(a=>a.id)},g={player:{x:0,y:0,sequence:seq,weaponId:"arco"},meta:{profile},music:{updateArcoVoice:(active,level,mods)=>{if(mods)for(let i=0;i<3;i++)if(mods[i])notes.push(i);}},critters:[{x:20,y:0,r:10,mass:100}],rings:[],shots:[],_lineClear:()=>true,_weaponHit(e,d,st){if(!st.arcoField)hits.push(st.component||null);}},st={damage:85,reach:650,count:1,effectRate:1};
+ const {newSequence,placeComponent}=await import("../src/sequence.js"),{SLOT_ACHIEVEMENTS}=await import("../src/meta.js"),s=newArcoState(),seq=newSequence(),notes=[],hits=[],profile={unlocked:["sequence-16","sequence-32"]},g={player:{x:0,y:0,sequence:seq,weaponId:"arco"},meta:{profile},music:{updateArcoVoice:(active,level,mods)=>{if(mods)for(let i=0;i<3;i++)if(mods[i])notes.push(i);}},critters:[{x:20,y:0,r:10,mass:100}],rings:[],shots:[],_lineClear:()=>true,_weaponHit(e,d,st){if(!st.arcoField)hits.push(st.component||null);}},st={damage:85,reach:650,count:1,effectRate:1};
  const positions=Array.from({length:32},(_,i)=>i);for(const i of [0,1,2])placeComponent(seq,i,"acid",positions);
  s.sounding.fill(true);s.level=1;
  seq.forEach(n=>n.enabled=true);

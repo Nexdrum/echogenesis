@@ -49,7 +49,7 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
 });
 
 test("Arco's three bowed strings partition the enabled grid at the approved 11/12 damage multiplier",()=>{
- const profile={achievements:Array.from({length:12},(_,i)=>"slot"+i)};
+ const profile={unlocked:["sequence-16","sequence-32"]};
  for(const period of [.33,.5,.75]){
   const s=newArcoState(),seq=newSequence(profile),hits=[],g={player:{x:0,y:0,sequence:seq},meta:{profile},music:{ctx:{}},rings:[],critters:[{x:5,y:0,r:1,mass:1}],_lineClear:()=>true,_weaponHit(e,d,st){if(!st.arcoField)hits.push(d);}};
   seq.forEach(n=>n.enabled=true);s.sounding.fill(true);s.level=1;
@@ -85,8 +85,8 @@ test("radial reach at maximum Extended Nerves equals former starting radius; Vox
  assert.equal(weaponStats({weaponId:"polyrhythm",muts:[],sequence:newSequence()}).reach,650);
 });
 
-test("fresh sequencer enables all three Arco and colony layers; achievement growth preserves prior unlocks",()=>{
- const seq=newSequence(),counts=[0,0,0],s=newArcoState(),hits=[],g={player:{x:0,y:0,sequence:seq,weaponId:"arco"},music:{ctx:{}},rings:[],critters:[{x:5,y:0,r:1,mass:1}],_lineClear:()=>true,_weaponHit(e,d,st){if(!st.arcoField)hits.push(d);}};
+test("fresh Pulsus and Arco patterns enable all three layers without achievement requirements",()=>{
+ const seq=newSequence({},"original","arco"),counts=[0,0,0],s=newArcoState(),hits=[],g={player:{x:0,y:0,sequence:seq,weaponId:"arco"},music:{ctx:{}},rings:[],critters:[{x:5,y:0,r:1,mass:1}],_lineClear:()=>true,_weaponHit(e,d,st){if(!st.arcoField)hits.push(d);}};
  s.sounding.fill(true);s.level=1;
  const poly=newPolyState(),pg={...g,player:{...g.player,weaponId:"polyrhythm"},poly,shots:[]};
  for(const style of ["heavy","hybrid","rapid"])poly.turrets.push({style,x:0,y:0,accuracy:1});
@@ -97,12 +97,6 @@ test("fresh sequencer enables all three Arco and colony layers; achievement grow
   assert.equal(pg.shots.length-shots,seq[step].enabled?1:0);
   if(seq[step].enabled)counts[step%4===0?0:step%2===0?1:2]++;
  }
- assert.deepEqual(counts,[4,1,2]);assert.equal(pg.shots.length,7);
- for(let n=0;n<=12;n++){
-  const profile={achievements:Array.from({length:n},(_,i)=>"slot"+i)},slots=sequencePositions(profile),old=[0,4,8,12];
-  for(let j=0;j<Math.min(n,4);j++)old.push(2+j*4);
-  for(let j=0;j<Math.min(Math.max(n-4,0)*2,8);j++)old.push(1+j*2);
-  for(let j=0;j<Math.max(0,n-8)*4;j++)old.push(16+[0,4,8,12,2,6,10,14,1,3,5,7,9,11,13,15][j]);
-  assert.ok(old.every(i=>slots.includes(i)));assert.equal(slots.length,n<8?7+n:n===8?16:16+(n-8)*4);
- }
+ assert.deepEqual(counts,[2,3,3]);assert.equal(pg.shots.length,8);
+ for(let n=0;n<=12;n++)assert.equal(sequencePositions({achievements:Array.from({length:n},(_,i)=>"slot"+i)}).length,16);
 });

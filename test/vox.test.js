@@ -1,10 +1,10 @@
 import test from "node:test";import assert from "node:assert/strict";
 import {newVoxState,voxShape,setVoxShape,voxCanSwallow,voxHeal,fireVox,updateVoxWaves,drawVoxPlayer,drawVoxWaves,playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,resetVoxTail,advanceVoxTail,voxTailPoints,voxTailRibbon,advanceVoxFins,voxFinGeometry,VOX_PREY_LINGER,advanceVoxBreath,voxJawGeometry,VOX_BREATH_MAX,VOX_PASSIVE_BREATH_MAX,voxInhalePull,voxInhaleLines,drawVoxInhale,voxInhaleFilter} from "../src/vox.js";
 import {newSequence,placeComponent,sequencePositions} from "../src/sequence.js";
-import {instrumentUnlocked,META_CATALOG} from "../src/meta.js";
+import {instrumentUnlocked,META_CATALOG,SLOT_ACHIEVEMENTS} from "../src/meta.js";
 import {weaponStats} from "../src/game.js";
 import {FluxMusic} from "../src/audio.js";
-test("Vox is hidden behind the existing completion flag",()=>{assert.equal(instrumentUnlocked("vox",{}),false);const unlocked=META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.id!=="hemorrhage").map(x=>x.id);assert.equal(instrumentUnlocked("vox",{unlocked}),true);assert.equal(instrumentUnlocked("vox",{unlocked:unlocked.slice(1)}),false);});
+test("Vox requires all twelve achievements but no archive or sequencer purchases",()=>{const achievements=SLOT_ACHIEVEMENTS.map(a=>a.id),unlocked=META_CATALOG.map(x=>x.id);assert.equal(instrumentUnlocked("vox",{}),false);assert.equal(instrumentUnlocked("vox",{unlocked}),false);assert.equal(instrumentUnlocked("vox",{achievements}),true);assert.equal(instrumentUnlocked("vox",{achievements:achievements.slice(1),unlocked}),false);});
 test("mouth opening and front-back formants independently affect wave shape",()=>{const narrow=voxShape(0,-1),wide=voxShape(0,1),front=voxShape(-1,0),back=voxShape(1,0);assert.ok(wide.halfAngle>narrow.halfAngle&&wide.rangeMul<narrow.rangeMul);assert.ok(front.formants[1]>back.formants[1]);assert.equal(front.open,back.open);assert.equal(voxShape(0,0,false).open,0);});
 test("swallowing requires a front-facing open mouth, size limit and clear path; never bosses",()=>{const p={x:0,y:0,r:25,mass:60,mawMul:1,face:0,hp:30,maxHp:100,vox:newVoxState()},e={x:28,y:0,r:12,mass:40,kind:"hunter"};assert.ok(!voxCanSwallow(p,e));setVoxShape(p,0,1);assert.ok(voxCanSwallow(p,e));assert.ok(!voxCanSwallow(p,{...e,x:-28}));assert.ok(!voxCanSwallow(p,{...e,mass:200}));assert.ok(!voxCanSwallow(p,{...e,boss:true}));assert.ok(!voxCanSwallow(p,e,()=>false));setVoxShape(p,0,-1);assert.ok(!voxCanSwallow(p,e));voxHeal(p,30);assert.equal(p.hp,42);voxHeal(p,98);assert.equal(p.hp,100);});
 test("Vox fires a sequenced cone and hits multiple frontal targets once, not enemies behind",()=>{const p={weaponId:"vox",x:0,y:0,r:20,face:0,muts:[],forms:[],sequence:newSequence(),vox:newVoxState()},hits=[],notes=[],g={player:p,time:1,critters:[{x:90,y:20,r:6,mass:100},{x:90,y:-20,r:6,mass:100},{x:-80,y:0,r:6,mass:100}],music:{voxNote:(...x)=>notes.push(x)},_lineClear:()=>true,_weaponHit(e,d,s){hits.push([e,s]);}};setVoxShape(p,0,1);placeComponent(p.sequence,0,"acid",sequencePositions({}));const st=weaponStats(p);assert.equal(st.w.id,"vox");assert.equal(fireVox(g,{id:1,step:5},st),false);assert.ok(fireVox(g,{id:2,step:0},st));for(let j=0;j<20;j++)updateVoxWaves(g,.025);assert.equal(hits.length,2);assert.ok(hits.every(([e,s])=>e.x>0&&s.component.venom===1));assert.equal(notes.length,1);assert.ok(fireVox(g,{id:3,step:4,audioScheduled:true},st));assert.equal(notes.length,1);});
@@ -115,7 +115,7 @@ test("Vox breath swells the vocal chambers and lateral skin without changing the
 
 test("held rests schedule inhalation, not attacks, and preview uses its own inhalation bus",()=>{
  const m=new FluxMusic(),p={weaponId:"vox",sequence:newSequence(),vox:voxShape(0,1)},calls=[];
- p.sequence[1].enabled=false;p.sequence[2].enabled=false;
+ p.sequence[1].enabled=false;p.sequence[2].enabled=false;p.sequence[3].enabled=true;
  m.ctx={currentTime:0,createGain:()=>({gain:{value:1},connect(){}})};m.weaponInstrumentBus={};
  m.voxNote=(...x)=>calls.push(["note",x[0].id,x[5]]);m.voxRest=(...x)=>calls.push(["rest",x[0].id,x[3]]);
  m.resonatorGrid=[0,1,2,3].map(i=>({id:i+1,step:i,bar:0,t:.1+i*.125,period:.5}));

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import {THEMES} from "../src/themes.js";
 import {FluxMusic,sequencePitch} from "../src/audio.js";
 import {newSequence,sequencePositions,THEME_SEQUENCE_PATTERNS,sequenceDegreeCount,SEQUENCE_PITCH_CHOICES,sequencePitchSlot,sequenceDegree,syncSequenceUnlocks,placeComponent} from "../src/sequence.js";
-test("twelve distinct, complete two-measure themes with seven starting positions",()=>{
+test("twelve distinct, complete two-measure themes with eight starting notes",()=>{
  const motifs=new Set();
  for(const t of THEMES){const p=THEME_SEQUENCE_PATTERNS[t.id].replace(/[^0-9]/g,"");assert.equal(p.length,32);assert.notEqual(p.slice(0,16),p.slice(16));motifs.add(p);
- const seq=newSequence({},t.id);assert.equal(seq.length,32);assert.deepEqual(seq.flatMap((n,i)=>n.enabled?[i]:[]),sequencePositions({}));assert.deepEqual(seq.map(n=>n.pitch),Array.from(p,Number).map(n=>n-1));}
+ const seq=newSequence({},t.id);assert.equal(seq.length,32);assert.equal(seq.filter(n=>n.enabled).length,8);assert.ok(seq.slice(16).every(n=>!n.enabled));assert.deepEqual(seq.map(n=>n.pitch),Array.from(p,Number).map(n=>n-1));}
  assert.equal(motifs.size,12);assert.equal(THEME_SEQUENCE_PATTERNS.original.split(" | ")[0],"1111 3333 5555 3333");
 });
 test("seven positions stay distinct across every existing score and chord",()=>{
@@ -46,4 +46,17 @@ test("artist-authored default melodies reproduce all 384 supplied pitch slots",(
   "flamenco": "12123212143232121212321214321212"
 };
  for(const t of THEMES){assert.equal(newSequence({},t.id).map(n=>n.pitch+1).join(""),expected[t.id]);}
+});
+
+test("all 48 starter combinations use the supplied eight-note masks with matching second measures",()=>{
+ const cornu=["1010101010101010","1010110011001001","1010110010101100","1001101010101100","1001001110101100","1001001110101010","1001100111010010","1011010011001010","1010101011010010","1010101001011010","1001100101101010","1100100101101100"];
+ const pulsus=["1010011010010110","1010101010011100","1010011001100110","1010011010100110","1010101011001001","0110101000101011","1001001101010011","1001010101101010","1010011010100011","1010011010100110","1010011000110110","1100011001101100"];
+ const full={unlocked:["sequence-16","sequence-32"]};
+ for(const [i,t] of THEMES.entries())for(const instrument of ["cornu","vox","arco","polyrhythm"]){
+  const mask=["cornu","vox"].includes(instrument)?cornu[i]:pulsus[i],read=s=>s.map(n=>+n.enabled).join("");
+  assert.equal(mask.split("1").length-1,8);
+  assert.equal(read(newSequence({},t.id,instrument)).slice(0,16),mask);
+  assert.equal(read(newSequence(full,t.id,instrument)),mask+mask);
+  assert.equal(read(newSequence(full,t.id,instrument,2)),"1".repeat(32));
+ }
 });
