@@ -244,7 +244,7 @@ export class FluxMusic {
     this.musicVolume=volumeLevel(music);this.sfxVolume=volumeLevel(sfx);
     this._applyThemeMix();
   }
-  _applyThemeMix(){if(!this.ctx)return;const mix=themeMix(this.theme.audio),t=this.ctx.currentTime;this.musicOutput?.gain.setTargetAtTime(this.musicVolume*mix.music,t,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume*mix.effects,t,.025);this.polyPadBus?.gain.setTargetAtTime(mix.pad,t,.025);}
+  _applyThemeMix(){if(!this.ctx)return;const mix=themeMix(this.theme.audio),t=this.ctx.currentTime;this.musicOutput?.gain.setTargetAtTime(this.presentationActive?0:this.musicVolume*mix.music,t,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume*mix.effects,t,.025);this.polyPadBus?.gain.setTargetAtTime(mix.pad,t,.025);}
   score(){return this.menuMode?this.scorePack.menu:this.labTheme===null?this.scorePack.zones[this.zone]:this.scorePack.labyrinth[this.labTheme];}
   setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(active)this._warmPolyPercussion();if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
   updateArcoVoice(active,level,components){updateArcoAudio(this,active,level,components);}
@@ -361,7 +361,7 @@ export class FluxMusic {
   _gridSwing(z){return this.theme.audio==="jazz"?Math.max(0,Math.min(.75,Number(z.swing)||0)):0;}
   _gridTapWindow(entry,at){const previous=at<entry.t,step=(entry.step+(previous?3:0))%4,swing=entry.swing||0;return (entry.period||.5)/8*(step<2?1+swing:1-swing);}
   _pump() {
-    if(!this.ctx)return;
+    if(!this.ctx||this.presentationActive)return;
     const z = this.score();
     const now=this.ctx.currentTime;
     // Never burst-schedule several overdue attacks into the same audio sample.

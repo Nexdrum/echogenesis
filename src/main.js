@@ -9,6 +9,7 @@ import { TwinStickControls, bindChoiceButton } from "./input.js";
 import { GameOptions, THEMES, resolveTheme } from "./themes.js";
 import { MODULATION_LABELS } from "./theme-modulation.js";
 import {mountMenuThemes,syncMenuTheme} from "./menu-theme.js";
+import {startStudioIntro,playStudioCue,stopStudioCue} from "./studio.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
@@ -100,7 +101,7 @@ const ui = {
     ui.toast("<b>ASCENSION COMPLETE</b> · "+(stats.labyrinthEligible?"Swim into Challenge the Labyrinth or Exit the Depths.":"Exit the Depths · future victories open the Labyrinth."));
   },
   exitDepths(){returnToMenu();},
-  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;},
+  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
 };
 
 const game = new Game(canvas, music, ui, meta);
@@ -283,7 +284,7 @@ $("tutorialMenuBtn").onclick=returnToMenu;
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){bankedUpgradeSession=false;stopSequencePreview();sequenceEdit=null;$("startingWeaponOverlay").hidden=true;$("sequenceOverlay").hidden=true;replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
+function returnToMenu(){stopStudioCue(music);bankedUpgradeSession=false;stopSequencePreview();sequenceEdit=null;$("startingWeaponOverlay").hidden=true;$("sequenceOverlay").hidden=true;replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
 $("labWinMenuBtn").onclick=returnToMenu;
 $("exportSave").onclick=()=>{const el=$("saveText");el.value=meta.exportBackup();el.focus();el.select();$("saveStatus").textContent="Copy this text and store it privately."};
@@ -296,7 +297,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // WebView allows menu music immediately; ordinary browsers may require first touch.
-game.resize();music.setMenu();try{music.ensure();}catch{}addEventListener("pointerdown",()=>{if(music.ctx?.state==="suspended")music.ctx.resume().catch(()=>{});},{capture:true});
+game.resize();music.setMenu();addEventListener("pointerdown",()=>{if(music.ctx?.state==="suspended")music.ctx.resume().catch(()=>{});},{capture:true});
 
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(console.warn);
 
@@ -363,3 +364,6 @@ addEventListener("keydown",e=>{if(!e.repeat&&["1","2","3"].includes(e.key)&&canP
  $("sequencePatternToggle").onclick=()=>{if(!sequenceEdit)return;stopSequencePreview();if(selectSequencePattern(game.player,meta.profile,(game.player.sequencePattern||1)===1?2:1)){sequenceEdit.index=null;sequenceEdit.move=null;drawSequenceEditor();}};
  $("sequenceMeasureToggle").onclick=()=>{if(!sequenceEdit||!sequencePositions(meta.profile).some(i=>i>=16))return;game.player.secondMeasureEnabled=game.player.secondMeasureEnabled===false;drawSequenceEditor();};
  $("sequenceBack").onclick=closeSequence;$("pauseSequence").onclick=()=>openSequence();$("evolveSequence").onclick=()=>openSequence(null,game.pendingSecret?"secret":game.pendingChoices?.some(m=>m.form)?"form":"mutation");
+
+// Only reveal the initialized menu after the one-shot studio presentation.
+startStudioIntro(document,music);

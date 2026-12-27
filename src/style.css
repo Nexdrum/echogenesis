@@ -626,3 +626,34 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
  #menuOverlay .theme-choice{min-height:36px;}
  #menuOverlay #menuMeta{margin-top:3px;}
 }
+
+/* Solostinato identity: an opaque pre-initialization cover, then a single reveal. */
+#studioIntro{isolation:isolate;text-align:center;transition:opacity .38s ease;touch-action:manipulation}
+#studioIntro.studio-leaving{opacity:0;pointer-events:none}
+#studioParticles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.studio-lockup{position:relative;display:grid;justify-items:center;gap:7px;opacity:0;transform:scale(.96);transition:opacity .55s ease,transform .65s ease;color:#f3d6ee}
+#studioIntro.studio-reveal .studio-lockup{opacity:1;transform:scale(1)}
+.studio-mark{width:clamp(94px,29vmin,176px);height:auto;color:#e78bda;filter:drop-shadow(0 0 8px #d978d477)}
+.studio-lockup strong{font-size:clamp(22px,6.5vw,46px);font-weight:500;letter-spacing:.13em;line-height:1.1}
+.studio-lockup span{font-size:clamp(10px,2.8vw,15px);letter-spacing:.48em;margin-left:.48em;color:#c2a5c5}
+#studioSkip{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));border:1px solid #b78fbb55;color:#c5b4ca;background:#0c1020aa;border-radius:20px;padding:8px 17px;font:inherit;font-size:12px}
+#labWinOverlay{background:radial-gradient(ellipse at 50% 35%,#19172bf7,#02060f 85%);padding:12px}
+#labWinOverlay .credits-panel{width:min(520px,100%);max-height:calc(100dvh - 24px);overflow:auto;text-align:center;padding:22px 18px 17px;border-color:#bb91c75c;background:linear-gradient(165deg,#111627,#070b15);box-shadow:0 0 50px #a55abd26}
+.credits-content{animation:creditsReveal 1.25s ease both}
+@keyframes creditsReveal{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.credits-panel h2{font-size:clamp(19px,5vw,26px);color:#d9c1ed;margin:7px 0}
+.credits-panel h1{font-size:clamp(29px,7vw,45px);margin:10px 0 14px}
+.credits-panel h1 span{font-size:.65em}
+.credits-panel p{margin:7px 0;font-size:13px}
+.credits-rule{height:1px;background:linear-gradient(90deg,transparent,#a782b47a,transparent);margin:16px 0}
+.credits-roles{display:grid;gap:15px;margin:20px 0}
+.credits-roles div{display:grid;gap:5px}
+.credits-roles small{font-size:10px;color:#a4a9bc;letter-spacing:.10em}
+.credits-roles strong{font-size:15px;font-weight:500;color:#e9e3f4}
+.credits-panel .studio-mark{width:86px;margin:2px auto 4px}
+.credits-studio{font-size:17px;letter-spacing:.14em;color:#f0d9ee}
+.credits-studio small{display:block;letter-spacing:.32em;font-size:10px;margin-top:4px}
+.credits-panel .credits-tag{font-style:italic;color:#b9a7c7;font-size:11px;margin:8px 0 12px}
+#labWinMenuBtn{margin-top:12px}
+@media (orientation:landscape) and (max-height:520px){#labWinOverlay .credits-panel{max-height:calc(100dvh - 16px);padding:12px 18px}.credits-roles{gap:9px;margin:12px 0}.credits-panel .studio-mark{width:64px}.credits-rule{margin:9px 0}}
+@media(prefers-reduced-motion:reduce){#studioIntro,.studio-lockup{transition:none}.credits-content{animation:none}}
