@@ -53,7 +53,7 @@ export function playStudioCue(music,kind){
    filter.type=role==="vox"?"bandpass":"lowpass";filter.frequency.value=role==="vox"?1100:role==="cornu"?1800:role==="arco"?1300:2000;filter.Q.value=role==="vox"?2.3:.65;
    const attack=Math.min(duration*.35,role==="vox"?.12:role==="arco"?.10:role==="cornu"?.024:.008);
    const release=Math.min(duration*.4,role==="pulsus"?.10:.16);
-   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+attack);g.gain.setValueAtTime(level*.83,Math.max(t+attack,end-release));g.gain.linearRampToValueAtTime(0,end);
+   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+attack);g.gain.linearRampToValueAtTime(level*.83,Math.max(t+attack+.001,end-release));g.gain.linearRampToValueAtTime(0,end);
    o.connect(filter);filter.connect(g);g.connect(bus);o.onended=()=>{disconnect(o);disconnect(filter);disconnect(g);const i=session.sources.indexOf(o);if(i>=0)session.sources.splice(i,1);if(!session.sources.length)disconnect(bus);};o.start(t);o.stop(end+.015);
   }
   return true;
@@ -69,8 +69,8 @@ export function startStudioIntro(doc,music){
  doc.documentElement.classList.add("studio-ready"); // opaque cover remains above ready menu
  if(!overlay){music.setMenu();try{music.ensure();}catch{}return;}
  const reduced=globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,duration=reduced?750:STUDIO_INTRO_MS;
- let done=false,raf=0,timer=0,removeTimer=0;const ctx=canvas?.getContext("2d"),start=performance.now();
- const finish=()=>{if(done)return;done=true;cancelAnimationFrame(raf);clearTimeout(timer);overlay.classList.add("studio-leaving");stopStudioCue(music);music.setMenu();removeTimer=setTimeout(()=>{overlay.hidden=true;},reduced?0:390);};
+ let done=false,raf=0,timer=0;const ctx=canvas?.getContext("2d"),start=performance.now();
+ const finish=()=>{if(done)return;done=true;cancelAnimationFrame(raf);clearTimeout(timer);overlay.classList.add("studio-leaving");stopStudioCue(music);music.setMenu();setTimeout(()=>{overlay.hidden=true;},reduced?0:390);};
  skip.onclick=finish;
  playStudioCue(music,"intro");
  function draw(now){
