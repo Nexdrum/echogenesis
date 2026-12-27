@@ -181,3 +181,19 @@ test("Vox inhale uses a softer mouth-position filter and retargets continuously 
  m.ctx.currentTime=1.15;retargetVoxVoice(m,wide);assert.equal(n.band.frequency.value,b.band);assert.equal(n.air.frequency.value,b.cutoff);assert.equal(n.band.Q.value,b.q);
  playVoxRest(m,{period:.5},front,1.225);assert.equal(n.air.frequency.value,voxInhaleFilter(front).cutoff);assert.equal(n.gain.gain.value,gain);assert.equal(starts.length,3);
 });
+
+
+test("Vox throttles redundant live automation, updates only the active branch, and disconnects released graphs",()=>{
+ const calls=[],nodes=[],param=()=>({value:0,setValueAtTime(v,t){this.value=v;calls.push([this,"set",t,v]);},linearRampToValueAtTime(v,t){this.value=v;calls.push([this,"linear",t,v]);},exponentialRampToValueAtTime(v,t){this.value=v;calls.push([this,"exp",t,v]);},setTargetAtTime(v,t){this.value=v;calls.push([this,"target",t,v]);},cancelScheduledValues(t){calls.push([this,"cancel",t]);},cancelAndHoldAtTime(t){calls.push([this,"hold",t]);}}),node=()=>{const n={frequency:param(),gain:param(),Q:param(),connect(){},disconnect(){this.disconnected=true;},start(){},stop(){}};nodes.push(n);return n;};
+ const m={ctx:{currentTime:1,sampleRate:100,createOscillator:node,createGain:node,createBiquadFilter:node,createWaveShaper:node,createBufferSource:node,createBuffer:()=>({getChannelData:()=>new Float32Array(100)})},weaponInstrumentBus:node()},shape=voxShape(0,1),other=voxShape(-1,-1);
+ playVoxVoice(m,{period:.5},48,null,shape,1.1);const v=m.voxSustains.get("combat");
+ let before=calls.length;playVoxVoice(m,{period:.5},48,null,shape,1.15);assert.equal(calls.length,before);
+ playVoxRest(m,{period:.5},shape,1.225);const n=v.inhale;before=calls.length;
+ playVoxRest(m,{period:.5},shape,1.25);assert.equal(calls.length,before);
+ m.ctx.currentTime=1.16;retargetVoxVoice(m,other);const updates=calls.slice(before);assert.ok(updates.length>0&&updates.length<=3);assert.ok(updates.every(x=>[n.band.frequency,n.band.Q,n.air.frequency].includes(x[0])&&x[2]>=1.25));
+ before=calls.length;for(let i=1;i<=5;i++){m.ctx.currentTime=1.16+i*.004;retargetVoxVoice(m,shape);}assert.equal(calls.length,before);
+ m.ctx.currentTime=1.24;retargetVoxVoice(m,other);assert.equal(calls.length,before);
+ playVoxVoice(m,{period:.5},50,null,other,1.375);assert.ok(!calls.some(x=>x[0]===v.g.gain&&x[1]==="set"&&x[3]===.001));
+ before=calls.length;m.ctx.currentTime=1.43;retargetVoxVoice(m,shape);assert.ok(calls.slice(before).every(x=>[v.mouth.frequency,...v.filters.map(f=>f.frequency)].includes(x[0])));
+ stopVoxVoice(m);assert.equal(m.voxSustains.size,0);v.o.onended();n.source.onended();assert.ok(nodes.filter(x=>x!==m.weaponInstrumentBus).every(x=>x.disconnected));
+});

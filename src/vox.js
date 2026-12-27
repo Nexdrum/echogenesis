@@ -335,29 +335,39 @@ export function drawVoxPlayer(c,p,st,time,theme){
 }
 // Continuous glottal source per held phrase, with a separate preview voice.
 // A held rest crossfades to unpitched inhalation on the same musical grid.
-const OPEN_SWEEP=.085,BREATH_SWEEP=.045;
+const OPEN_SWEEP=.085,BREATH_SWEEP=.045,VOX_RETARGET_INTERVAL=1/30;
 function target(param,value,t,tau=.018){if(param.setTargetAtTime)param.setTargetAtTime(value,t,tau);else param.value=value;}
 function at(param,value,t){if(param.setValueAtTime)param.setValueAtTime(value,t);else param.value=value;}
 function sweep(param,from,to,t,duration=OPEN_SWEEP){at(param,from,t);if(param.exponentialRampToValueAtTime)param.exponentialRampToValueAtTime(Math.max(1,to),t+duration);else target(param,to,t,.025);}
+// Only submit meaningful changes. Caches track scheduled targets, not the
+// instantaneous AudioParam value (which may still be in a previous ramp).
+function changedTarget(cache,param,value,t,tau,epsilon=0,cancel=false){
+ const previous=cache.get(param);if(previous!==undefined&&Math.abs(value-previous)<=epsilon)return false;
+ if(cancel)param.cancelScheduledValues?.(t);target(param,value,t,tau);cache.set(param,value);return true;
+}
+function holdParam(param,t){if(param.cancelAndHoldAtTime){try{param.cancelAndHoldAtTime(t);return;}catch{}}param.cancelScheduledValues?.(t);}
+function disconnectNodes(nodes){for(const n of nodes)try{n.disconnect?.();}catch{}}
 function voiceShape(v,shape,now,opening=false,fromBreath=false){
- const s=shape?.formants?shape:voxShape(0,0),closed=voxShape(0,0,false),t=opening?now:Math.max(now,v.sweepEnd,v.lastScheduledTime||0),duration=fromBreath?BREATH_SWEEP:OPEN_SWEEP;
+ const s=shape?.formants?shape:voxShape(0,0),t=opening?now:Math.max(now,v.sweepEnd,v.lastScheduledTime||0),duration=fromBreath?BREATH_SWEEP:OPEN_SWEEP;
+ const closed=opening&&!fromBreath?voxShape(0,0,false):null;
  if(opening)v.sweepEnd=t+duration;
- for(let i=0;i<3;i++){const to=s.formants[i]*v.timbre.formants[i],start=fromBreath?to*.82:closed.formants[i]*v.timbre.formants[i];if(opening)sweep(v.filters[i].frequency,start,to,t,duration);else{v.filters[i].frequency.cancelScheduledValues?.(t);target(v.filters[i].frequency,to,t,.024);}}
- if(opening)sweep(v.mouth.frequency,fromBreath?Math.max(170,s.cutoff*.62):170,s.cutoff,t,duration);else{v.mouth.frequency.cancelScheduledValues?.(t);target(v.mouth.frequency,s.cutoff,t,.024);}
+ const shapeParam=(param,to,from)=>{if(opening){param.cancelScheduledValues?.(t);sweep(param,from,to,t,duration);v.targets.set(param,to);}else changedTarget(v.targets,param,to,t,.024,Math.max(2,to*.005),true);};
+ for(let i=0;i<3;i++){const to=s.formants[i]*v.timbre.formants[i],start=fromBreath?to*.82:(closed?closed.formants[i]*v.timbre.formants[i]:to);shapeParam(v.filters[i].frequency,to,start);}
+ shapeParam(v.mouth.frequency,s.cutoff,fromBreath?Math.max(170,s.cutoff*.62):170);
 }
 function ensureVoxVoice(m,freq,t,output){
  const c=m.ctx,out=output||m.weaponInstrumentBus||m.weaponOut;if(!out)return;
  const key=output||"combat",voices=m.voxSustains||(m.voxSustains=new Map());let v=voices.get(key);if(v)return v;
  const timbre=instrumentTimbre(m,"vox"),o=c.createOscillator(),twin=c.createOscillator(),blend=c.createGain(),g=c.createGain(),mix=c.createGain(),mouth=c.createBiquadFilter(),tone=c.createBiquadFilter(),dry=c.createGain(),wet=c.createGain(),filters=[];
  applyInstrumentWave(m,o,"vox");applyInstrumentWave(m,twin,"vox");o.frequency.value=freq;twin.frequency.value=freq*2**(8/1200);blend.gain.value=0;
- mouth.type="lowpass";mouth.Q.value=.8;o.connect(mouth);twin.connect(blend);blend.connect(mouth);
- for(let j=0;j<3;j++){const filter=c.createBiquadFilter(),level=c.createGain();filter.type="bandpass";filter.Q.value=[7.5,10,13][j]*timbre.q;level.gain.value=[1.35,.95,.58][j];mouth.connect(filter);filter.connect(level);level.connect(mix);filters.push(filter);}
+ const nodes=[o,twin,blend,g,mix,mouth,tone,dry,wet];mouth.type="lowpass";mouth.Q.value=.8;o.connect(mouth);twin.connect(blend);blend.connect(mouth);
+ for(let j=0;j<3;j++){const filter=c.createBiquadFilter(),level=c.createGain();filter.type="bandpass";filter.Q.value=[7.5,10,13][j]*timbre.q;level.gain.value=[1.35,.95,.58][j];mouth.connect(filter);filter.connect(level);level.connect(mix);filters.push(filter);nodes.push(filter,level);}
  tone.type="lowpass";tone.frequency.value=5200;mix.connect(tone);tone.connect(dry);dry.connect(g);dry.gain.value=1;wet.gain.value=0;
- if(c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(3*(i/64-1))/Math.tanh(3));tone.connect(sh);sh.connect(wet);wet.connect(g);}
+ if(c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(3*(i/64-1))/Math.tanh(3));tone.connect(sh);sh.connect(wet);wet.connect(g);nodes.push(sh);}
  g.connect(out);g.gain.value=0;
  const oscillators=[o,twin];
- if(o.detune&&twin.detune){const lfo=c.createOscillator(),depth=c.createGain();lfo.type="sine";lfo.frequency.value=timbre.vibrato[0];depth.gain.value=timbre.vibrato[1];lfo.connect(depth);depth.connect(o.detune);depth.connect(twin.detune);oscillators.push(lfo);}
- v={o,twin,blend,g,mouth,tone,dry,wet,filters,oscillators,timbre,start:t,sweepEnd:t,lastScheduledTime:t,mode:null,out};voices.set(key,v);
+ if(o.detune&&twin.detune){const lfo=c.createOscillator(),depth=c.createGain();lfo.type="sine";lfo.frequency.value=timbre.vibrato[0];depth.gain.value=timbre.vibrato[1];lfo.connect(depth);depth.connect(o.detune);depth.connect(twin.detune);oscillators.push(lfo);nodes.push(lfo,depth);}
+ v={o,twin,blend,g,mouth,tone,dry,wet,filters,oscillators,nodes,timbre,targets:new Map(),lastRetarget:-Infinity,start:t,sweepEnd:t,lastScheduledTime:t,mode:null,out};voices.set(key,v);
  for(const osc of oscillators)osc.start(t);return v;
 }
 function ensureVoxInhale(m,v,t){
@@ -368,7 +378,7 @@ function ensureVoxInhale(m,v,t){
  if(!m.voxInhaleReady){const data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;m.voxInhaleReady=true;}
  const source=c.createBufferSource(),band=c.createBiquadFilter(),air=c.createBiquadFilter(),gain=c.createGain();
  source.buffer=buffer;source.loop=true;band.type="bandpass";band.frequency.value=950;band.Q.value=.65;air.type="lowpass";air.frequency.value=3200;air.Q.value=.45;gain.gain.value=0;
- source.connect(band);band.connect(air);air.connect(gain);gain.connect(v.out);source.start(t);return v.inhale={source,band,air,gain,start:t};
+ source.connect(band);band.connect(air);air.connect(gain);gain.connect(v.out);source.start(t);return v.inhale={source,band,air,gain,start:t,targets:new Map()};
 }
 // Airflow uses a broad, unpitched version of the vocal tract's shape:
 // narrow openings sound focused and muffled, wide openings more airy.
@@ -378,11 +388,11 @@ export function voxInhaleFilter(shape){
 }
 function shapeVoxInhale(inhale,shape,t){
  if(!inhale)return;const f=voxInhaleFilter(shape);
- target(inhale.band.frequency,f.band,t,.025);target(inhale.band.Q,f.q,t,.025);target(inhale.air.frequency,f.cutoff,t,.025);
+ changedTarget(inhale.targets,inhale.band.frequency,f.band,t,.025,3);changedTarget(inhale.targets,inhale.band.Q,f.q,t,.025,.005);changedTarget(inhale.targets,inhale.air.frequency,f.cutoff,t,.025,8);
 }
 export function playVoxRest(m,entry,shape,when,output){
  if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),v=ensureVoxVoice(m,110,t,output);if(!v)return;
- if(v.mode==="inhale"){shapeVoxInhale(v.inhale,shape,t);return;}
+ if(v.mode==="inhale"){v.lastScheduledTime=t;shapeVoxInhale(v.inhale,shape,t);return;}
  const inhale=ensureVoxInhale(m,v,t);v.mode="inhale";v.lastScheduledTime=t;
  target(v.g.gain,0,t,.008);
  if(inhale){shapeVoxInhale(inhale,shape,t);target(inhale.gain.gain,.06*v.timbre.level,t,.018);}
@@ -394,21 +404,34 @@ export function playVoxVoice(m,entry,midi,component,shape,when,output){
  if(previous!=="sing"){
   if(v.inhale)target(v.inhale.gain.gain,0,t,.008);
   voiceShape(v,shape,t,true,fromBreath);
-  at(v.g.gain,.001,t);v.g.gain.linearRampToValueAtTime(.82*v.timbre.level,t+(fromBreath?.028:.045));
- }
+  // Approach the new gain continuously, rather than resetting it to .001
+  // while the previous release may still be sounding.
+  target(v.g.gain,.82*v.timbre.level,t,fromBreath?.0093:.015);
+ }else voiceShape(v,shape,t);
  v.mode="sing";v.lastScheduledTime=t;
  if(v.freq!==freq){target(v.o.frequency,freq,t,.012);target(v.twin.frequency,freq*2**(8/1200),t,.012);v.freq=freq;}
- target(v.tone.frequency,clamp(5200*mod.brightness*v.timbre.brightness,500,9500),t,.016);target(v.blend.gain,mod.chorus*.26,t,.016);
- const drive=clamp(mod.drive*.65,0,.85);target(v.wet.gain,drive,t,.016);target(v.dry.gain,1-drive*.6,t,.016);
+ changedTarget(v.targets,v.tone.frequency,clamp(5200*mod.brightness*v.timbre.brightness,500,9500),t,.016,1);changedTarget(v.targets,v.blend.gain,mod.chorus*.26,t,.016,.001);
+ const drive=clamp(mod.drive*.65,0,.85);changedTarget(v.targets,v.wet.gain,drive,t,.016,.001);changedTarget(v.targets,v.dry.gain,1-drive*.6,t,.016,.001);
  return ()=>{};
 }
 export function stopVoxVoice(m,output){
  const key=output||"combat",v=m.voxSustains?.get(key);if(!v||!m.ctx)return;
  m.voxSustains.delete(key);const t=m.ctx.currentTime;
- v.g.gain.cancelScheduledValues?.(t);target(v.g.gain,0,t,.023);
- v.mouth.frequency.cancelScheduledValues?.(t);target(v.mouth.frequency,170,t,.026);
- v.o.onended=()=>{try{v.g.disconnect?.();}catch{}};
+ holdParam(v.g.gain,t);target(v.g.gain,0,t,.023);
+ holdParam(v.mouth.frequency,t);target(v.mouth.frequency,170,t,.026);
+ // Keep the release tail, then disconnect the complete graph rather than
+ // leaving internal source/filter connections behind.
+ v.o.onended=()=>disconnectNodes(v.nodes);
  for(const o of v.oscillators)try{o.stop(v.start>t?t:t+.13);}catch{}
- if(v.inhale){const n=v.inhale;n.gain.gain.cancelScheduledValues?.(t);target(n.gain.gain,0,t,.012);n.source.onended=()=>{try{n.gain.disconnect?.();}catch{}};try{n.source.stop(n.start>t?t:t+.08);}catch{}}
+ if(v.inhale){const n=v.inhale;holdParam(n.gain.gain,t);target(n.gain.gain,0,t,.012);n.source.onended=()=>disconnectNodes([n.source,n.band,n.air,n.gain]);try{n.source.stop(n.start>t?t:t+.08);}catch{}}
 }
-export function retargetVoxVoice(m,shape){const v=m.voxSustains?.get("combat");if(v&&m.ctx&&shape?.formants){voiceShape(v,shape,m.ctx.currentTime);shapeVoxInhale(v.inhale,shape,m.ctx.currentTime);}}
+export function retargetVoxVoice(m,shape){
+ const v=m.voxSustains?.get("combat");if(!v||!m.ctx||!shape?.formants)return;
+ const now=m.ctx.currentTime;if(now-v.lastRetarget<VOX_RETARGET_INTERVAL)return;v.lastRetarget=now;
+ // Respect the scheduler's latest state and never insert automation ahead
+ // of already queued transitions. The next note/rest samples the live
+ // mouth position again. Only the active branch receives live updates.
+ const t=Math.max(now,v.lastScheduledTime);
+ if(v.mode==="sing")voiceShape(v,shape,t);
+ else if(v.mode==="inhale")shapeVoxInhale(v.inhale,shape,t);
+}
