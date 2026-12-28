@@ -395,7 +395,7 @@ export function playVoxRest(m,entry,shape,when,output){
  if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),v=ensureVoxVoice(m,110,t,output);if(!v)return;
  if(v.mode==="inhale"){v.lastScheduledTime=t;shapeVoxInhale(v.inhale,shape,t);return;}
  const inhale=ensureVoxInhale(m,v,t);v.mode="inhale";v.lastScheduledTime=t;
- target(v.g.gain,0,t,.008);
+ target(v.g.gain,0,t,.008);stopMutationRack(v.mutationRack,t);v.mutationKey=null;
  if(inhale){shapeVoxInhale(inhale,shape,t);target(inhale.gain.gain,.06*v.timbre.level,t,.018);}
  return ()=>{}; // Release cancels the whole phrase, including future automation.
 }

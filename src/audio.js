@@ -240,7 +240,7 @@ export class FluxMusic {
     return buf;
   }
 
-  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this.stopSequencePreview();this.stopCornuHold();this.stopArcoVoice(true);this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this._resetResonatorGrid();this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._applyThemeMix();this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);if(this.polyrhythmMode)this._warmPolyPercussion();}return this.theme;}
+  setTheme(id){const next=resolveTheme(id);if(next.id===this.theme.id)return this.theme;this.stopSequencePreview();this.stopCornuHold();this.stopArcoVoice(true);disposeMutationSpace(this.ctx,this.weaponInstrumentBus||this.weaponOut);this._stopBossDrone();this.theme=next;this.scorePack=SCORE_PACKS[this.theme.audio]||SCORE_PACKS.original;this.step=0;this.grid=[];this._resetResonatorGrid();this.kickClock=[];this.feedbackSlots.clear();this.currentBpm=this.score().bpm;this._delayTarget=undefined;if(this.ctx){this.nextTime=this.ctx.currentTime+.06;this.pumpBus?.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus?.gain.setTargetAtTime(1,this.ctx.currentTime,.035);this._applyThemeMix();this._refreshThemeModulation();this._tellZone=-1;this.setBossTell(this.bossTell);if(this.polyrhythmMode)this._warmPolyPercussion();}return this.theme;}
   setVolumes(music,sfx){
     this.musicVolume=volumeLevel(music);this.sfxVolume=volumeLevel(sfx);
     this._applyThemeMix();
@@ -251,7 +251,7 @@ export class FluxMusic {
   updateArcoVoice(active,level,components){updateArcoAudio(this,active,level,components);}
   arcoPizzicato(i,component){playArcoPizzicato(this,i,component);}
   stopArcoVoice(dispose=false){stopArcoAudio(this,dispose);stopArcoPizzicato(this,dispose);}
-  setMenu(){this.stopSequencePreview();this.stopArcoVoice(true);this.setPolyrhythmMode(false);this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
+  setMenu(){this.stopSequencePreview();this.stopArcoVoice(true);this.stopCornuHold();disposeMutationSpace(this.ctx,this.weaponInstrumentBus||this.weaponOut);this.setPolyrhythmMode(false);this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
   setLabyrinth(theme,level=0){this.menuMode=false;const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
   setZone(i) {
     this.menuMode=false;this.labTheme=null;this.labIntensity=0;this.zone = Math.max(0, Math.min(this.scorePack.zones.length - 1, i));

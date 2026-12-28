@@ -73,18 +73,23 @@ function shelf(c,type,hz){const f=c.createBiquadFilter();f.type=type;f.frequency
 // nodes that its component needs. No extra modulation oscillator per note:
 // Arc uses a single bounded ring oscillator; Venom uses two allpass stages.
 export function mutationRack(m,source,out,fx,holder=null){
- const c=m.ctx;if(holder?.mutationRack)return holder.mutationRack;
- if(!needsRack(fx)||!c?.createGain||!source?.disconnect)return null;
- const nodes=[],osc=[],add=n=>(nodes.push(n),n),rack={nodes,osc,sends:{},last:null,persistent:!!holder};
- let tail=source;source.disconnect(out);
- const link=n=>{tail.connect(n);tail=n;return n;},all=!!holder;
- if(all||fx.impact)rack.bass=link(add(shelf(c,"lowshelf",210)));
- if(all||fx.pierce)rack.treble=link(add(shelf(c,"highshelf",2100)));
- if(all||fx.focus||fx.vortex){const input=tail,bp=add(c.createBiquadFilter()),dry=add(c.createGain()),wet=add(c.createGain()),sum=add(c.createGain());bp.type="bandpass";bp.frequency.value=1100;bp.Q.value=1.2;dry.gain.value=1;wet.gain.value=0;input.connect(dry);dry.connect(sum);input.connect(bp);bp.connect(wet);wet.connect(sum);tail=sum;Object.assign(rack,{bp,bpDry:dry,bpWet:wet});}
- if(all||fx.venom){const input=tail,f1=add(c.createBiquadFilter()),f2=add(c.createBiquadFilter()),dry=add(c.createGain()),wet=add(c.createGain()),sum=add(c.createGain());for(const f of [f1,f2]){f.type="allpass";f.frequency.value=500;f.Q.value=.8;}dry.gain.value=1;wet.gain.value=0;input.connect(dry);dry.connect(sum);input.connect(f1);f1.connect(f2);f2.connect(wet);wet.connect(sum);tail=sum;Object.assign(rack,{phase:[f1,f2],phaseDry:dry,phaseWet:wet});}
- if(all||fx.arc){const ring=link(add(c.createGain()));ring.gain.value=1;rack.ring=ring;}
- rack.gate=link(add(c.createGain()));rack.gate.gain.value=1;rack.output=tail;tail.connect(out);
- rack.out=out;rack.source=source;if(holder)holder.mutationRack=rack;return rack;
+ const c=m.ctx;
+ if(!c?.createGain||!source?.disconnect||(!holder?.mutationRack&&!needsRack(fx)))return null;
+ let rack=holder?.mutationRack;
+ if(!rack){
+  const gate=c.createGain();gate.gain.value=1;
+  source.disconnect(out);source.connect(gate);gate.connect(out);
+  rack={nodes:[gate],osc:[],sends:{},gate,output:gate,tail:source,out,source,persistent:!!holder};
+  if(holder)holder.mutationRack=rack;
+ }
+ const add=n=>(rack.nodes.push(n),n);
+ const insert=(input,output=input)=>{rack.tail.disconnect(rack.gate);rack.tail.connect(input);output.connect(rack.gate);rack.tail=output;};
+ if(fx.impact&&!rack.bass){rack.bass=add(shelf(c,"lowshelf",210));insert(rack.bass);}
+ if(fx.pierce&&!rack.treble){rack.treble=add(shelf(c,"highshelf",2100));insert(rack.treble);}
+ if((fx.focus||fx.vortex)&&!rack.bp){const input=add(c.createGain()),bp=add(c.createBiquadFilter()),dry=add(c.createGain()),wet=add(c.createGain()),sum=add(c.createGain());bp.type="bandpass";bp.frequency.value=1100;bp.Q.value=1.2;dry.gain.value=1;wet.gain.value=0;input.connect(dry);dry.connect(sum);input.connect(bp);bp.connect(wet);wet.connect(sum);insert(input,sum);Object.assign(rack,{bp,bpDry:dry,bpWet:wet});}
+ if(fx.venom&&!rack.phase){const input=add(c.createGain()),f1=add(c.createBiquadFilter()),f2=add(c.createBiquadFilter()),dry=add(c.createGain()),wet=add(c.createGain()),sum=add(c.createGain());for(const f of [f1,f2]){f.type="allpass";f.frequency.value=500;f.Q.value=.8;}dry.gain.value=1;wet.gain.value=0;input.connect(dry);dry.connect(sum);input.connect(f1);f1.connect(f2);f2.connect(wet);wet.connect(sum);insert(input,sum);Object.assign(rack,{phase:[f1,f2],phaseDry:dry,phaseWet:wet});}
+ if(fx.arc&&!rack.ring){rack.ring=add(c.createGain());rack.ring.gain.value=1;insert(rack.ring);}
+ return rack;
 }
 function ring(c,r,fx,t){if(!r.ring)return;if(fx.arc&&!r.ringOsc&&c.createOscillator){const o=c.createOscillator(),d=c.createGain();o.type="sine";o.frequency.value=83;d.gain.value=0;o.connect(d);d.connect(r.ring.gain);o.start(t);r.nodes.push(o,d);r.osc.push(o);r.ringOsc=o;r.ringDepth=d;}if(r.ringDepth){target(r.ringDepth.gain,fx.arc*.7,t,.008);target(r.ring.gain,1-fx.arc*.55,t,.008);}}
 function send(c,r,key,dest,value,t){if(!dest)return;let g=r.sends[key];if(!g){g=c.createGain();g.gain.value=0;r.output.connect(g);g.connect(dest);r.nodes.push(g);r.sends[key]=g;}target(g.gain,value,t,.009);}
@@ -96,11 +101,13 @@ export function scheduleMutationRack(m,r,fx,t,span,period,transient=false){
  if(r.phase){target(r.phaseDry.gain,1-fx.venom*.30,now);target(r.phaseWet.gain,fx.venom*.55,now);for(let i=0;i<2;i++){const f=r.phase[i],lo=330+i*350;set(f.frequency,lo,now);if(fx.venom){exp(f.frequency,lo*(1+fx.venom*3),now+span*.58);exp(f.frequency,lo,end);}}}
  ring(c,r,fx,now);
  const p=r.gate.gain;p.cancelScheduledValues?.(now);target(p,1,now,.003);
- // Transient voices already have the two-note attack envelope. Sustained
- // voices use the independent gate so the bow/vocal gain remains intact.
- if(!transient&&fx.fission){ramp(p,1,now+span*.36);ramp(p,.035,now+span*.49);ramp(p,1,now+span*.56);ramp(p,.12,end-.001);ramp(p,1,end);}
- if(!transient&&fx.rupture&&!fx.fission){ramp(p,1,now+span*.12);ramp(p,.42,end-span*.15);ramp(p,1,end);}
- if(fx.drain){const depth=.35*fx.drain;for(const [x,v] of [[.12,1-depth],[.20,1],[.34,1-depth],[.43,1]])ramp(p,v,now+span*x);}
+ const points=[];
+ if(!transient&&fx.fission)points.push([.36,1],[.49,.035],[.56,1],[.94,.12],[1,1]);
+ else if(!transient&&fx.rupture)points.push([.12,1],[.85,.42],[1,1]);
+ if(!transient&&fx.impact)points.push([.04,1.12],[.14,1]);
+ if(!transient&&fx.frost&&!fx.fission)points.push([.15,.94],[.80,.94],[1,1]);
+ if(fx.drain){const depth=.35*fx.drain;points.push([.12,1-depth],[.20,1],[.34,1-depth],[.43,1]);}
+ for(const [x,v] of points.sort((a,b)=>a[0]-b[0]))ramp(p,v,now+span*x);
  if(fx.room||fx.spread||fx.echo||Object.keys(r.sends).length){
   const s=space(c,r.out);
   const e=fx.echo?echo(c,s,period,now):s.echo?.delay;
@@ -115,7 +122,7 @@ export function stopMutationRack(r,t){if(!r)return;const p=r.gate.gain;p.cancelS
 // Sustain note changes are scheduled only once per musical entry/trait,
 // not at the rendering frame rate.
 export function sustainMutation(m,v,source,out,fx,component,entry,t){
- const key=String(entry?.id??entry?.t??"idle")+":"+mutationSignature(component);if(v.mutationKey===key)return false;v.mutationKey=key;
+ const key=String(entry?.id??entry?.t??t)+":"+mutationSignature(component);if(v.mutationKey===key)return false;v.mutationKey=key;
  const rack=mutationRack(m,source,out,fx,v);
  const span=mutationSlot(entry,m.currentBpm),period=Number(entry?.period)||60/(m.currentBpm||120);
  scheduleMutationRack(m,rack,fx,t,span,period,false);return true;
