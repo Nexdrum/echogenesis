@@ -40,7 +40,7 @@ test("sustained rack grows only for new traits, schedules once per slot and reus
  sustainMutation(m,v,src,out,f,{fission:1},e,1);assert.equal(v.mutationRack.nodes.length,1);
  const before=events.length;assert.equal(sustainMutation(m,v,src,out,f,{fission:1},e,1.01),false);assert.equal(events.length,before);
  const mix={chain:1,force:1,venom:1,focus:1};sustainMutation(m,v,src,out,mutationFX(mix),mix,{...e,id:2},1.125);const count=nodes.length;
- sustainMutation(m,v,src,out,mutationFX(mix),mix,{...e,id:3},1.25);assert.equal(nodes.length,count);assert.equal(v.mutationRack.osc.length,1);
+ sustainMutation(m,v,src,out,mutationFX(mix),mix,{...e,id:3},1.25);assert.equal(nodes.length,count);assert.ok(v.mutationRack.ringOsc);assert.equal(v.mutationRack.osc.length,0);
  sustainMutation(m,v,src,out,mutationFX(null),null,{...e,id:4},1.375);assert.equal(v.mutationRack.bass.gain.value,0);assert.equal(v.mutationRack.ringDepth.gain.value,0);
  finishMutationRack(v.mutationRack,2);assert.ok(v.mutationRack.nodes.every(n=>n.connections.size===0));
 });

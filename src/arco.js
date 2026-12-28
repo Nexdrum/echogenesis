@@ -1,4 +1,4 @@
-import {mutationFX,mutationVoice,mutationSlot,mutationPitch,mutationEnvelope,sustainMutation,mutationRack,scheduleMutationRack,stopMutationRack,finishMutationRack} from "./mutation-audio.js";
+import {mutationFX,mutationVoice,mutationSlot,mutationPitch,mutationEnvelope,sustainMutation,mutationRack,scheduleMutationRack,stopMutationRack,finishMutationRack,disposeMutationNodes} from "./mutation-audio.js";
 import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect,multistrikeGain} from "./sequence.js";
 import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTissue} from "./biology.js";
@@ -210,7 +210,7 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
 // Keep at most three persistent voices. Reversals, button releases and
 // pauses only close gain envelopes; they never churn oscillator graphs.
 function silenceVoice(c,v){if(!v||!v.active)return;const t=c.currentTime;v.gain.gain.cancelScheduledValues?.(t);v.gain.gain.setTargetAtTime(0,t,.014);stopMutationRack(v.mutationRack,t);v.mutationKey=null;v.active=false;}
-function disposeVoice(c,v){if(!v)return;try{v.gain.gain.setTargetAtTime(0,c.currentTime,.008);}catch{}stopMutationRack(v.mutationRack,c.currentTime);if(v.o)v.o.onended=()=>finishMutationRack(v.mutationRack,c.currentTime);for(const o of [v.o,v.vibrato,v.chorusOsc]){try{o?.stop(c.currentTime+.05);}catch{}}}
+function disposeVoice(c,v){if(!v)return;try{v.gain.gain.setTargetAtTime(0,c.currentTime,.008);}catch{}stopMutationRack(v.mutationRack,c.currentTime);if(v.o)v.o.onended=()=>{finishMutationRack(v.mutationRack,c.currentTime);disposeMutationNodes([v.o,v.f,v.gain,v.dry,v.wet,v.shaper,v.chorusOsc,v.chorusGain]);};for(const o of [v.o,v.vibrato,v.chorusOsc]){try{o?.stop(c.currentTime+.05);}catch{}}}
 export function stopArcoAudio(m,dispose=false){
  if(!m.ctx||!m.arcoVoices)return;
  for(const v of m.arcoVoices)if(v){try{if(dispose)disposeVoice(m.ctx,v);else silenceVoice(m.ctx,v);}catch{}}
@@ -238,7 +238,7 @@ export function updateArcoAudio(m,active,level,components=[]){
     // on mobile WebView. Bow pressure controls the continuous filter envelope.
     o.connect(filter);gain.connect(out);o.start(t);
     v={o,f:filter,gain,note,active:false,cutoff,volume:0,drive:0,chorus:0};
-    if(c.createWaveShaper){const sh=c.createWaveShaper(),dry=c.createGain(),wet=c.createGain();sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(2.8*(i/64-1))/Math.tanh(2.8));dry.gain.value=1;wet.gain.value=0;filter.connect(dry);filter.connect(sh);sh.connect(wet);dry.connect(gain);wet.connect(gain);Object.assign(v,{dry,wet});}else filter.connect(gain);m.arcoVoices[i]=v;
+    if(c.createWaveShaper){const sh=c.createWaveShaper(),dry=c.createGain(),wet=c.createGain();sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(2.8*(i/64-1))/Math.tanh(2.8));dry.gain.value=1;wet.gain.value=0;filter.connect(dry);filter.connect(sh);sh.connect(wet);dry.connect(gain);wet.connect(gain);Object.assign(v,{dry,wet,shaper:sh});}else filter.connect(gain);m.arcoVoices[i]=v;
    }
    if(mod.chorus>0&&!v.chorusOsc){const o=c.createOscillator(),mix=c.createGain();applyInstrumentWave(m,o,"arco");o.frequency.value=freq*mod.ratio;mix.gain.value=0;o.connect(mix);mix.connect(v.f);o.start(t);v.chorusOsc=o;v.chorusGain=mix;}
    const effectGrid=grid||{id:Math.floor(t/mutationSlot(null,m.currentBpm)),period:60/(m.currentBpm||120)};const changed=sustainMutation(m,v,v.gain,out,fx,components[i],effectGrid,t),span=mutationSlot(effectGrid,m.currentBpm);
@@ -269,6 +269,12 @@ export function updateArcoAudio(m,active,level,components=[]){
    if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();applyInstrumentWave(m,o,"arco","triangle",true);o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1*timbre.q;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
    const envelope=v.gain.gain,filter=v.f.frequency,fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(grid,m.currentBpm),duration=fx.fission?slot:.19*mod.tail;
    mutationPitch(v.o.frequency,freq,t,Math.min(slot,duration),fx);envelope.cancelScheduledValues(t);mutationEnvelope(envelope,t,duration,.85*timbre.level,.005,fx,slot);envelope.setValueAtTime(0,t+(fx.fission?duration+.01:.20*mod.tail));
+   // Reuse a single optional secondary oscillator for pluck harmonics
+   // or subharmonics. The ordinary pluck still has one oscillator.
+   if((fx.parasite||fx.harmonic||fx.frost)&&!v.twin&&c.createOscillator){const twin=c.createOscillator(),mix=c.createGain();applyInstrumentWave(m,twin,"arco","triangle",true);mix.gain.value=0;twin.connect(mix);mix.connect(v.f);twin.start(t);v.twin=twin;v.twinMix=mix;}
+   if(v.twin){mutationPitch(v.twin.frequency,freq*mod.ratio,t,Math.min(slot,duration),fx);v.twinMix.gain.setTargetAtTime((fx.parasite||fx.harmonic||fx.frost)?mod.chorus*.24:0,t,.009);}
+   if(fx.inferno&&!v.shaper&&v.f.disconnect&&c.createWaveShaper){const sh=c.createWaveShaper(),dry=c.createGain(),wet=c.createGain();sh.curve=Float32Array.from({length:129},(_,j)=>Math.tanh(3*(j/64-1))/Math.tanh(3));dry.gain.value=1;wet.gain.value=0;v.f.disconnect(v.gain);v.f.connect(dry);dry.connect(v.gain);v.f.connect(sh);sh.connect(wet);wet.connect(v.gain);Object.assign(v,{shaper:sh,dry,wet});}
+   if(v.wet){const drive=fx.inferno?mod.drive*.65:0;v.wet.gain.setTargetAtTime(drive,t,.009);v.dry.gain.setTargetAtTime(1-drive,t,.009);}
    const rack=mutationRack(m,v.gain,out,fx,v);scheduleMutationRack(m,rack,fx,t,slot,grid?.period||60/(m.currentBpm||120),true);
    filter.cancelScheduledValues(t);filter.setValueAtTime((2000+i*600)*mod.brightness*timbre.brightness,t);filter.exponentialRampToValueAtTime((350+i*240)*mod.brightness*timbre.brightness,t+.13);
   }catch(error){stopArcoPizzicato(m,true);if(!m.arcoPluckError){m.arcoPluckError=String(error);globalThis.console?.warn?.("Arco pizzicato unavailable",error);}}
@@ -276,6 +282,6 @@ export function updateArcoAudio(m,active,level,components=[]){
  export function stopArcoPizzicato(m,dispose=false){
   if(!m.ctx||!m.arcoPluckVoices)return;
   const t=m.ctx.currentTime;
-  for(const v of m.arcoPluckVoices)if(v){try{v.gain.gain.cancelScheduledValues(t);v.gain.gain.setTargetAtTime(0,t,.008);}catch{}stopMutationRack(v.mutationRack,t);if(dispose){v.o.onended=()=>finishMutationRack(v.mutationRack,c.currentTime);try{v.o.stop(t+.03);}catch{}}}
+  for(const v of m.arcoPluckVoices)if(v){try{v.gain.gain.cancelScheduledValues(t);v.gain.gain.setTargetAtTime(0,t,.008);}catch{}stopMutationRack(v.mutationRack,t);if(dispose){v.o.onended=()=>{finishMutationRack(v.mutationRack,c.currentTime);disposeMutationNodes([v.o,v.f,v.gain,v.twin,v.twinMix,v.dry,v.wet,v.shaper]);};for(const o of [v.o,v.twin])try{o?.stop(t+.03);}catch{}}}
   if(dispose)m.arcoPluckVoices=[null,null,null];
  }

@@ -44,7 +44,7 @@ export function mutationEnvelope(p,t,duration,peak,attack,fx,slot,floor=.001){
 export function mutationPitch(param,hz,t,span,fx,glide=false){
  if(!param)return;
  if(fx.tether){param.cancelScheduledValues?.(t);set(param,hz,t);exp(param,Math.max(10,hz*2**(-3*fx.tether/12)),t+span*.68);ramp(param,hz,t+span*.98);}
- else if(glide)target(param,hz,t,.012);else set(param,hz,t);
+ else if(glide){param.cancelScheduledValues?.(t);target(param,hz,t,.012);}else set(param,hz,t);
 }
 // Shared, bounded stereo room returns (two sizes, lazily allocated) and
 // a tempo-synchronized feedback delay per combat/preview destination.
@@ -66,15 +66,15 @@ function reflection(c,s){if(s.reflection)return s.reflection;if(!c.createDelay)r
  const input=c.createGain();s.nodes.push(input);
  for(const [delay,pan] of [[.013,-.7],[.023,.7]]){const d=c.createDelay(.1),g=c.createGain();d.delayTime.value=delay;g.gain.value=.36;input.connect(d);d.connect(g);s.nodes.push(d,g);if(c.createStereoPanner){const p=c.createStereoPanner();p.pan.value=pan;g.connect(p);p.connect(s.out);s.nodes.push(p);}else g.connect(s.out);}return s.reflection=input;
 }
-export function disposeMutationSpace(c,out){const map=spaces.get(c),s=map?.get(out);if(!s)return;disposeMutationNodes(s.nodes);map.delete(out);}
-const needsRack=fx=>fx.pierce||fx.impact||fx.focus||fx.vortex||fx.venom||fx.arc||fx.room||fx.spread||fx.echo||fx.drain||fx.fission||fx.rupture||fx.frost;
+export function disposeMutationSpace(c,out){const map=spaces.get(c),s=map?.get(out);if(!s)return;try{s.ringOsc?.stop(c.currentTime);}catch{}disposeMutationNodes(s.nodes);map.delete(out);}
+const needsRack=(fx,persistent)=>fx.pierce||fx.impact||fx.focus||fx.vortex||fx.venom||fx.arc||fx.room||fx.spread||fx.echo||fx.drain||persistent&&(fx.fission||fx.rupture||fx.frost);
 function shelf(c,type,hz){const f=c.createBiquadFilter();f.type=type;f.frequency.value=hz;if(f.gain)f.gain.value=0;return f;}
 // A persistent voice reuses one rack. A transient voice only creates the
 // nodes that its component needs. No extra modulation oscillator per note:
 // Arc uses a single bounded ring oscillator; Venom uses two allpass stages.
 export function mutationRack(m,source,out,fx,holder=null){
  const c=m.ctx;
- if(!c?.createGain||!source?.disconnect||(!holder?.mutationRack&&!needsRack(fx)))return null;
+ if(!c?.createGain||!source?.disconnect||(!holder?.mutationRack&&!needsRack(fx,!!holder)))return null;
  let rack=holder?.mutationRack;
  if(!rack){
   const gate=c.createGain();gate.gain.value=1;
@@ -91,14 +91,20 @@ export function mutationRack(m,source,out,fx,holder=null){
  if(fx.arc&&!rack.ring){rack.ring=add(c.createGain());rack.ring.gain.value=1;insert(rack.ring);}
  return rack;
 }
-function ring(c,r,fx,t){if(!r.ring)return;if(fx.arc&&!r.ringOsc&&c.createOscillator){const o=c.createOscillator(),d=c.createGain();o.type="sine";o.frequency.value=83;d.gain.value=0;o.connect(d);d.connect(r.ring.gain);o.start(t);r.nodes.push(o,d);r.osc.push(o);r.ringOsc=o;r.ringDepth=d;}if(r.ringDepth){target(r.ringDepth.gain,fx.arc*.7,t,.008);target(r.ring.gain,1-fx.arc*.55,t,.008);}}
+function ring(c,r,fx,t){if(!r.ring)return;
+ if(fx.arc&&!r.ringDepth&&c.createOscillator){const s=space(c,r.out);
+  if(!s.ringOsc){const o=c.createOscillator();o.type="sine";o.frequency.value=83;o.start(c.currentTime);s.nodes.push(o);s.ringOsc=o;}
+  const d=c.createGain();d.gain.value=0;s.ringOsc.connect(d);d.connect(r.ring.gain);r.nodes.push(d);r.ringOsc=s.ringOsc;r.ringDepth=d;
+ }
+ if(r.ringDepth){target(r.ringDepth.gain,fx.arc*.7,t,.008);target(r.ring.gain,1-fx.arc*.55,t,.008);}
+}
 function send(c,r,key,dest,value,t){if(!dest)return;let g=r.sends[key];if(!g){g=c.createGain();g.gain.value=0;r.output.connect(g);g.connect(dest);r.nodes.push(g);r.sends[key]=g;}target(g.gain,value,t,.009);}
 export function scheduleMutationRack(m,r,fx,t,span,period,transient=false){
  if(!r)return;const c=m.ctx,now=Math.max(t,c.currentTime||0),end=now+span;
  if(r.bass?.gain)target(r.bass.gain,fx.impact*9,now);if(r.treble?.gain)target(r.treble.gain,fx.pierce*8,now);
  if(r.bp){const wet=clamp(fx.focus*.8+fx.vortex*.45,0,.88);target(r.bpWet.gain,wet,now);target(r.bpDry.gain,1-wet*.65,now);target(r.bp.Q,1.2+fx.focus*6+fx.vortex*3,now);
  if(fx.vortex){set(r.bp.frequency,420,now);exp(r.bp.frequency,2100,end-span*.36);exp(r.bp.frequency,500,end);}else target(r.bp.frequency,1250,now);}
- if(r.phase){target(r.phaseDry.gain,1-fx.venom*.30,now);target(r.phaseWet.gain,fx.venom*.55,now);for(let i=0;i<2;i++){const f=r.phase[i],lo=330+i*350;set(f.frequency,lo,now);if(fx.venom){exp(f.frequency,lo*(1+fx.venom*3),now+span*.58);exp(f.frequency,lo,end);}}}
+ if(r.phase){target(r.phaseDry.gain,1-fx.venom*.30,now);target(r.phaseWet.gain,fx.venom*.55,now);for(let i=0;i<2;i++){const f=r.phase[i],lo=330+i*350,phase=x=>lo*(1+fx.venom*3*(.5+.5*Math.sin(x*2.8+i*1.1)));target(f.frequency,phase(now),now,.018);if(fx.venom)exp(f.frequency,phase(end),end);}}
  ring(c,r,fx,now);
  const p=r.gate.gain;p.cancelScheduledValues?.(now);target(p,1,now,.003);
  const points=[];
@@ -117,7 +123,7 @@ export function scheduleMutationRack(m,r,fx,t,span,period,transient=false){
   send(c,r,"spread",fx.spread?reflection(c,s):s.reflection,fx.spread*.45,now);
  }
 }
-export function finishMutationRack(r,t){if(!r)return;for(const o of r.osc)try{o.stop(t);}catch{};disposeMutationNodes(r.nodes);}
+export function finishMutationRack(r,t){if(!r)return;try{if(r.ringDepth)r.ringOsc.disconnect(r.ringDepth);}catch{}disposeMutationNodes(r.nodes);}
 export function stopMutationRack(r,t){if(!r)return;const p=r.gate.gain;p.cancelScheduledValues?.(t);target(p,0,t,.006);for(const g of Object.values(r.sends))target(g.gain,0,t,.008);}
 // Sustain note changes are scheduled only once per musical entry/trait,
 // not at the rendering frame rate.
