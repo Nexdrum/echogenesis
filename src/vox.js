@@ -1,3 +1,4 @@
+import {mutationFX,mutationVoice,mutationSlot,mutationPitch,sustainMutation,stopMutationRack,finishMutationRack} from "./mutation-audio.js";
 import {instrumentTimbre,applyInstrumentWave} from "./instrument-timbres.js";
 import {activeSequencePositions,noteAt,componentStats,instrumentBeatStats,describeComponent,drawDirectionalWave,componentTimbre,multistrikeGain} from "./sequence.js";
 import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTissue} from "./biology.js";
@@ -367,7 +368,7 @@ function ensureVoxVoice(m,freq,t,output){
  g.connect(out);g.gain.value=0;
  const oscillators=[o,twin];
  if(o.detune&&twin.detune){const lfo=c.createOscillator(),depth=c.createGain();lfo.type="sine";lfo.frequency.value=timbre.vibrato[0];depth.gain.value=timbre.vibrato[1];lfo.connect(depth);depth.connect(o.detune);depth.connect(twin.detune);oscillators.push(lfo);nodes.push(lfo,depth);}
- v={o,twin,blend,g,mouth,tone,dry,wet,filters,oscillators,nodes,timbre,targets:new Map(),lastRetarget:-Infinity,start:t,sweepEnd:t,lastScheduledTime:t,mode:null,out};voices.set(key,v);
+ v={o,twin,blend,g,mouth,tone,dry,wet,filters,oscillators,nodes,timbre,freq:undefined,ratio:2**(8/1200),targets:new Map(),lastRetarget:-Infinity,start:t,sweepEnd:t,lastScheduledTime:t,mode:null,out};voices.set(key,v);
  for(const osc of oscillators)osc.start(t);return v;
 }
 function ensureVoxInhale(m,v,t){
@@ -399,7 +400,7 @@ export function playVoxRest(m,entry,shape,when,output){
  return ()=>{}; // Release cancels the whole phrase, including future automation.
 }
 export function playVoxVoice(m,entry,midi,component,shape,when,output){
- if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),mod=componentTimbre(component),freq=440*2**((midi-69)/12),v=ensureVoxVoice(m,freq,t,output);if(!v)return;
+ if(!m.ctx||m.muted)return;const c=m.ctx,t=Math.max(c.currentTime,when??c.currentTime+.004),fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),freq=440*2**((midi-69)/12),v=ensureVoxVoice(m,freq,t,output);if(!v)return;
  const previous=v.mode,fromBreath=previous==="inhale"||(!previous&&(shape?.breath||0)>0);
  if(previous!=="sing"){
   if(v.inhale)target(v.inhale.gain.gain,0,t,.008);
@@ -409,7 +410,9 @@ export function playVoxVoice(m,entry,midi,component,shape,when,output){
   target(v.g.gain,.82*v.timbre.level,t,fromBreath?.0093:.015);
  }else voiceShape(v,shape,t);
  v.mode="sing";v.lastScheduledTime=t;
- if(v.freq!==freq){target(v.o.frequency,freq,t,.012);target(v.twin.frequency,freq*2**(8/1200),t,.012);v.freq=freq;}
+ const ratio=fx.parasite||fx.harmonic?mod.ratio:2**(8/1200),span=mutationSlot(entry,m.currentBpm);
+ if(v.freq!==freq||v.ratio!==ratio||fx.tether||v.bent){if(fx.tether||v.bent){mutationPitch(v.o.frequency,freq,t,span,fx,true);mutationPitch(v.twin.frequency,freq*ratio,t,span,fx,true);}else{if(v.freq!==freq)target(v.o.frequency,freq,t,.012);if(v.freq!==freq||v.ratio!==ratio)target(v.twin.frequency,freq*ratio,t,.012);}v.freq=freq;v.ratio=ratio;v.bent=!!fx.tether;}
+ sustainMutation(m,v,v.g,v.out,fx,component,entry,t);
  changedTarget(v.targets,v.tone.frequency,clamp(5200*mod.brightness*v.timbre.brightness,500,9500),t,.016,1);changedTarget(v.targets,v.blend.gain,mod.chorus*.26,t,.016,.001);
  const drive=clamp(mod.drive*.65,0,.85);changedTarget(v.targets,v.wet.gain,drive,t,.016,.001);changedTarget(v.targets,v.dry.gain,1-drive*.6,t,.016,.001);
  return ()=>{};
@@ -421,7 +424,7 @@ export function stopVoxVoice(m,output){
  holdParam(v.mouth.frequency,t);target(v.mouth.frequency,170,t,.026);
  // Keep the release tail, then disconnect the complete graph rather than
  // leaving internal source/filter connections behind.
- v.o.onended=()=>disconnectNodes(v.nodes);
+ stopMutationRack(v.mutationRack,t);v.o.onended=()=>{finishMutationRack(v.mutationRack,m.ctx.currentTime);disconnectNodes(v.nodes);};
  for(const o of v.oscillators)try{o.stop(v.start>t?t:t+.13);}catch{}
  if(v.inhale){const n=v.inhale;holdParam(n.gain.gain,t);target(n.gain.gain,0,t,.012);n.source.onended=()=>disconnectNodes([n.source,n.band,n.air,n.gain]);try{n.source.stop(n.start>t?t:t+.08);}catch{}}
 }

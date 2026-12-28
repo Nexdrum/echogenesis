@@ -1,3 +1,4 @@
+import {mutationFX,mutationVoice,mutationSlot,mutationDriveCurve,mutationEnvelope,mutationPitch,mutationRack,scheduleMutationRack,finishMutationRack,disposeMutationNodes,disposeMutationSpace} from "./mutation-audio.js";
 import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
 import {polyPercussionProfile,polyPercussionLabels,synthPolyPercussion} from "./poly-percussion.js";
 import {playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
@@ -734,7 +735,7 @@ export class FluxMusic {
   polyVoice(style,entry,pitch=0,component=null,volume=1){
     if(!this.ctx||this.muted||!Number.isFinite(volume)||volume<.002)return;
     const slot=entry.id+":"+style;this.polySlots=this.polySlots||new Set();if(this.polySlotId!==entry.id){this.polySlots.clear();this.polySlotId=entry.id;}if(this.polySlots.has(slot))return;this.polySlots.add(slot);
-    this.polyCymbal(style,component,Math.min(1,volume));
+    this.polyCymbal(style,component,Math.min(1,volume),null,null,entry);
   }
   // Persistent colonies use the same lookahead grid as sequence preview.
   // A game-frame onset may forgive the first note only. Later audio is never
@@ -787,7 +788,7 @@ export class FluxMusic {
     const volume=polyProximityVolume(hold.game.player,q);
     if(volume<.002)return;
     const playTime=initialLate?Math.max(entry.t,now+.004):entry.t;
-    const cancel=this.polyCymbal(style,note?.component,Math.min(1,volume),playTime);
+    const cancel=this.polyCymbal(style,note?.component,Math.min(1,volume),playTime,null,entry);
     played.set(key,{style,playTime,cancel});
   }
   // Pre-render only the active theme's three mono samples, before combat.
@@ -800,20 +801,21 @@ export class FluxMusic {
     const b=c.createBuffer(1,Math.max(1,Math.floor(c.sampleRate*spec.length)),c.sampleRate);
     synthPolyPercussion(b.getChannelData(0),c.sampleRate,spec,theme,style);bank.set(key,b);return b;
   }
-  polyCymbal(style,component=null,volume=1,at=null,output=null){
+  polyCymbal(style,component=null,volume=1,at=null,output=null,entry=null){
     if(!this.ctx||this.muted||!Number.isFinite(volume)||volume<.002)return;
     try{
       const c=this.ctx,t=at??c.currentTime+.004,buffer=this._polyCymbalBuffer(style);if(!buffer)return;
-      const mod=componentTimbre(component),out=output||this.weaponInstrumentBus||this.weaponOut,
-        {peak,length,low,high}=polyPercussionProfile(this.theme.audio,style),duration=length*mod.tail,nyquist=c.sampleRate*.45,
+      const fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(entry,this.currentBpm),period=entry?.period||60/(this.currentBpm||120),out=output||this.weaponInstrumentBus||this.weaponOut,
+        {peak,length,low,high}=polyPercussionProfile(this.theme.audio,style),duration=fx.fission?slot:length*mod.tail,nyquist=c.sampleRate*.45,
         hp=c.createBiquadFilter(),lp=c.createBiquadFilter(),gain=c.createGain();
       hp.type="highpass";hp.frequency.value=Math.min(nyquist,low*Math.sqrt(mod.brightness));
       lp.type="lowpass";lp.frequency.value=Math.min(nyquist,high*mod.brightness);lp.Q.value=.55+mod.drive*.5;
-      hp.connect(lp);
-      if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper(),k=1+mod.drive*3;sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(k*(i/64-1))/Math.tanh(k));lp.connect(sh);sh.connect(gain);}else lp.connect(gain);
-      gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(Math.max(.0002,peak*volume*POLY_COLONY_MIX_GAIN),t+.002);gain.gain.exponentialRampToValueAtTime(.0001,t+duration);gain.connect(out);
-      const sources=[];const source=(rate,mix,delay)=>{const src=c.createBufferSource(),level=c.createGain();src.buffer=buffer;src.playbackRate.value=rate;level.gain.value=mix;src.connect(level);level.connect(hp);src.start(t+delay);src.stop(t+duration+.025);sources.push(src);};
-      const chorus=mod.chorus*.28;source(1/mod.tail,1-chorus,0);if(chorus>.005)source(1.008/mod.tail,chorus,.009);
+      hp.connect(lp);const nodes=[hp,lp,gain];
+      if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=mutationDriveCurve(mod.drive,3);lp.connect(sh);sh.connect(gain);nodes.push(sh);}else lp.connect(gain);
+      mutationEnvelope(gain.gain,t,duration,Math.max(.0002,peak*volume*POLY_COLONY_MIX_GAIN),.002,fx,slot,.0001);gain.connect(out);
+      const rack=mutationRack(this,gain,out,fx);scheduleMutationRack(this,rack,fx,t,slot,period,true);
+      const sources=[];let live=0;const source=(rate,mix,delay)=>{const src=c.createBufferSource(),level=c.createGain();src.buffer=buffer;src.playbackRate.value=rate;level.gain.value=mix;src.connect(level);level.connect(hp);nodes.push(src,level);live++;src.onended=()=>{if(--live===0){finishMutationRack(rack,c.currentTime);disposeMutationNodes(nodes);}};src.start(t+delay);src.stop(t+duration+.025);sources.push(src);};
+      const chorus=mod.chorus*.28;source(1/mod.tail,1-chorus,0);if(chorus>.005)source((fx.parasite||fx.harmonic?mod.ratio:1.008)/mod.tail,chorus,.009);
       return ()=>{for(const src of sources)try{src.stop(c.currentTime);}catch{}};
     }catch(error){if(!this.polyCymbalError){this.polyCymbalError=String(error);console.warn("Polyrhythm cymbal",error);}}
   }
@@ -901,7 +903,7 @@ export class FluxMusic {
     const p=this.sequencePreview;this.sequencePreview=null;if(!p)return;
     stopVoxVoice(this,p.bus);const t=this.ctx?.currentTime||0;p.bus.gain.cancelScheduledValues?.(t);
     p.bus.gain.setTargetAtTime?.(0,t,.006);
-    setTimeout(()=>p.bus.disconnect?.(),35);
+    setTimeout(()=>{disposeMutationSpace(this.ctx,p.bus);p.bus.disconnect?.();},35);
   }
   _scheduleSequencePreview(entry){
     const p=this.sequencePreview;if(!p)return;
@@ -913,7 +915,7 @@ export class FluxMusic {
     p.history.push({id:entry.id,t:entry.t,index});if(p.history.length>64)p.history.shift();
     if(this.muted)return;
     if(!positions.includes(index)||!note?.enabled){if(p.player.weaponId==="vox")this.voxRest(entry,voxShape(0,0),entry.t,p.bus);return;}
-    if(p.player.weaponId==="polyrhythm")this.polyCymbal(["heavy","hybrid","rapid"][layer],note.component,1,entry.t,p.bus);
+    if(p.player.weaponId==="polyrhythm")this.polyCymbal(["heavy","hybrid","rapid"][layer],note.component,1,entry.t,p.bus,entry);
     else if(p.player.weaponId==="vox")this.voxNote(entry,note.pitch,note.component,voxShape(0,0),entry.t,p.bus);
     else if(p.player.weaponId==="arco")this.sequenceVoice(entry,note.pitch,note.component,["previewLow","previewMid","previewHigh"][layer],1,entry.t,p.bus);
     else this.sequenceVoice(entry,note.pitch,note.component,"cornu",1,entry.t,p.bus);
@@ -968,15 +970,17 @@ export class FluxMusic {
   sequenceVoice(entry,pitch,component,kind,volume=1,at=null,output=null){
     if(!this.ctx||this.muted)return;
     try{
-      const c=this.ctx,t=at??c.currentTime+.004,z=this.score(),mod=componentTimbre(component),
+      const c=this.ctx,t=at??c.currentTime+.004,z=this.score(),fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(entry,this.currentBpm),period=entry.period||60/(this.currentBpm||120),
       settings={cornu:["sawtooth",12,.50,.52,2200],heavy:["sine",-12,.16,.50,1100],hybrid:["triangle",12,.18,.38,1850],rapid:["triangle",24,.15,.24,2650],arcoLow:["triangle",0,.095,.32,1100],arcoMid:["triangle",12,.095,.28,1600],arcoHigh:["triangle",12,.095,.24,2400],previewLow:["sawtooth",0,.16,.55,1100],previewMid:["sawtooth",12,.16,.36,1600],previewHigh:["sawtooth",12,.16,.25,2400]},
-      [type,oct,peak,portion,baseCutoff]=settings[kind]||settings.cornu,role=kind==="cornu"?"cornu":kind.startsWith("arco")||kind.startsWith("preview")?"arco":null,timbre=role?instrumentTimbre(this,role):null,cutoff=baseCutoff*(timbre?.brightness||1),midi=kind.startsWith("preview")?(entry.root??z.root)+(entry.chord?.[["previewLow","previewMid","previewHigh"].indexOf(kind)]??0)+oct:sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=output||this.weaponInstrumentBus||this.weaponOut;
-      f.type="lowpass";f.Q.value=(1.1+mod.drive*.8)*(timbre?.q||1);f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+.025);f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
-      g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(peak*volume*(timbre?.level||1)*(role==="arco"?ARCO_MIX_GAIN:1),t+.012);g.gain.exponentialRampToValueAtTime(.001,t+duration);
-      if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper(),k=1+mod.drive*2.5;sh.curve=Float32Array.from({length:129},(_,i)=>Math.tanh(k*(i/64-1))/Math.tanh(k));f.connect(sh);sh.connect(g);}else f.connect(g);g.connect(out);
-      const voices=[];const make=(wave,hz,mix)=>{const o=c.createOscillator(),level=c.createGain();if(role)applyInstrumentWave(this,o,role,wave);else o.type=wave;o.frequency.value=hz;level.gain.value=mix;o.connect(level);level.connect(f);o.start(t);o.stop(t+duration+.02);voices.push(o);};
+      [type,oct,peak,portion,baseCutoff]=settings[kind]||settings.cornu,role=kind==="cornu"?"cornu":kind.startsWith("arco")||kind.startsWith("preview")?"arco":null,timbre=role?instrumentTimbre(this,role):null,cutoff=baseCutoff*(timbre?.brightness||1),midi=kind.startsWith("preview")?(entry.root??z.root)+(entry.chord?.[["previewLow","previewMid","previewHigh"].indexOf(kind)]??0)+oct:sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=fx.fission?slot:Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=output||this.weaponInstrumentBus||this.weaponOut;
+      f.type="lowpass";f.Q.value=(1.1+mod.drive*.8)*(timbre?.q||1);f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+Math.min(.025,duration*.4));f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
+      mutationEnvelope(g.gain,t,duration,peak*volume*(timbre?.level||1)*(role==="arco"?ARCO_MIX_GAIN:1),.012,fx,slot);
+      const nodes=[f,g];
+      if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=mutationDriveCurve(mod.drive);f.connect(sh);sh.connect(g);nodes.push(sh);}else f.connect(g);g.connect(out);
+      const rack=mutationRack(this,g,out,fx);scheduleMutationRack(this,rack,fx,t,slot,period,true);
+      const voices=[];let live=0;const make=(wave,hz,mix)=>{const o=c.createOscillator(),level=c.createGain();if(role)applyInstrumentWave(this,o,role,wave);else o.type=wave;o.frequency.value=hz;if(fx.tether)mutationPitch(o.frequency,hz,t,Math.min(duration,slot),fx);level.gain.value=mix;o.connect(level);level.connect(f);nodes.push(o,level);live++;o.onended=()=>{if(--live===0){finishMutationRack(rack,c.currentTime);disposeMutationNodes(nodes);}};o.start(t);o.stop(t+duration+.02);voices.push(o);};
       const waveform=this.theme.audio==="metal"&&kind==="hybrid"?"sawtooth":type,chorus=mod.chorus*.25;
-      make(waveform,freq,1-chorus);if(chorus>.005)make(waveform,freq*Math.pow(2,9/1200),chorus);
+      make(waveform,freq,1-chorus);if(chorus>.005)make(waveform,freq*mod.ratio,chorus);
       return ()=>{for(const o of voices)try{o.stop(c.currentTime);}catch{}};
     }catch(error){console.warn("Sequence voice",error);}
   }
