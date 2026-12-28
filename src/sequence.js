@@ -1,3 +1,4 @@
+import {markEnemyHit} from "./enemy-effects.js";
 // Instrument-era run-local sequence and recursive biological components.
 // Legacy weapon IDs are retained as permanent unlock IDs for save compatibility.
 export const INSTRUMENTS=[{id:"cornu",name:"Cornu",glyph:"◉",hue:166,desc:"Wind · aim directional horn blasts and compose a repeating melody."},{id:"polyrhythm",name:"Pulsus",glyph:"♫",hue:276,desc:"Percussion · play kick and snare patterns to grow colonies."},{id:"arco",name:"Arco",glyph:"♪",hue:177,desc:"Strings · swim to bow, tap to pluck."},{id:"vox",name:"Vox",glyph:"◖",hue:322,secret:true,desc:"Voice · shape vowels, project frontal waves and swallow prey."}];
@@ -123,17 +124,17 @@ export function playableNote(g,entry){const p=g.player;return p?.sequence&&entry
 export function componentForEntry(g,st,entry){const p=g.player;if(!p?.sequence||!entry)return st;const note=noteAt(p.sequence,entry,activeSequencePositions(p,g.meta?.profile));return note?.enabled?componentStats(st,note.component):st;}
 // Effects are applied once per primary hit. Secondary impacts use a snapshot
 // with the component removed, preventing recursive proc storms.
-export function componentImpact(g,e,hit,st,angle){const c=st.component;if(!c)return;const v=k=>strength(c[k]),x=e.x,y=e.y,clean={...st,component:null},dist=q=>Math.hypot(q.x-x,q.y-y);
+export function componentImpact(g,e,hit,st,angle){const c=st.component;if(!c)return;markEnemyHit(e,c,g.time||0,angle);const v=k=>strength(c[k]),x=e.x,y=e.y,clean={...st,component:null},dist=q=>Math.hypot(q.x-x,q.y-y);
  const near=(r)=>g.critters.filter(q=>q!==e&&q.mass>0&&q.kind!=="grazer"&&dist(q)<=r+q.r*.5&&g._lineClear(x,y,q.x,q.y)).sort((a,b)=>dist(a)-dist(b));
- const area=(radius,damage,color)=>{for(const q of near(radius))g._weaponHit(q,damage,clean,Math.atan2(q.y-y,q.x-x));if(g.rings.length<100)g.rings.push({x,y,r:5,grow:radius*4,life:.25,max:.25,color});};
- if(c.inferno&&e.mass>0){e.burnDps=Math.max(e.burnDps||0,hit*.16*v("inferno"));e.burnT=2.2;if(c.venom)area(70+v("venom")*12,hit*.10*v("inferno"),"#b9d65b");}
+ const area=(radius,damage,color,visual)=>{for(const q of near(radius)){const a=Math.atan2(q.y-y,q.x-x);g._weaponHit(q,damage,clean,a);markEnemyHit(q,visual,g.time||0,a);}if(g.rings.length<100)g.rings.push({x,y,r:5,grow:radius*4,life:.25,max:.25,color});};
+ if(c.inferno&&e.mass>0){e.burnDps=Math.max(e.burnDps||0,hit*.16*v("inferno"));e.burnT=2.2;if(c.venom)area(70+v("venom")*12,hit*.10*v("inferno"),"#b9d65b",{inferno:1,venom:1});}
  if(c.parasite&&e.mass>0){e.parasiteDps=Math.max(e.parasiteDps||0,hit*.13*v("parasite"));e.parasiteT=3.5;}
- if(c.rupture)area(75+18*v("rupture"),hit*.24*v("rupture"),c.frost?"#8fe2ff":"#ffc275");
- if(c.chain||c.refraction){const power=v("chain")+v("refraction");for(const q of near(160+power*25).slice(0,Math.min(5,Math.ceil(power)))){g._weaponHit(q,hit*.34*power,clean,Math.atan2(q.y-y,q.x-x));g.rings.push({x:q.x,y:q.y,r:4,grow:110,life:.18,max:.18,color:"#a4ebff"});}}
- if(c.vortex){for(const q of near(150+v("vortex")*25)){if(q.boss)continue;const d=Math.max(1,dist(q));q.vx+=(x-q.x)/d*150*v("vortex");q.vy+=(y-q.y)/d*150*v("vortex");}}
+ if(c.rupture)area(75+18*v("rupture"),hit*.24*v("rupture"),c.frost?"#8fe2ff":"#ffc275",{rupture:1});
+ if(c.chain||c.refraction){const power=v("chain")+v("refraction");for(const q of near(160+power*25).slice(0,Math.min(5,Math.ceil(power)))){const a=Math.atan2(q.y-y,q.x-x);g._weaponHit(q,hit*.34*power,clean,a);markEnemyHit(q,{chain:c.chain,refraction:c.refraction},g.time||0,a);g.rings.push({x:q.x,y:q.y,r:4,grow:110,life:.18,max:.18,color:"#a4ebff"});}}
+ if(c.vortex){for(const q of near(150+v("vortex")*25)){if(q.boss)continue;const d=Math.max(1,dist(q));q.vx+=(x-q.x)/d*150*v("vortex");q.vy+=(y-q.y)/d*150*v("vortex");markEnemyHit(q,{vortex:1},g.time||0,Math.atan2(q.y-y,q.x-x));}}
  if(c.pull&&e.mass>0&&!e.boss){const d=Math.max(1,Math.hypot(g.player.x-x,g.player.y-y));e.vx+=(g.player.x-x)/d*180*v("pull");e.vy+=(g.player.y-y)/d*180*v("pull");}
- if(c.echo&&g.hazards.length<40)g.hazards.push({kind:"echo",x,y,r:70,dmg:hit*.27*v("echo"),stats:clean,angle,life:1.3,tick:.34,repeats:Math.min(3,Math.ceil(v("echo")))});
- if(c.fission&&g.player.weaponId!=="cornu")area(55+v("fission")*12,hit*.18*v("fission"),"#c0f2ce");
+ if(c.echo&&g.hazards.length<40)g.hazards.push({kind:"echo",x,y,r:70,dmg:hit*.27*v("echo"),stats:clean,visualTrait:{echo:1},angle,life:1.3,tick:.34,repeats:Math.min(3,Math.ceil(v("echo")))});
+ if(c.fission&&g.player.weaponId!=="cornu")area(55+v("fission")*12,hit*.18*v("fission"),"#c0f2ce",{fission:1});
 }
 // All instruments gain the same total damage from Multistrike. Projectile
 // volleys distribute that budget across their existing emitters.
