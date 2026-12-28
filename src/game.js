@@ -133,10 +133,13 @@ export function mutationOffer(p,rng=Math.random,profile=null){
  const pool=passivesFor(p).filter(m=>availableContent(m.id,profile)&&!mastery(p,m.id)).map(m=>{
  const level=mutationLevel(p,m.id);return level===10?{...m,name:m.superName,desc:m.superDesc,apply:m.superApply,super:true,level:10}:{...m,level:level+1};});
  for(let j=pool.length-1;j>0;j--){const k=Math.floor(rng()*(j+1));[pool[j],pool[k]]=[pool[k],pool[j]];}
- const picks=pool.slice(0,3),owned=pool.filter(m=>mutationLevel(p,m.id)>0).sort((a,b)=>mutationLevel(p,b.id)-mutationLevel(p,a.id));
+ const picks=pool.slice(0,p.sequence?2:3),owned=pool.filter(m=>mutationLevel(p,m.id)>0).sort((a,b)=>mutationLevel(p,b.id)-mutationLevel(p,a.id));
  if(owned.length&&!picks.includes(owned[0]))picks[Math.max(0,picks.length-1)]=owned[0];
- if(p.sequence&&((p.nodes+1)%3===0||rng()<.28||!picks.length)){
- const options=COMPONENTS.filter(c=>availableContent(c.id,profile)),w=options[Math.floor(rng()*options.length)];if(w){const offer={...w,component:true,desc:w.desc+" · Place on a note or fuse into an existing component"};if(picks.length<3)picks.push(offer);else picks[picks.findIndex(m=>m!==owned[0])]=offer;}
+ // Instrument runs always reserve the first card for an unlocked attack
+ // component. Remaining cards are distinct eligible passive adaptations.
+ // Once passives are exhausted, show fewer cards instead of invalid choices.
+ if(p.sequence){
+ const options=COMPONENTS.filter(c=>availableContent(c.id,profile)),w=options[Math.floor(rng()*options.length)];if(w)picks.unshift({...w,component:true,desc:w.desc+" · Place on a note or fuse into an existing component"});
  }else if(!p.sequence&&!["polyrhythm","arco"].includes(p.weaponId)&&((p.nodes+1)%5===0||rng()<.16||!picks.length)){
  const held=p.weaponSlots||[p.weaponId],options=availableWeapons(profile).filter(w=>!held.includes(w.id)),unseen=options.filter(w=>!(p.weaponHistory||[]).includes(w.id)),eligible=unseen.length?unseen:options,w=eligible[Math.floor(rng()*eligible.length)];
  if(w){const offer={...w,weapon:true,desc:"Acquire weapon · "+w.desc+" · All mutations retained"};
