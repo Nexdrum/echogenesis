@@ -3,11 +3,11 @@ android {
     namespace 'com.nexdrum.echogenesis'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.nexdrum.echogenesis'
+        applicationId 'com.nexdrum.echogenesis.debug'
         minSdk 23
         targetSdk 35
         versionCode 150
-        versionName '2.4.26'
+        versionName '2.4.26-debug.1'
     }
     // Never store signing credentials in source control.
     def keyPath = System.getenv('ECHOGENESIS_KEYSTORE')

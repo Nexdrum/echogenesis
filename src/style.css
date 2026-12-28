@@ -659,3 +659,14 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 @media(prefers-reduced-motion:reduce){#studioIntro,.studio-lockup{transition:none}.credits-content{animation:none}}
 
 #tutorialBeat{font-size:12px;color:#b9d9e6;letter-spacing:.12em;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}#tutorialBeat.practice-accent{color:#ffd479}#tutorialBeat[hidden]{display:none}
+
+#debugPauseControls{border-top:1px solid #78d9cd55;margin:12px 0;padding:12px 0;text-align:left;color:#d7f4ed}
+#debugPauseControls[hidden]{display:none}#debugPauseControls h2,#debugPauseControls h3{font-size:15px;margin:10px 0;color:#b4f5df}
+#debugPauseControls label{display:grid;gap:5px;font-size:12px;color:#a9c7c7;margin:5px 0;min-width:0}
+#debugPauseControls .debug-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+#debugPauseControls select,#debugPauseControls input[type=number]{width:100%;min-width:0;color:#e5f7f3;background:#0c1924;border:1px solid #78d9cd55;border-radius:7px;padding:9px;font:inherit}
+#debugPauseControls .debug-check{display:flex;align-items:center;gap:8px;min-height:38px}
+#debugPauseControls input[type=checkbox]{accent-color:#80e1cf;width:19px;height:19px}
+#debugPauseControls .ghost-btn{margin:4px 0;width:100%}
+#pauseOverlay .panel{max-height:calc(100dvh - 24px);overflow:auto;touch-action:pan-y}
+#debugPlayBtn{border-color:#79e0cf;color:#baffed}

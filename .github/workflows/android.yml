@@ -1,7 +1,7 @@
-name: Android signed update APK
+name: Echogenesis Debug APK
 on:
   push:
-    branches: [main]
+    branches: [debug]
   workflow_dispatch:
 permissions:
   contents: read
@@ -65,9 +65,9 @@ jobs:
             exit 1
           fi
           echo "Verified permanent Echogenesis signing certificate: $actual"
-          cp "$apk" "$RUNNER_TEMP/Echogenesis.apk"
+          cp "$apk" "$RUNNER_TEMP/Echogenesis-Debug.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Echogenesis-update
-          path: ${{ runner.temp }}/Echogenesis.apk
+          name: Echogenesis-debug
+          path: ${{ runner.temp }}/Echogenesis-Debug.apk
           if-no-files-found: error

@@ -1,6 +1,6 @@
 {
-  "name": "Echogenesis — Songs of the Deep",
-  "short_name": "Echogenesis",
+  "name": "Echogenesis Debug",
+  "short_name": "Echo Debug",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

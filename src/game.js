@@ -1,3 +1,4 @@
+import {DEBUG_BANK,DEBUG_ENEMIES,DEBUG_CHARACTERS,debugSettings} from "./debug-arena.js";
 import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,advanceVoxTail,advanceVoxFins,resetVoxTail,advanceVoxBreath,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
 import {CORNU_WEAPON,COMPONENTS,initializeSequence,sequenceCapacity,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
@@ -253,7 +254,8 @@ export class Game {
     this.dpr = dpr;
   }
 
-  start(zone = 0, tutorial=false, initialWeapon=null, hard=false) {
+  start(zone = 0, tutorial=false, initialWeapon=null, hard=false, debug=false) {
+    this.debug=debug?debugSettings():null;
     this.instrumentRun=!!tutorial||["cornu","arco","polyrhythm","vox"].includes(initialWeapon);const instrument=this.instrumentRun&&instrumentUnlocked(initialWeapon,this.meta?.profile)?initialWeapon:"cornu";this.hard=!!(!this.instrumentRun&&!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.instrumentRun?instrument:this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.arcoRenderFaults=new Set();this.arcoLastError=null;this.ui.runtimeError?.(null);this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
     this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.bankedMutationCount=0;this.bankedMutationChoices=null;this.bankedMutationOpen=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
     this.zone = zone;
@@ -282,12 +284,46 @@ export class Game {
     this._buildWorld();
     if(tutorial)this._startTutorial();
     this.music.setZone(zone); this.music.setPressure(0);this.music.setBoss(false);
+    if(this.debug){this.debugClearArena();this.bankedMutationCount=DEBUG_BANK;this.debugSoundtrack(0);}
     this.running = true; this.paused = false;
     this._runId = (this._runId || 0) + 1;
     const myRun = this._runId;
     this.loopT = performance.now();
     const tick = (t) => { if (myRun === this._runId) this._frame(t); };
     requestAnimationFrame(tick);
+  }
+
+  // Debug controls call the same simulation and reward code as campaign.
+  debugSoundtrack(index=this.debug?.soundtrack){
+    if(!this.debug)return false;this.debug.soundtrack=Math.max(0,Math.min(2,Math.floor(Number(index)||0)));this.music.setLabyrinth?.(this.debug.soundtrack,0);return true;
+  }
+  debugClearArena(){
+    if(!this.debug)return false;
+    this.critters=[];this.foods=[];this.shots=[];this.enemyShots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.gates=[];this.boss=null;this.depthNodes=0;this.bossesSpawned=0;this.bossesDefeated=0;this.formRewardPending=false;this.formRewardClaimed=false;this.spawnClock=0;
+    this.arco.waves=[];if(this.player.vox){this.player.vox.waves=[];this.player.vox.prey=[];}if(this.poly)this.poly.waves=[];this.music.setBoss(false);this.music.setBossTell?.(0);return true;
+  }
+  debugSpawn(kind,count=1){
+    if(!this.debug||!DEBUG_ENEMIES.concat(DEPTH_SPECIES.map(e=>e.id)).includes(kind)||this.pendingEvolve)return 0;
+    const n=Math.min(Math.max(1,Math.floor(Number(count)||1)),50,Math.max(0,150-this.critters.filter(e=>e.mass>0).length));
+    for(let i=0;i<n;i++){const e=this._mkCritter(kind);this._placeThreatNearPlayer(e,true);if(kind!=="grazer")e.aggressive=true;this.critters.push(e);}return n;
+  }
+  debugSpawnBoss(depth=this.zone){
+    if(!this.debug||this.boss||this.pendingEvolve||this.formRewardPending)return false;
+    this.zone=Math.max(0,Math.min(ZONE_SCORES.length-1,Math.floor(Number(depth)||0)));
+    this.depthNodes=ROW_SIZE;this.bossesSpawned=0;this.formRewardClaimed=false;this._spawnBoss();return !!this.boss;
+  }
+  debugSwitchCharacter(id){
+    if(!this.debug||!DEBUG_CHARACTERS.includes(id)||this.pendingEvolve)return false;
+    const p=this.player;if(id===p.weaponId)return true;
+    this.releaseAim();this.releaseArcoStrings();this.music.stopArcoVoice?.(true);this.music.stopPolyTurrets?.();
+    this.arco=newArcoState();this.poly=newPolyState();this.shots=[];this.hazards=[];this.cornuLastGrid=null;
+    p.weaponId=id;this.mode=id;p.weaponSlots=[id];p.weaponHistory=[id];p.weaponCd=0;p.attackT=0;p.trail=[];p.vox=id==="vox"?newVoxState():null;
+    initWeaponVisual(p,true);resetBodyRig(p);if(p.vox)resetVoxTail(p);this.music.setPolyrhythmMode?.(id==="polyrhythm");this.debugSoundtrack();this.ui.hud(this._hudState());return true;
+  }
+  debugComponent(id){
+    if(!this.debug||this.pendingEvolve||this.over||this.bankedMutationCount<1)return false;
+    const part=COMPONENTS.find(c=>c.id===id);if(!part)return false;
+    this.pendingChoices=[{...part,component:true}];this.bankedMutationOpen=true;this.pendingEvolve=true;this.ui.evolve(this.pendingChoices,"mutation");return true;
   }
 
   // A self-contained practice session uses the same collision, weapon, DNA,
@@ -537,7 +573,7 @@ export class Game {
   loadout(){const p=this.player;if(!p)return [];if(!Array.isArray(p.weaponSlots))p.weaponSlots=p.weaponId?[p.weaponId]:[];return p.weaponSlots;}
   needsReplacement(id){const slots=this.loadout();return !this.tutorial&&!slots.includes(id)&&slots.length>=this.slotCapacity();}
   _awardSlot(id){
-    if(this.tutorial||!this.meta?.achievement?.(id))return false;
+    if(this.debug||this.tutorial||!this.meta?.achievement?.(id))return false;
     syncSequenceUnlocks(this.player,this.meta?.profile);this.ui.metaChanged?.();const name=SLOT_ACHIEVEMENTS.find(a=>a.id===id)?.name||id;
     if(!this.hard)this.ui.slotUnlocked?.(name,this.slotCapacity());return true;
   }
@@ -681,6 +717,7 @@ export class Game {
   _damagePlayer(dmg,x,y) {
     const p=this.player;
     if(this.over||this.won||p.iframes>0)return false;
+    if(this.debug?.infiniteHealth){p.hp=p.maxHp;return false;}
     if(this.tutorial)dmg=Math.min(dmg*.25,Math.max(0,p.hp-1));
     dmg*=1-musicAdaptations(p,this.rhythm).guard;
     const d=Math.hypot(p.x-x,p.y-y)||1;
@@ -692,7 +729,7 @@ export class Game {
     if(p.hp<=0)this._die();return true;
   }
   _recordDepthNode(){
-    if(this.labyrinth)return;
+    if(this.debug||this.labyrinth)return;
     this.depthNodes=Math.min(ROW_SIZE,this.depthNodes+1);
     if(this.depthNodes===ROW_SIZE&&!this.bossesSpawned)this._spawnBoss();
   }
@@ -706,7 +743,7 @@ export class Game {
     e.attackT=2.2;e.chargeT=0;e.aimT=0;e.attackIndex=0;e.pattern=null;e.specialCd=this.tutorial?2:6;e.special=null;e.recovery=0;e.shellT=0;e.hue=[.06,.72,.84,.96,.45,.04,.56,.92][z];this.boss=e;this.critters.push(e);
     this.music.setBoss(true);this.music.alarm();this.ui.toast("<b>"+e.name+"</b> · "+BOSS_SPECIALS[z][1]);
   }
-  _gateReady(){if(this.labyrinth)return false;return this.bossesDefeated>0&&this.formRewardClaimed&&!this.boss;}
+  _gateReady(){if(this.debug||this.labyrinth)return false;return this.bossesDefeated>0&&this.formRewardClaimed&&!this.boss;}
   _offerFormReward(){
     if(this.labyrinth||!this.formRewardPending||this.pendingEvolve||this.over||this.won)return false;
     this.pendingEvolve=true;this.pendingChoices=formsFor(this.player);this.ui.evolve(this.pendingChoices,"form");return true;
@@ -815,7 +852,7 @@ export class Game {
     if(byWeapon&&this.player.killHeal){this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.killHeal);this.player.bioHealAt=this.time;}
     if(e.ancient&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];this.ui.toast("Ancient guardian defeated · claim its organ");}
     else if(e.boss&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];for(const other of this.critters)if(other!==e)other.mass=0;this.labyrinth.bossDefeated=true;if(this.meta){this.runSuperDNA+=this.meta.guardian();const first=!this.meta.profile?.labyrinthWins;this.meta.labyrinthVictory(this.hard);if(first&&!this.hard){this.ui.slotUnlocked?.('Beyond Ascension',this.slotCapacity());}this.ui.metaChanged?.();}this.ui.toast(this.hard?(this.mode==="arco"?"Arco conquered!":"Pulsus conquered!"):"Architect defeated · +1 Super DNA");}
-    else if(e.boss){if(!this.tutorial&&e.flawless===true)this._awardSlot('flawless-'+e.depthIndex);if(!this.tutorial&&this.meta){this.runSuperDNA+=this.meta.guardian();this.ui.metaChanged?.();}this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];for(const child of this.critters)if(child.guardianBrood)child.guardianBrood=false;this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!"+(!this.tutorial&&this.meta?" · +1 Super DNA":""));this.music.chime("evolve");}
+    else if(e.boss){if(!this.tutorial&&e.flawless===true)this._awardSlot('flawless-'+e.depthIndex);if(!this.debug&&!this.tutorial&&this.meta){this.runSuperDNA+=this.meta.guardian();this.ui.metaChanged?.();}this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;this.enemyShots=[];for(const child of this.critters)if(child.guardianBrood)child.guardianBrood=false;this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!"+(!this.debug&&!this.tutorial&&this.meta?" · +1 Super DNA":""));this.music.chime("evolve");}
     this._burst(e.x, e.y, "#ffffff", 26, 420);
     this._burst(e.x, e.y, "#ffd479", 14, 300);
     if (byWeapon) {
@@ -1082,7 +1119,7 @@ export class Game {
     const cost=this._nextDnaCost(),dna = clamp(p.dnaXP / cost, 0, 1);
     const wname=weaponStats(p).w.name+(p.weaponId==="resonator"&&p.resonatorMode?" · "+resonatorMode(p.resonatorMode).name:"");
     return {
-      labyrinth:this.labyrinth?{room:this._room().shape,cleared:this.labyrinth.cleared,visited:this.labyrinth.rooms.filter(r=>r.visited).length,locked:!this._room().cleared,remaining:this.critters.filter(e=>e.mass>0).length,map:labyrinthMap(this.labyrinth),objective:this.boss?.mechanic||(this._room().cleared?(this._room().reward&&!this._room().claimed?"Discover the secret":"Explore passages"):"Clear the chamber")}:null,tutorial:!!this.tutorial,zone: this.zone, zoneName: this.labyrinth?"The Labyrinth":this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: this.music.score?.()?.sub||ZONE_SCORES[this.zone].sub,
+      labyrinth:this.labyrinth?{room:this._room().shape,cleared:this.labyrinth.cleared,visited:this.labyrinth.rooms.filter(r=>r.visited).length,locked:!this._room().cleared,remaining:this.critters.filter(e=>e.mass>0).length,map:labyrinthMap(this.labyrinth),objective:this.boss?.mechanic||(this._room().cleared?(this._room().reward&&!this._room().claimed?"Discover the secret":"Explore passages"):"Clear the chamber")}:null,debug:!!this.debug,tutorial:!!this.tutorial,zone: this.zone, zoneName: this.debug?"Debug arena":this.labyrinth?"The Labyrinth":this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: this.music.score?.()?.sub||ZONE_SCORES[this.zone].sub,
       mass: p.mass, stage: this.depthNodes, stages: ROW_SIZE, mutationLevel:p.nodes, dnaXP:p.dnaXP, dnaNeeded:cost, bankedMutations:this.bankedMutationCount||0, form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
       score: this._scoreTotal(), muts: p.muts.map((m) => m.glyph).join(" "),mutationIcons:mutationInventory(p.muts),
       
@@ -1196,7 +1233,7 @@ export class Game {
       }
     }
     // ---- depth pressure: lingering draws teeth; diving resets the clock ----
-    if(!this.tutorial&&!this.labyrinth)this.depthTime += dt;
+    if(!this.debug&&!this.tutorial&&!this.labyrinth)this.depthTime += dt;
     this._smallToastCd = Math.max(0, this._smallToastCd - dt);
     const over = Math.max(0, this.depthTime - this.pressGraceSec);
     const newPress = Math.min(this.maxPressure, Math.floor(over / this.pressTickSec));
@@ -1221,7 +1258,7 @@ export class Game {
     if(!this.tutorial&&!this.labyrinth&&this.runRecord.maxPressureSeconds>=30)this._awardSlot('pressure-survivor');
     // Continuous pressure director: spawn near the player, not scripted waves.
     const profile=difficultyPressure(this.pressure,this.zone,this.hard);
-    if(!this.tutorial&&!this.labyrinth)this._maintainEnemyDensity(dt,profile);
+    if(!this.tutorial&&!this.labyrinth&&(!this.debug||this.debug.autoSpawn))this._maintainEnemyDensity(dt,profile);
     this.frenzy=profile.frenzy*(this.hard?1.18:1);
     advanceWeaponVisual(p,dt);this._updateEffects(dt);if(p.weaponId==="polyrhythm"||this.poly?.turrets.length){this._playPolyDrums();}updatePolyWaves(this,moveDt);this._attackWeapon(dt);
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
@@ -1245,7 +1282,7 @@ export class Game {
 
     // Ambient plankton regenerates slowly; kill drops never generate free food.
     this.ambientClock+=dt;
-    if(!this.tutorial&&!this.labyrinth&&this.ambientClock>=1.2){this.ambientClock=0;if(this.foods.filter(f=>f.ambient).length<ambientFoodTarget(this.zone))this.foods.push(this._mkFood());}
+    if(!this.debug&&!this.tutorial&&!this.labyrinth&&this.ambientClock>=1.2){this.ambientClock=0;if(this.foods.filter(f=>f.ambient).length<ambientFoodTarget(this.zone))this.foods.push(this._mkFood());}
     // foods drift
     for (const f of this.foods) {
       f.pulse += moveDt * 3;
@@ -1282,13 +1319,13 @@ export class Game {
       const e = this.critters[i];
       if(e.mass<=0){this.critters.splice(i,1);continue;}
       // Spiny organisms must be softened by weapons, not swallowed while their thorns are intact.
-      if(p.weaponId==="vox"&&voxCanSwallow(p,e,(...args)=>this._lineClear(...args))){const hp=p.hp;this._eatCritter(e);voxHeal(p,hp);p.bioHealAt=this.time;p.vox.swallowAt=this.time;this.critters.splice(i,1);if(e.kind==="grazer"&&!this.tutorial&&!this.labyrinth&&this.critters.filter(c=>c.kind==="grazer").length<10+this.zone)this.critters.push(this._mkCritter("grazer"));continue;}
+      if(p.weaponId==="vox"&&voxCanSwallow(p,e,(...args)=>this._lineClear(...args))){const hp=p.hp;this._eatCritter(e);voxHeal(p,hp);p.bioHealAt=this.time;p.vox.swallowAt=this.time;this.critters.splice(i,1);if(e.kind==="grazer"&&!this.debug&&!this.tutorial&&!this.labyrinth&&this.critters.filter(c=>c.kind==="grazer").length<10+this.zone)this.critters.push(this._mkCritter("grazer"));continue;}
       if (p.weaponId!=="vox" && this.zone<7 && !e.boss && !e.training && !e.guardianBrood && (e.kind!=="urchin"||e.mass<12) && e.mass < p.mass * eatMul) {
         const rr = maw * 0.6 + e.r * 0.6;
         if (dist2(p.x, p.y, e.x, e.y) < rr * rr) {
           this._eatCritter(e);
           this.critters.splice(i, 1);
-          if(e.kind==="grazer"&&!this.tutorial&&this.critters.filter(c=>c.kind==="grazer").length<10+this.zone)this.critters.push(this._mkCritter("grazer"));
+          if(e.kind==="grazer"&&!this.debug&&!this.tutorial&&this.critters.filter(c=>c.kind==="grazer").length<10+this.zone)this.critters.push(this._mkCritter("grazer"));
           continue;
         }
       }
@@ -1650,7 +1687,7 @@ export class Game {
   _nextDnaCost(){return dnaCost({nodes:(this.player.nodes||0)+(this.bankedMutationCount||0)});}
   _earnDnaMutation(){
     const p=this.player,cost=this._nextDnaCost();
-    if(this.tutorial&&!["collect","grow"].includes(this.tutorial.phase))return false;
+    if(this.debug||this.tutorial&&!["collect","grow"].includes(this.tutorial.phase))return false;
     if(p.dnaXP<cost||this.pendingEvolve||this.won||this.over||(!this.tutorial&&this.time<this.nextMutationAt))return false;
     p.dnaXP-=cost;this.music.chime("evolve");
     if(this.deferMutations&&!this.tutorial&&this.instrumentRun){
@@ -1692,7 +1729,7 @@ export class Game {
     m.apply(p);
     if(m.form){
       p.forms.push(m.id);p.form=formSummary(p);p.stage++;this.formRewardPending=false;this.formRewardClaimed=true;
-      this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this.ui.toast("Metamorphosis: "+m.name+" · Tier "+(m.level||1)+" · Anatomy retained"+(this.zone===7?" · Ascension":" · Dive unlocked!"));
+      this.music.chime("evolve");this._burst(p.x,p.y,"#c9ffeb",60,420);this.ui.toast("Metamorphosis: "+m.name+" · Tier "+(m.level||1)+" · Anatomy retained"+(this.debug?" · Practice form acquired":this.zone===7?" · Ascension":" · Dive unlocked!"));
     }else{
       p.muts.push(m);p.nodes++;p.mass+=2;this._finishDnaMutation();this._checkCollection();
       const newSynergies=synergies(p);
@@ -1700,7 +1737,7 @@ export class Game {
       this._recordDepthNode();
     }
     this._syncR(p);this.pendingEvolve=false;this.pendingChoices=null;this.ui.hud(this._hudState());
-    if(m.form&&this.zone===ZONE_SCORES.length-1)this._beginAscension();
+    if(!this.debug&&m.form&&this.zone===ZONE_SCORES.length-1)this._beginAscension();
   }
 
   _die() {

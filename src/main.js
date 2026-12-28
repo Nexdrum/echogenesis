@@ -1,9 +1,10 @@
+import {DEBUG_BANK,DEBUG_ENEMIES,isolatedDebugStorage,enterDebugProfile} from "./debug-arena.js";
 import {normalizePadLayout} from "./polyrhythm.js";
 import {ARCO_PAD_IDS,normalizeArcoLayout,loadArcoLayout,saveArcoLayout} from "./arco.js";
 /* FLUX wiring — menus, HUD, input, music visualizer. */
 import { FluxMusic, ZONE_SCORES } from "./audio.js";
 import {INSTRUMENTS,COMPONENTS,sequenceCapacity,sequencePositions,selectSequencePattern,canEnableSequenceNote,toggleSequenceNote,describeComponent,swapNotes,SEQUENCE_PITCH_CHOICES,sequencePitchSlot,sequenceDegree} from "./sequence.js";
-import { Game, WEAPONS, startingWeapons } from "./game.js";
+import { Game, WEAPONS, startingWeapons, DEPTH_SPECIES } from "./game.js";
 import { MetaProgress, hardModeUnlocked, instrumentUnlocked, META_CATALOG, SLOT_ACHIEVEMENTS, weaponSlotCapacity, MAX_WEAPON_SLOTS } from "./meta.js";
 import { TwinStickControls, bindChoiceButton } from "./input.js";
 import { GameOptions, THEMES, resolveTheme } from "./themes.js";
@@ -14,7 +15,7 @@ import {startStudioIntro,playStudioCue,stopStudioCue} from "./studio.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("gameCanvas");
 const music = new FluxMusic();
-let storage=null;try{storage=window.localStorage;}catch{}const meta=new MetaProgress(storage);const options=new GameOptions(storage);
+let storage=null;try{storage=isolatedDebugStorage(window.localStorage);}catch{}const meta=new MetaProgress(storage);const options=new GameOptions(storage);
 
 let selectedInstrument="cornu";let hardSelected=false;let arcoLayouts=loadArcoLayout(storage);let padLayouts;try{padLayouts=normalizePadLayout(JSON.parse(storage?.getItem("echogenesis.pads.v1")||"null"));}catch{padLayouts=normalizePadLayout(null);}let lastHud = 0, lastInventory="",lastLoadout="",replacement=null;
 const ui = {
@@ -42,14 +43,14 @@ const ui = {
     [...pips.children].forEach((el, i) => el.classList.toggle("on", i < s.stage));
     // depth pressure readout
     const mm = Math.floor(s.depthTime / 60), ss = Math.floor(s.depthTime % 60).toString().padStart(2, "0");
-    $("pressLv").textContent = s.labyrinth?(s.labyrinth.locked?s.labyrinth.remaining+" HOSTILES":"OPEN"):s.tutorial?"PRACTICE":s.overpressure>0?`CRITICAL ${mm}:${ss}`:s.pressure > 0 ? `P ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `P 0 · ${mm}:${ss}`;
+    $("pressLv").textContent = s.labyrinth?(s.labyrinth.locked?s.labyrinth.remaining+" HOSTILES":"OPEN"):s.debug?"DEBUG":s.tutorial?"PRACTICE":s.overpressure>0?`CRITICAL ${mm}:${ss}`:s.pressure > 0 ? `P ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `P 0 · ${mm}:${ss}`;
     $("pressBar").style.width = `${s.labyrinth?(s.labyrinth.locked?100:0):Math.min(100, (s.pressure / s.maxPressure) * 100)}%`;
     $("pressBar").classList.toggle("hot", s.pressure >= 3);
     $("keyEl").textContent = `♪ ${s.key}`;
     $("wpnEl").textContent=s.weapon;renderWeaponSlots(s.weaponSlots);
     $("healthBar").style.width=(100*s.hp/s.maxHp)+"%";
     $("healthText").textContent="HP "+Math.ceil(s.hp)+"/"+s.maxHp;
-    $("objective").textContent=s.postAscension?"ASCENSION · CHOOSE A PORTAL":s.labyrinth?s.labyrinth.objective:s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":"Grow → guardian";
+    $("objective").textContent=s.postAscension?"ASCENSION · CHOOSE A PORTAL":s.labyrinth?s.labyrinth.objective:s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":s.debug?"SANDBOX · Pause for controls":"Grow → guardian";
     $("bossWrap").hidden=!s.bossName;
     $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";$("bossBar").hidden=s.bossPhase!==null&&s.bossPhase!==undefined;const phases=$("bossPhases");phases.hidden=!$("bossBar").hidden;if(!phases.hidden){[...phases.children].forEach((bar,i)=>{bar.classList.toggle("active",i===s.bossPhase);bar.firstElementChild.style.width=(i<s.bossPhase?0:i===s.bossPhase?100*s.bossHp/s.bossMaxHp:100)+"%";});$("bossPhaseLabel").textContent="ARCHITECT · "+["I","II","III"][s.bossPhase]+" · "+Math.ceil(s.bossHp).toLocaleString()+" / "+s.bossMaxHp.toLocaleString();}else $("bossPhaseLabel").textContent="";
     $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
@@ -106,11 +107,12 @@ const ui = {
 };
 
 const game = new Game(canvas, music, ui, meta);
-let bankedUpgradeSession=false;
+let bankedUpgradeSession=false,restoreDebugProfile=null;
+function leaveDebugProfile(){if(restoreDebugProfile){restoreDebugProfile();restoreDebugProfile=null;}game.debug=null;}
 function applyOptions(){
  const theme=resolveTheme(options.values.theme);
  document.documentElement.dataset.theme=theme.visual;
- game.theme=theme;game.deferMutations=options.values.upgradeMode==="passive";music.setTheme(theme.id);
+ game.theme=theme;game.deferMutations=options.values.upgradeMode==="passive";music.setTheme(theme.id);if(game.debug)game.debugSoundtrack();
  music.setVolumes(options.values.musicVolume,options.values.sfxVolume);
  syncMenuTheme(document,theme);
 }
@@ -206,7 +208,7 @@ function togglePause() {
   if (!game.running || game.over || (game.won&&!game.postAscension) || game.pendingEvolve) return;
   game.paused = !game.paused;resetSteering();music.setBossTell(0);
   $("pauseOverlay").hidden = !game.paused;$("pauseSequence").hidden=!game.instrumentRun;
-  $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";
+  $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";if(game.paused&&game.debug)syncDebugControls();
 }
 
 function renderLabMap(map){
@@ -256,7 +258,7 @@ function showStartingWeapons(tutorial=false){
 }
 $("startingWeaponRandom").onclick=()=>{selectedInstrument="cornu";beginGame(practiceSelection,"cornu",true);};
 $("startingWeaponBack").onclick=()=>{$("startingWeaponOverlay").hidden=true;returnToMenu();};
-function beginGame(tutorial=false,initialWeapon=null,confirmed=false) {
+function beginGame(tutorial=false,initialWeapon=null,confirmed=false,debug=false) {
   tutorial=tutorial===true;
   if(!confirmed){showStartingWeapons(tutorial);return;}
   $("startingWeaponOverlay").hidden=true;
@@ -270,7 +272,7 @@ function beginGame(tutorial=false,initialWeapon=null,confirmed=false) {
   $("pauseOverlay").hidden = true;
   game.paused = false;
   replacement=null;$("replacementActions").hidden=true;$("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
-  bankedUpgradeSession=false;game.start(0,tutorial,initialWeapon||selectedInstrument,false);renderWeaponSlots(game._hudState().weaponSlots);
+  bankedUpgradeSession=false;leaveDebugProfile();if(debug)restoreDebugProfile=enterDebugProfile(meta);game.start(0,tutorial,initialWeapon||selectedInstrument,false,debug);$("debugPauseControls").hidden=!debug;renderWeaponSlots(game._hudState().weaponSlots);
   if(!tutorial)ui.toast(game.player.weaponId==="vox"?"Swim to aim · hold right stick to sing · up/down opens mouth · left/right shapes vowel":game.player.weaponId==="arco"?"Swim and hold to bow · tap at rest or when the bow runs out":game.player.weaponId==="polyrhythm"?"Swim anywhere · tap Kick and Snare to grow colonies":"Left stick: swim · Right stick: aim and attack");
 }
 
@@ -279,7 +281,7 @@ bindChoiceButton($("deferMutationBtn"),()=>{if(game.closeBankedMutation()){banke
 $("playBtn").onclick=()=>{hardSelected=false;beginGame(false);};
 $("hardPlayBtn").onclick=()=>{if(hardModeUnlocked(meta.profile)){hardSelected=true;beginGame(false);}};
 $("arcoPlayBtn").onclick=()=>{if(hardModeUnlocked(meta.profile)){hardSelected="arco";beginGame(false);}};
-$("retryBtn").onclick=()=>beginGame(false,selectedInstrument,true);
+$("retryBtn").onclick=()=>beginGame(false,selectedInstrument,true,!!game.debug);
 
 $("tutorialBtn").onclick=()=>{hardSelected=false;beginGame(true);};
 $("tutorialStartBtn").onclick=()=>beginGame(false);
@@ -288,7 +290,7 @@ $("tutorialAgainBtn").onclick=()=>showStartingWeapons(true);
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){stopStudioCue(music);bankedUpgradeSession=false;stopSequencePreview();sequenceEdit=null;$("startingWeaponOverlay").hidden=true;$("sequenceOverlay").hidden=true;$("tutorialBeat").hidden=true;replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
+function returnToMenu(){leaveDebugProfile();$("debugPauseControls").hidden=true;stopStudioCue(music);bankedUpgradeSession=false;stopSequencePreview();sequenceEdit=null;$("startingWeaponOverlay").hidden=true;$("sequenceOverlay").hidden=true;$("tutorialBeat").hidden=true;replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
 $("quitBtn").onclick=returnToMenu;
 $("labWinMenuBtn").onclick=returnToMenu;
 $("exportSave").onclick=()=>{const el=$("saveText");el.value=meta.exportBackup();el.focus();el.select();$("saveStatus").textContent="Copy this text and store it privately."};
@@ -368,6 +370,27 @@ addEventListener("keydown",e=>{if(!e.repeat&&["1","2","3"].includes(e.key)&&canP
  $("sequencePatternToggle").onclick=()=>{if(!sequenceEdit)return;stopSequencePreview();if(selectSequencePattern(game.player,meta.profile,(game.player.sequencePattern||1)===1?2:1)){sequenceEdit.index=null;sequenceEdit.move=null;drawSequenceEditor();}};
  $("sequenceMeasureToggle").onclick=()=>{if(!sequenceEdit||!sequencePositions(meta.profile).some(i=>i>=16))return;game.player.secondMeasureEnabled=game.player.secondMeasureEnabled===false;drawSequenceEditor();};
  $("sequenceBack").onclick=closeSequence;$("pauseSequence").onclick=()=>openSequence();$("evolveSequence").onclick=()=>openSequence(null,game.pendingSecret?"secret":game.pendingChoices?.some(m=>m.form)?"form":"mutation");
+
+// Branch-only controls in the existing pause overlay.
+function debugOptions(id,items){$(id).replaceChildren(...items.map(([value,label])=>{const o=document.createElement("option");o.value=value;o.textContent=label;return o;}));}
+debugOptions("debugCharacter",INSTRUMENTS.map(x=>[x.id,x.name]));
+debugOptions("debugTheme",THEMES.map(x=>[x.id,x.name]));
+debugOptions("debugEnemy",[...DEBUG_ENEMIES,...DEPTH_SPECIES.map(x=>x.id)].map(x=>[x,x[0].toUpperCase()+x.slice(1)]));
+debugOptions("debugBoss",SLOT_ACHIEVEMENTS.filter(x=>x.id.startsWith("flawless-")).map((x,i)=>[i,x.name.replace("Flawless · ","")]));
+debugOptions("debugComponent",COMPONENTS.map(x=>[x.id,x.name]));
+function syncDebugControls(){if(!game.debug)return;$("debugPauseControls").hidden=false;$("debugCharacter").value=game.player.weaponId;$("debugTheme").value=options.values.theme;$("debugSoundtrack").value=game.debug.soundtrack;$("debugHealth").checked=game.debug.infiniteHealth;$("debugAutoSpawn").checked=game.debug.autoSpawn;$("debugStatus").textContent=game.critters.filter(e=>e.mass>0).length+" living enemies · "+game.bankedMutationCount+" saved upgrades"+(game.boss?" · Guardian active":"");}
+$("debugPlayBtn").onclick=()=>{hardSelected=false;selectedInstrument="cornu";beginGame(false,selectedInstrument,true,true);};
+$("debugCharacter").onchange=()=>{if(game.debugSwitchCharacter($("debugCharacter").value)){selectedInstrument=game.player.weaponId;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}syncDebugControls();};
+$("debugTheme").onchange=()=>{if(!game.debug)return;options.update({theme:$("debugTheme").value});applyOptions();syncDebugControls();};
+$("debugSoundtrack").onchange=()=>{game.debugSoundtrack(Number($("debugSoundtrack").value));syncDebugControls();};
+$("debugHealth").onchange=()=>{if(!game.debug)return;game.debug.infiniteHealth=$("debugHealth").checked;if(game.debug.infiniteHealth)game.player.hp=game.player.maxHp;syncDebugControls();};
+$("debugAutoSpawn").onchange=()=>{if(game.debug)game.debug.autoSpawn=$("debugAutoSpawn").checked;syncDebugControls();};
+$("debugSpawn").onclick=()=>{game.debugSpawn($("debugEnemy").value,Number($("debugCount").value));syncDebugControls();};
+$("debugSpawnBoss").onclick=()=>{if(!game.debugSpawnBoss(Number($("debugBoss").value)))$("debugStatus").textContent="Defeat or clear the current guardian first.";else syncDebugControls();};
+$("debugClear").onclick=()=>{if(!game.debug)return;game.debug.autoSpawn=false;game.debugClearArena();syncDebugControls();};
+$("debugRefill").onclick=()=>{if(!game.debug)return;game.bankedMutationCount=DEBUG_BANK;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);syncDebugControls();};
+$("debugReset").onclick=()=>{if(game.debug)beginGame(false,game.player.weaponId,true,true);};
+$("debugApplyComponent").onclick=()=>{if(!game.debug||game.pendingEvolve)return;game.paused=false;$("pauseOverlay").hidden=true;$("pauseBtn").textContent="⏸ pause";bankedUpgradeSession=false;if(game.debugComponent($("debugComponent").value)){openSequence(game.pendingChoices[0],"mutation");}else{game.paused=true;$("pauseOverlay").hidden=false;}};
 
 // Only reveal the initialized menu after the one-shot studio presentation.
 startStudioIntro(document,music);
