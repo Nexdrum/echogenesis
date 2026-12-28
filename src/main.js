@@ -378,7 +378,7 @@ debugOptions("debugTheme",THEMES.map(x=>[x.id,x.name]));
 debugOptions("debugEnemy",[...DEBUG_ENEMIES,...DEPTH_SPECIES.map(x=>x.id)].map(x=>[x,x[0].toUpperCase()+x.slice(1)]));
 debugOptions("debugBoss",SLOT_ACHIEVEMENTS.filter(x=>x.id.startsWith("flawless-")).map((x,i)=>[i,x.name.replace("Flawless · ","")]));
 debugOptions("debugComponent",COMPONENTS.map(x=>[x.id,x.name]));
-function syncDebugControls(){if(!game.debug)return;$("debugPauseControls").hidden=false;$("debugCharacter").value=game.player.weaponId;$("debugTheme").value=options.values.theme;$("debugSoundtrack").value=game.debug.soundtrack;$("debugHealth").checked=game.debug.infiniteHealth;$("debugAutoSpawn").checked=game.debug.autoSpawn;$("debugStatus").textContent=game.critters.filter(e=>e.mass>0).length+" living enemies · "+game.bankedMutationCount+" saved upgrades"+(game.boss?" · Guardian active":"");}
+function syncDebugControls(){if(!game.debug)return;$("debugPauseControls").hidden=false;$("debugCharacter").value=game.player.weaponId;$("debugTheme").value=options.values.theme;$("debugSoundtrack").value=game.debug.soundtrack;$("debugHealth").checked=game.debug.infiniteHealth;$("debugAutoSpawn").checked=game.debug.autoSpawn;$("debugStatus").textContent=game.critters.filter(e=>e.mass>0).length+" living enemies · "+game.bankedMutationCount+" saved upgrades"+(game.boss?" · Guardian active":"");$("debugAudioStats").textContent="Audio late recoveries: "+(music.audioLateRecoveries||0)+" · Worst: "+(music.audioWorstLateMs||0)+" ms · Scheduler errors: "+(music.audioScheduleErrors||0);}
 $("debugPlayBtn").onclick=()=>{hardSelected=false;selectedInstrument="cornu";beginGame(false,selectedInstrument,true,true);};
 $("debugCharacter").onchange=()=>{if(game.debugSwitchCharacter($("debugCharacter").value)){selectedInstrument=game.player.weaponId;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}syncDebugControls();};
 $("debugTheme").onchange=()=>{if(!game.debug)return;options.update({theme:$("debugTheme").value});applyOptions();syncDebugControls();};
@@ -388,6 +388,7 @@ $("debugAutoSpawn").onchange=()=>{if(game.debug)game.debug.autoSpawn=$("debugAut
 $("debugSpawn").onclick=()=>{game.debugSpawn($("debugEnemy").value,Number($("debugCount").value));syncDebugControls();};
 $("debugSpawnBoss").onclick=()=>{if(!game.debugSpawnBoss(Number($("debugBoss").value)))$("debugStatus").textContent="Defeat or clear the current guardian first.";else syncDebugControls();};
 $("debugClear").onclick=()=>{if(!game.debug)return;game.debug.autoSpawn=false;game.debugClearArena();syncDebugControls();};
+$("debugResetAudio").onclick=()=>{music.audioLateRecoveries=0;music.audioWorstLateMs=0;music.audioScheduleErrors=0;syncDebugControls();};
 $("debugRefill").onclick=()=>{if(!game.debug)return;game.bankedMutationCount=DEBUG_BANK;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);syncDebugControls();};
 $("debugReset").onclick=()=>{if(game.debug)beginGame(false,game.player.weaponId,true,true);};
 $("debugApplyComponent").onclick=()=>{if(!game.debug||game.pendingEvolve)return;game.paused=false;$("pauseOverlay").hidden=true;$("pauseBtn").textContent="⏸ pause";bankedUpgradeSession=false;if(game.debugComponent($("debugComponent").value)){openSequence(game.pendingChoices[0],"mutation");}else{game.paused=true;$("pauseOverlay").hidden=false;}};

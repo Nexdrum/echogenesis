@@ -300,7 +300,7 @@ export class Game {
   debugClearArena(){
     if(!this.debug)return false;
     this.critters=[];this.foods=[];this.shots=[];this.enemyShots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.gates=[];this.boss=null;this.depthNodes=0;this.bossesSpawned=0;this.bossesDefeated=0;this.formRewardPending=false;this.formRewardClaimed=false;this.spawnClock=0;
-    this.arco.waves=[];if(this.player.vox){this.player.vox.waves=[];this.player.vox.prey=[];}if(this.poly)this.poly.waves=[];this.music.setBoss(false);this.music.setBossTell?.(0);return true;
+    if(this.arco)this.arco.waves=[];if(this.player.vox){this.player.vox.waves=[];this.player.vox.prey=[];}if(this.poly)this.poly.waves=[];this.music.setBoss(false);this.music.setBossTell?.(0);return true;
   }
   debugSpawn(kind,count=1){
     if(!this.debug||!DEBUG_ENEMIES.concat(DEPTH_SPECIES.map(e=>e.id)).includes(kind)||this.pendingEvolve)return 0;
