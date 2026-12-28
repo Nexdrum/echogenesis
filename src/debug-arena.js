@@ -1,7 +1,7 @@
 // Debug branch only. Practice uses an isolated temporary profile.
 import {META_CATALOG,SLOT_ACHIEVEMENTS,normalizeProfile} from "./meta.js";
 export const DEBUG_BANK=999;
-export const DEBUG_ENEMIES=["grazer","hunter","lancer","urchin","mite","leviathan","skitter","burster","leech","bulwark","harrier","brood","mimic"];
+export const DEBUG_ENEMIES=["grazer","hunter","lancer","urchin","mite","leviathan","pressuretank","skitter","burster","leech","bulwark","harrier","brood","mimic"];
 export const DEBUG_CHARACTERS=["cornu","polyrhythm","arco","vox"];
 export function debugSettings(){return {infiniteHealth:true,autoSpawn:false,soundtrack:0};}
 export function debugProfile(){return normalizeProfile({unlocked:META_CATALOG.map(m=>m.id),achievements:SLOT_ACHIEVEMENTS.map(m=>m.id),wins:1,labyrinthWins:1});}

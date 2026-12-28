@@ -546,7 +546,7 @@ export function drawEvolvedOrganism(c,p,t,beat=0,theme,outline=null){
 // mutation organs or facial features. Shape, tissue layering and movement
 // identify the species even when their hues coincide.
 export const ENEMY_BODY_TYPES={
- grazer:"filter-sac",hunter:"split-predator",lancer:"boring-dart",urchin:"thorn-shell",mite:"microbe",leviathan:"ribbed-giant",
+ grazer:"filter-sac",hunter:"split-predator",lancer:"boring-dart",urchin:"thorn-shell",mite:"microbe",leviathan:"ribbed-giant",pressuretank:"mantled-pressure-beast",
  skitter:"dart-fins",burster:"burst-vesicle",leech:"siphon-worm",bulwark:"shield-laminate",harrier:"gliding-kite",brood:"brood-chamber",mimic:"folded-lure",
  sunskater:"solar-sails",veilfin:"veil-wings",bloomspore:"spore-flower",tidebell:"bell-membrane",choralisk:"acoustic-chambers",ventwyrm:"thermal-segments",prismback:"prism-armor",voidsnare:"capture-net",
  "lab-crawler":"jointed-crawler","lab-splitter":"cleaving-lobes","lab-tunneler":"drill-coil","lab-turret":"fixed-nozzle","lab-symbiont":"exchange-fronds","lab-chorister":"fluted-organ","lab-fragment":"torn-fragment","lab-organ":"rooted-organ","lab-carapace":"overlapping-shields","lab-mine":"charged-mine","lab-leech":"hooked-siphon","lab-orbiter":"orbiting-vesicles","lab-sniper":"long-capillary","lab-spawner":"nursery-lattice",
@@ -585,6 +585,7 @@ export function drawEnemyOrganism(c,e,t,beat=0,theme){
  case "thorn-shell":{around(11,i=>poly([[.55,-.16],[1.02,-.18],[1.32+.08*Math.sin(i*2),0],[.98,.15],[.55,.16]],.32));oval(0,0,.83,.80,0,.36);ring(0,0,.61,.58,.045);around(6,i=>curve(.22,0,.48,-.15,.78,0,.50,.028));aperture(0,0,.18,.17);break;}
  case "microbe":{body(.67,-.67,.54,1);around(9,i=>curve(.47,0,.74,.10*Math.sin(phase+i),.86,.11*Math.sin(phase+i+.8),.55,.023));curve(-.35,-.15,-.12,.38,.40,.05,.51,.065);break;}
  case "ribbed-giant":{body(1.03,-1.18,.90,.72);flank(s=>fin(s,.20,-1.33,1.08,.08));gills(.35,.57,5,1.04);aperture(.51,0,.26,.34);curve(-.94,0,-.38,.16,.21,0,.52,.065);break;}
+ case "mantled-pressure-beast":{body(.90,-1.03,.97,.83);flank(s=>{for(let j=0;j<3;j++){const x=.42-j*.43;oval(x,s*.57,.32,.37,s*.14,.28,(h+12)%360);curve(x-.13,s*.32,x+.17,s*.63,x-.16,s*.89,.58,.05);fin(s,x-.08,x-.45,1.03,.025*swim);}});oval(-.10,0,.69,.58,0,.25);ring(-.10,0,.53,.45,.055,.68);aperture(.65,0,.18,.31);gills(.39,.41,4,.78);curve(-.77,0,-.22,.17,.44,0,.65,.065);break;}
  case "dart-fins":{body(.99,-.76,.34,.30);flank(s=>{poly([[.05,s*.20],[-.44,s*.83],[-.69,s*.30],[-.93,s*.11]],.26);curve(.02,s*.18,-.38,s*.44,-.65,s*.30,.48,.021);});curve(-.65,0,.12,0,.83,0,.65,.036);break;}
  case "burst-vesicle":{around(7,i=>vesicle(.64+.035*pulse,0,.32,.21));oval(0,0,.67,.68,0,.30);ring(0,0,.43+.09*tell,.43+.09*tell,.045,.55);around(7,i=>spoke(.18,0,.84,0,.025));aperture(0,0,.12,.12);break;}
  case "siphon-worm":{for(let i=5;i>=0;i--){const x=.32-i*.27,y=Math.sin(phase-i*.62)*.09*(i/5),sz=.40-i*.045;oval(x,y,.26,sz,0,.31);if(i<5)curve(x-.11,y-sz*.75,x+.06,y,x-.11,y+sz*.75,.46,.025);}aperture(.51,0,.20,.31);ring(.51,0,.26,.36,.045);break;}
