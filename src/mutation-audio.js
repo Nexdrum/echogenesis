@@ -41,20 +41,26 @@ export function mutationEnvelope(p,t,duration,peak,attack,fx,slot,floor=.001){
   set(p,floor,end);
  }
 }
-export function mutationPitch(param,hz,t,span,fx,glide=false){
+export function mutationPitch(param,hz,t,span,fx,glide=false,min=10){
  if(!param)return;
- if(fx.tether){param.cancelScheduledValues?.(t);set(param,hz,t);exp(param,Math.max(10,hz*2**(-3*fx.tether/12)),t+span*.68);ramp(param,hz,t+span*.98);}
+ if(fx.tether){param.cancelScheduledValues?.(t);set(param,hz,t);exp(param,Math.max(min,hz*2**(-3*fx.tether/12)),t+span*.68);ramp(param,hz,t+span*.98);}
  else if(glide){param.cancelScheduledValues?.(t);target(param,hz,t,.012);}else set(param,hz,t);
 }
 // Shared, bounded stereo room returns (two sizes, lazily allocated) and
 // a tempo-synchronized feedback delay per combat/preview destination.
-const spaces=new WeakMap();
+const spaces=new WeakMap(),roomBuffers=new WeakMap();
 function space(c,out){let map=spaces.get(c);if(!map){map=new Map();spaces.set(c,map);}let s=map.get(out);if(!s){s={nodes:[],out};map.set(out,s);}return s;}
 function room(c,s,key,duration){
  if(s[key])return s[key];if(!c.createConvolver||!c.createBuffer)return null;
- const conv=c.createConvolver(),g=c.createGain(),rate=Math.min(24000,c.sampleRate||44100),len=Math.max(1,Math.round(rate*duration)),buf=c.createBuffer(2,len,rate);
- let seed=key==="small"?12345:67890;
- for(let ch=0;ch<2;ch++){const data=buf.getChannelData(ch);for(let i=0;i<len;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=i/len;data[i]=(seed/4294967296*2-1)*Math.pow(1-x,3)*Math.min(1,i/(rate*.009));}}
+ const conv=c.createConvolver(),g=c.createGain(),rate=c.sampleRate||44100;
+ // ConvolverNode requires an impulse at its own context sample rate.
+ // Reuse each immutable impulse in both combat and editor previews.
+ let bank=roomBuffers.get(c);if(!bank){bank=new Map();roomBuffers.set(c,bank);}
+ let buf=bank.get(key);
+ if(!buf){const len=Math.max(1,Math.round(rate*duration));buf=c.createBuffer(2,len,rate);let seed=key==="small"?12345:67890;
+  for(let ch=0;ch<2;ch++){const data=buf.getChannelData(ch);for(let i=0;i<len;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const decay=1-i/len;data[i]=(seed/4294967296*2-1)*decay*decay*decay*Math.min(1,i/(rate*.009));}}
+  bank.set(key,buf);
+ }
  conv.buffer=buf;g.gain.value=.75;conv.connect(g);g.connect(s.out);s.nodes.push(conv,g);return s[key]=conv;
 }
 function echo(c,s,period,t){
@@ -98,7 +104,7 @@ function ring(c,r,fx,t){if(!r.ring)return;
  }
  if(r.ringDepth){target(r.ringDepth.gain,fx.arc*.7,t,.008);target(r.ring.gain,1-fx.arc*.55,t,.008);}
 }
-function send(c,r,key,dest,value,t){if(!dest)return;let g=r.sends[key];if(!g){g=c.createGain();g.gain.value=0;r.output.connect(g);g.connect(dest);r.nodes.push(g);r.sends[key]=g;}target(g.gain,value,t,.009);}
+function send(c,r,key,dest,value,t){if(!dest)return;let g=r.sends[key];if(!g&&!value)return;if(!g){g=c.createGain();g.gain.value=0;r.output.connect(g);g.connect(dest);r.nodes.push(g);r.sends[key]=g;}target(g.gain,value,t,.009);}
 export function scheduleMutationRack(m,r,fx,t,span,period,transient=false){
  if(!r)return;const c=m.ctx,now=Math.max(t,c.currentTime||0),end=now+span;
  if(r.bass?.gain)target(r.bass.gain,fx.impact*9,now);if(r.treble?.gain)target(r.treble.gain,fx.pierce*8,now);

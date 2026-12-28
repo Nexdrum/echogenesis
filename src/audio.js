@@ -814,7 +814,7 @@ export class FluxMusic {
       if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=mutationDriveCurve(mod.drive,3);lp.connect(sh);sh.connect(gain);nodes.push(sh);}else lp.connect(gain);
       mutationEnvelope(gain.gain,t,duration,Math.max(.0002,peak*volume*POLY_COLONY_MIX_GAIN),.002,fx,slot,.0001);gain.connect(out);
       const rack=mutationRack(this,gain,out,fx);scheduleMutationRack(this,rack,fx,t,slot,period,true);
-      const sources=[];let live=0;const source=(rate,mix,delay)=>{const src=c.createBufferSource(),level=c.createGain();src.buffer=buffer;src.playbackRate.value=rate;level.gain.value=mix;src.connect(level);level.connect(hp);nodes.push(src,level);live++;src.onended=()=>{if(--live===0){finishMutationRack(rack,c.currentTime);disposeMutationNodes(nodes);}};src.start(t+delay);src.stop(t+duration+.025);sources.push(src);};
+      const sources=[];let live=0;const source=(rate,mix,delay)=>{const src=c.createBufferSource(),level=c.createGain();src.buffer=buffer;src.playbackRate.value=rate;if(fx.tether)mutationPitch(src.playbackRate,rate,t+delay,Math.min(duration,slot),fx,false,.1);level.gain.value=mix;src.connect(level);level.connect(hp);nodes.push(src,level);live++;src.onended=()=>{if(--live===0){finishMutationRack(rack,c.currentTime);disposeMutationNodes(nodes);}};src.start(t+delay);src.stop(t+duration+.025);sources.push(src);};
       const chorus=mod.chorus*.28;source(1/mod.tail,1-chorus,0);if(chorus>.005)source((fx.parasite||fx.harmonic?mod.ratio:1.008)/mod.tail,chorus,.009);
       return ()=>{for(const src of sources)try{src.stop(c.currentTime);}catch{}};
     }catch(error){if(!this.polyCymbalError){this.polyCymbalError=String(error);console.warn("Polyrhythm cymbal",error);}}

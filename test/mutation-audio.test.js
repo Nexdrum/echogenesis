@@ -44,3 +44,17 @@ test("sustained rack grows only for new traits, schedules once per slot and reus
  sustainMutation(m,v,src,out,mutationFX(null),null,{...e,id:4},1.375);assert.equal(v.mutationRack.bass.gain.value,0);assert.equal(v.mutationRack.ringDepth.gain.value,0);
  finishMutationRack(v.mutationRack,2);assert.ok(v.mutationRack.nodes.every(n=>n.connections.size===0));
 });
+
+test("room impulses match the context sample rate and are shared by combat and preview",()=>{
+ const {m,c,out,node}=fixture();c.sampleRate=48000;let made=0;
+ c.createBuffer=(channels,len,rate)=>{assert.equal(rate,c.sampleRate);made++;const data=Array.from({length:channels},()=>new Float32Array(len));return {sampleRate:rate,getChannelData:i=>data[i]};};
+ const fx=mutationFX({resonance:1,refraction:1}),src=node();src.connect(out);
+ const a=mutationRack(m,src,out,fx);scheduleMutationRack(m,a,fx,1,.125,.5,true);
+ assert.equal(made,2);const preview=node(),ps=node();ps.connect(preview);const b=mutationRack(m,ps,preview,fx);scheduleMutationRack(m,b,fx,1,.125,.5,true);
+ assert.equal(made,2);assert.equal(a.sends.small.connections.values().next().value.buffer,b.sends.small.connections.values().next().value.buffer);
+ disposeMutationSpace(c,preview);disposeMutationSpace(c,out);
+});
+test("Tether can bend unpitched sample playback without clamping its rate to an oscillator frequency",()=>{
+ const {events,param}=fixture(),p=param();mutationPitch(p,1,1,.1,mutationFX({pull:1}),false,.1);
+ assert.ok(events.some(e=>e[0]===p&&e[1]==="exp"&&e[2]>0&&e[2]<1));assert.equal(p.value,1);
+});
