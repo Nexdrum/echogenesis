@@ -7,7 +7,7 @@ const C=NURSERY_WORLD/2,TAU=Math.PI*2;
 export const NURSERY_START=SANCTUARY_START;
 export const NURSERY_SANCTUARY=MUSIC_ROOM;
 export const NURSERY_VORTEX={x:1125,y:2220,r:90,whirlpool:true,born:-2};
-export const NURSERY_RESIDENTS=INSTRUMENTS.map((w,i)=>({...w,x:ORGANISM_ROOM.x+(i%2===0?-123:123),y:ORGANISM_ROOM.y+(i<2?-82:82)}));
+export const NURSERY_RESIDENTS=INSTRUMENTS.map((w,i)=>({...w,x:ORGANISM_ROOM.x+(i%2===0?-108:108),y:ORGANISM_ROOM.y+(i<2?-74:74)}));
 export const NURSERY_THEMES=THEMES.map((t,i)=>({...t,x:MUSIC_ROOM.x-162+i%4*108,y:MUSIC_ROOM.y-120+Math.floor(i/4)*53,w:100,h:43}));
 export const NURSERY_SEQUENCE={x:MUSIC_ROOM.x,y:MUSIC_ROOM.y+55,w:416,h:64};
 export const NURSERY_STORAGE="echogenesis.nursery-sequences.v1";
@@ -52,7 +52,7 @@ export function drawNurseryStations(c,p,time,hue,unlocked,drawResident,themeId,c
  if(!embedded){label("LIVING SEQUENCE",C,MUSIC_ROOM.y+12,15);
  for(let bar=0;bar<bars;bar++)for(let j=0;j<16;j++){const n=seq[bar*16+j],x=s.x-s.w/2+j*cell+2,y=s.y-s.h/2+bar*s.h/bars+2,h=s.h/bars-5;c.fillStyle=ink(n?.enabled?55:22,n?.enabled?.85:.6);c.strokeStyle=ink(72,.55);c.lineWidth=1;c.beginPath();c.roundRect(x,y,cell-4,h,4);c.fill();c.stroke();if(n?.enabled&&["cornu","vox"].includes(p.weaponId))label(String((n.pitch||0)+1),x+(cell-4)/2,y+h/2+4,11);}
  }c.restore();c.save();c.globalAlpha=.3+.7*(lights.organisms||0);
- for(const r of NURSERY_RESIDENTS){if(!unlocked(r.id))continue;const active=r.id===p.weaponId;c.strokeStyle=ink(active?83:60,active?.63:.40);c.fillStyle=ink(38,.12);c.lineWidth=2;c.beginPath();c.ellipse(r.x,r.y,60,45,0,0,TAU);c.fill();c.stroke();if(!active)drawResident(c,r,time);label(r.name+(active?" · YOU":""),r.x,r.y+65,17);if(!active&&lights.organisms>.65)label("Tap to inhabit",r.x,r.y+82,12);}
+ for(const r of NURSERY_RESIDENTS){if(!unlocked(r.id))continue;const active=r.id===p.weaponId;c.strokeStyle=ink(active?83:60,active?.63:.40);c.fillStyle=ink(38,.12);c.lineWidth=2;c.beginPath();c.ellipse(r.x,r.y,60,45,0,0,TAU);c.fill();c.stroke();if(!active)drawResident(c,r,time);label(r.name+(active?" · YOU":""),r.x,r.y+52,15);if(!active&&lights.organisms>.65)label("Tap to inhabit",r.x,r.y+66,11);}
  c.restore();
 }
 

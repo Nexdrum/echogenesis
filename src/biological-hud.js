@@ -6,15 +6,16 @@ export function biologicalState(p,{cost=1,nodes=0,stages=4,pressure=0,maxPressur
 }
 export function phaseVitality(e){if(!e?.architect)return [vitality(e)];const phase=clamp(Math.floor(num(e.labPhase)),0,2);return Array.from({length:3},(_,i)=>i<phase?0:i===phase?vitality(e):1);}
 const ellipse=(c,x,y,rx,ry,a=0)=>{c.beginPath();c.ellipse(x,y,rx,ry,a,0,TAU);};
-function sac(c,x,y,rx,ry,f,hue,time,a=0,critical=false){
+export function vitalFillAxis(id){return id==="cornu"||id==="vox"?Math.PI/2:0;}
+function sac(c,x,y,rx,ry,f,hue,time,a=0,critical=false,fillAxis=a){
  f=clamp(f);c.save();c.translate(x,y);c.rotate(a);
  ellipse(c,0,0,rx,ry);c.fillStyle="rgba(8,21,25,.68)";c.fill();c.strokeStyle="hsla("+hue+" 62% 74% / .57)";c.lineWidth=.028;c.stroke();
  if(f>0){
   c.save();ellipse(c,0,0,rx*.87,ry*.87);c.clip();
   c.fillStyle="hsla("+hue+" 78% 61% / "+(critical?.66+.21*Math.sin(time*8):.78)+")";
-  const height=ry*1.74*f;c.fillRect(-rx,-(-ry*.87+height),rx*2,height);
+  const delta=fillAxis-a,extent=.87*Math.hypot(rx*Math.sin(delta),ry*Math.cos(delta)),span=.87*Math.hypot(rx*Math.cos(delta),ry*Math.sin(delta)),height=extent*2*f;c.rotate(delta);c.fillRect(-span,extent-height,span*2,height);
   // A bright fluid meniscus gives continuous feedback even in a partially filled organ.
-  c.strokeStyle="hsla("+hue+" 91% 88% / .8)";c.lineWidth=.022;c.beginPath();c.moveTo(-rx,ry*.87-height);c.lineTo(rx,ry*.87-height);c.stroke();c.restore();
+  c.strokeStyle="hsla("+hue+" 91% 88% / .8)";c.lineWidth=.022;c.beginPath();c.moveTo(-span,extent-height);c.lineTo(span,extent-height);c.stroke();c.restore();
  }
  c.restore();
 }
@@ -31,8 +32,8 @@ export function drawPlayerVitalOrgans(c,p,state,time=0,axis=0,beat=0){
  const a=poly?0:arco?num(axis)+Math.PI/2:p.weaponId==="vox"?num(p.face):num(p.bodyRig?.angle,num(p.face));
  c.save();c.globalCompositeOperation="source-over";c.translate(p.x,p.y);c.rotate(a);const stretch=num(p.bodyRig?.stretch),breath=.025*Math.sin(time*3+num(p.wob)),recoil=Math.max(0,1-num(p.visual?.age,1)/Math.max(.06,num(p.visual?.duration,.24)));const cornu=!poly&&!arco&&p.weaponId!=="vox";c.scale(p.r*(cornu?(1+stretch+.04*beat+breath)*(1-.045*recoil):1),p.r*(cornu?(1-stretch*.46+.065*beat-breath)*(1+.035*recoil):1));c.lineCap="round";
  // Paired or radial vessels connect the vital tissue to the metabolism.
- for(let i=0;i<g.health.length;i++){const [x,y,rx,ry,rot]=g.health[i];vessel(c,g.dna[0],g.dna[1],x,y,hue,.29+health*.2);sac(c,x,y,rx,ry,health,hue,time,rot,critical);}
- sac(c,...g.dna.slice(0,4),state.dna,49,time,g.dna[4]);
+ for(let i=0;i<g.health.length;i++){const [x,y,rx,ry,rot]=g.health[i];vessel(c,g.dna[0],g.dna[1],x,y,hue,.29+health*.2);sac(c,x,y,rx,ry,health,hue,time,rot,critical,vitalFillAxis(p.weaponId));}
+ sac(c,...g.dna.slice(0,4),state.dna,49,time,g.dna[4],false,vitalFillAxis(p.weaponId));
  for(let i=0;i<state.stages;i++){
   const [x,y]=g.buds[i],on=i<state.growth,hh=state.labyrinth?282:184,rr=.078;
   ellipse(c,x,y,rr,rr*.83);c.fillStyle=on?"hsla("+hh+" 83% 74% / "+(state.ready?.8+.17*beat:.91)+")":"rgba(14,33,40,.64)";c.fill();c.strokeStyle="hsla("+hh+" 65% 79% / .68)";c.lineWidth=.025;c.stroke();
