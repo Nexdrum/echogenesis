@@ -2,7 +2,7 @@ import {Game} from "../src/game.js";
 import test from "node:test";import assert from "node:assert/strict";
 import {nurseryAction,NURSERY_RESIDENTS,NURSERY_THEMES,NURSERY_SEQUENCE,NURSERY_WORLD,NURSERY_VORTEX,NURSERY_START,captureNurseryDraft,restoreNurseryDraft,constrainNurserySanctuary,NURSERY_SANCTUARY} from "../src/nursery.js";
 import {initializeSequence} from "../src/sequence.js";
-import {SANCTUARY_ROOMS,ORGANISM_ROOM,MUSIC_ROOM,activeSanctuaryRoom,sanctuaryCamera,constrainChamberWalls,TUTORIAL_CURRENT,drawSanctuaryChambers} from "../src/sanctuary.js";
+import {SANCTUARY_ROOMS,ORGANISM_ROOM,MUSIC_ROOM,activeSanctuaryRoom,sanctuaryCamera,constrainChamberWalls,drawSanctuaryChambers} from "../src/sanctuary.js";
 test("nursery touch targets are accessible only nearby and respect Vox unlock",()=>{
  const r=NURSERY_RESIDENTS.find(x=>x.id==="vox"),p={...ORGANISM_ROOM.plate,weaponId:"cornu"};assert.equal(nurseryAction(p,r.x,r.y,()=>false),null);assert.deepEqual(nurseryAction(p,r.x,r.y,()=>true),{kind:"instrument",id:"vox"});assert.equal(nurseryAction({...NURSERY_START,weaponId:"cornu"},r.x,r.y,()=>true),null);
  for(const t of NURSERY_THEMES)assert.deepEqual(nurseryAction(MUSIC_ROOM.plate,t.x,t.y,()=>true),{kind:"theme",id:t.id});const q=NURSERY_SEQUENCE;assert.equal(nurseryAction(MUSIC_ROOM.plate,q.x,q.y+8,()=>true,32).index,24);
@@ -18,7 +18,7 @@ test("safe surface simulation preserves the player and sequence through first de
  Object.assign(globalThis,{window:{devicePixelRatio:1},innerWidth:800,innerHeight:600,requestAnimationFrame:()=>1});
  try{
  const music=new Proxy({theme:{id:"original"}},{get:(o,k)=>k in o?o[k]:()=>{}}),events=[],ui={toast(){},hud(){},nurseryDepart(){events.push("depart")},nurseryEnteredDepth(){events.push("depth")},nurseryTravelDone(){events.push("done")}},g=new Game({getContext:()=>({})},music,ui,{profile:{wins:0,achievements:[],unlocked:[]}});
- g._hudState=()=>({});g.setVisualTheme({id:"original",visual:"original"});g.start(0,false,"cornu",false,false,true);assert.ok(g.nursery);assert.equal(g.foods.length,0);assert.equal(g.critters.length,0);assert.equal(g.gates.length,2);
+ g._hudState=()=>({});g.setVisualTheme({id:"original",visual:"original"});g.start(0,false,"cornu",false,false,true);assert.ok(g.nursery);assert.equal(g.foods.length,0);assert.equal(g.critters.length,0);assert.equal(g.gates.length,1);assert.equal(g.gates[0].x,NURSERY_WORLD/2);assert.equal(g.gates[0].y,2220);
  g._nurseryTick(.1);assert.ok(g._selectNurseryInstrument("arco"));assert.equal(g._selectNurseryInstrument("vox"),false);const p=g.player,seq=p.sequence;p.sequence[0].pitch=4;Object.assign(p,{x:NURSERY_VORTEX.x,y:NURSERY_VORTEX.y});g._nurseryTick(.1);assert.ok(g.descent);
  g._advanceDescent(1.7);assert.equal(g.nursery,false);assert.equal(g.zone,0);assert.equal(g.player,p);assert.equal(p.sequence,seq);assert.equal(p.sequence[0].pitch,4);assert.ok(g.critters.length>0);g._advanceDescent(1.6);assert.equal(g.descent,null);assert.deepEqual(events,["depart","depth","done"]);
  }finally{for(const [k,v] of Object.entries(before)){if(v===undefined)delete globalThis[k];else globalThis[k]=v;}}
@@ -29,7 +29,7 @@ test("all six chambers fit both orientations when their biological plates activa
  for(const r of SANCTUARY_ROOMS){assert.equal(activeSanctuaryRoom(r.plate).id,r.id);assert.ok(Math.hypot(r.x-1300,r.y-1300)+Math.max(r.rx,r.ry)<1300);
  for(const [w,h] of [[360,640],[640,360],[480,920],[920,480]]){const q=sanctuaryCamera(r,w,h);assert.ok(q.zoom*(r.w+100)<=w&&q.zoom*(r.h+100)<=h);assert.equal(q.x,r.x);assert.equal(q.y,r.y);}}
  assert.equal(activeSanctuaryRoom(NURSERY_START),null);
- assert.ok(Math.hypot(TUTORIAL_CURRENT.x-NURSERY_VORTEX.x,TUTORIAL_CURRENT.y-NURSERY_VORTEX.y)>TUTORIAL_CURRENT.r+NURSERY_VORTEX.r);
+ assert.equal(NURSERY_VORTEX.x,NURSERY_WORLD/2);for(const r of SANCTUARY_ROOMS)assert.ok(!((NURSERY_VORTEX.x-r.x)**2/(r.rx+NURSERY_VORTEX.r*1.8)**2+(NURSERY_VORTEX.y-r.y)**2/(r.ry+NURSERY_VORTEX.r*1.8)**2<=1));
 });
 
 test("all organic chamber entrances and their activated renderers are valid",()=>{

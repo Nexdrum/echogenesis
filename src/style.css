@@ -265,10 +265,6 @@ body {
 /* Twin-stick overlays remain non-interactive: the canvas owns both pointer IDs. */
 .floating-stick{position:absolute;z-index:4;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;border:1px solid #87e6d888;background:#09233244;pointer-events:none;display:grid;place-items:center}.floating-stick[hidden]{display:none}.floating-stick i{width:30px;height:30px;border-radius:50%;background:#7fffd488;border:1px solid #b8ffed}.floating-stick.aim{border-color:#ffd47999}.floating-stick.aim i{background:#ffd47988;border-color:#ffe3ad}#wpnEl{color:#c6ffe6;font-size:10px;font-weight:700;line-height:1.2;text-align:center;white-space:nowrap}#wpnEl:empty{display:none}
 
-/* Nonblocking interactive tutorial objectives inside the top HUD. */
-#tutorialGuide{margin:1px auto 0;width:min(100%,560px);padding:6px 9px;border:1px solid #8ae8c85c;border-radius:8px;background:#071b27d9;text-align:center;pointer-events:none;box-sizing:border-box}
-#tutorialGuide[hidden]{display:none}#tutorialStep{font-size:9px;letter-spacing:.12em;color:#91d6c1;font-weight:800}#tutorialTitle{font-size:13px;color:#d6fff0}#tutorialBody{margin:2px 0 0;font-size:11px;line-height:1.3;color:#b9d9e6}#tutorialCompleteOverlay .panel{border-color:#a6ffe188}
-@media(max-height:440px){#tutorialGuide{padding:3px 6px}#tutorialBody{font-size:10px}#tutorialTitle{font-size:11px}}
 
 #metaOverlay .panel{max-height:90dvh;overflow:auto;width:min(94vw,720px)}#metaCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;text-align:left}.meta-card{border:1px solid #6ec9ad55;background:#10302e66;border-radius:10px;padding:9px;display:flex;flex-direction:column;gap:3px}.meta-card strong{font-size:13px;color:#b8f3dc}.meta-card p{font-size:11px;margin:0;flex:1}.meta-card button{font-size:11px;margin:4px 0 0;padding:7px;align-self:stretch}.meta-card button:disabled{opacity:.48;cursor:default}#metaBalance{color:#ffd479;font-weight:800}@media(max-width:400px){#metaCards{gap:5px}.meta-card{padding:7px}}
 #labMap{position:absolute;right:8px;top:100%;margin-top:5px;background:#061323d9;border:1px solid #70c9bc55;border-radius:8px;pointer-events:none}#labMap[hidden],#labyrinthBtn[hidden]{display:none}#labWinOverlay .panel{border-color:#c59afc88}
@@ -324,7 +320,6 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
  #bossBar{height:3px}
  #bossPhases{height:4px}
  #bossPhaseLabel{font-size:8px;line-height:1.05}
- #tutorialGuide{position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);width:min(70vw,440px);padding:3px 6px}
  #labMap{width:112px;margin-top:3px}
  /* Music stays on its own slim bottom row. The arsenal sits above it. */
  #musicStrip{left:max(5px,env(safe-area-inset-left));right:max(5px,env(safe-area-inset-right));transform:none;margin-inline:auto;bottom:calc(4px + env(safe-area-inset-bottom));width:auto;max-width:680px;display:flex;align-items:center;gap:6px;padding:2px 5px;border-radius:9px;overflow:visible}
@@ -658,7 +653,6 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 @media (orientation:landscape) and (max-height:520px){#labWinOverlay .credits-panel{max-height:calc(100dvh - 16px);padding:12px 18px}.credits-roles{gap:9px;margin:12px 0}.credits-panel .studio-mark{width:64px}.credits-rule{margin:9px 0}}
 @media(prefers-reduced-motion:reduce){#studioIntro,.studio-lockup{transition:none}.credits-content{animation:none}}
 
-#tutorialBeat{font-size:12px;color:#b9d9e6;letter-spacing:.12em;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}#tutorialBeat.practice-accent{color:#ffd479}#tutorialBeat[hidden]{display:none}
 
 #debugPauseControls{border-top:1px solid #78d9cd55;margin:12px 0;padding:12px 0;text-align:left;color:#d7f4ed}
 #debugPauseControls[hidden]{display:none}#debugPauseControls h2,#debugPauseControls h3{font-size:15px;margin:10px 0;color:#b4f5df}
@@ -685,6 +679,6 @@ html.nursery-editing #sequenceOverlay h1{font-size:24px}
 /* Stage 1: physical sanctuary stations replace the floating toolbar. */
 html.nursery-active #nurseryBar,html.nursery-active #musicStrip{display:none}
 
-/* Biological campaign: no screen-anchored meters, inventory or music strip. Debug/tutorial retain diagnostics and controls. */
+/* Biological campaign: no screen-anchored meters, inventory or music strip. Debug retains diagnostics and controls. */
 html.biological-active #hud,html.biological-active #musicStrip,html.biological-active #weaponSlots,html.biological-active #slotNotice{display:none!important}
 #pauseMap{display:block;max-width:85%;height:auto;margin:10px auto;background:#071a20;border:1px solid var(--line);border-radius:12px}#pauseMap[hidden]{display:none}

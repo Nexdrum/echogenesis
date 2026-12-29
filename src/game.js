@@ -3,7 +3,7 @@ import {newDeath,newHatch,advanceDeath,advanceHatch,deathFade,hatchVisual,drawHa
 import {restoreExpeditionPlayer} from "./expedition-save.js";
 import {biologicalState,drawPlayerVitalOrgans,drawGuardianVitalOrgans} from "./biological-hud.js";
 import {drawChamberInterface,chamberHit} from "./sanctuary-ui.js";
-import {SANCTUARY_ROOMS,activeSanctuaryRoom,sanctuaryCamera,sanctuaryRoomContains,TUTORIAL_CURRENT} from "./sanctuary.js";
+import {SANCTUARY_ROOMS,activeSanctuaryRoom,sanctuaryCamera,sanctuaryRoomContains} from "./sanctuary.js";
 import {NURSERY_WORLD,NURSERY_START,NURSERY_VORTEX,NURSERY_RESIDENTS,nurseryAction,drawNurseryStations,constrainNurserySanctuary} from "./nursery.js";
 import {newThemeMorph,requestThemeMorph,advanceThemeMorph,themeLayers,mixThemeArt,mixHue,drawThemeLayers} from "./theme-morph.js";
 import {generateContinuousMaze,MAZE_WORLD,recordResident,openMazeGate,exploreMaze,localMazeRegion,mazeMap} from "./continuous-maze.js";
@@ -319,7 +319,7 @@ export class Game {
 
   _setupNursery(transit=null){
     const p=this.player;
-    this.foods=[];this.critters=[];this.gates=[{...NURSERY_VORTEX},{...TUTORIAL_CURRENT}];this.enemyShots=[];this.particles=[];this.floaters=[];this.shots=[];this.rings=[];this.beams=[];this.swings=[];this.hazards=[];this.boss=null;
+    this.foods=[];this.critters=[];this.gates=[{...NURSERY_VORTEX}];this.enemyShots=[];this.particles=[];this.floaters=[];this.shots=[];this.rings=[];this.beams=[];this.swings=[];this.hazards=[];this.boss=null;
     Object.assign(p,NURSERY_START,{vx:0,vy:0,trail:[]});resetBodyRig(p);if(p.vox)resetVoxTail(p);
     this.habitat=this.habitat.filter(q=>!SANCTUARY_ROOMS.some(r=>sanctuaryRoomContains(r,q.x,q.y,q.s+35))&&!this.gates.some(r=>Math.hypot(q.x-r.x,q.y-r.y)<r.r*2+q.s));this.motes=this.motes.slice(0,100);
     this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=.94;this.descent=transit;
@@ -360,7 +360,7 @@ export class Game {
     const previous=this.sanctuaryActive;this.sanctuaryActive=activeSanctuaryRoom(p,previous)?.id||null;if(previous!==this.sanctuaryActive)this.ui.sanctuaryRoomChanged?.(this.sanctuaryActive,previous);
     for(const r of SANCTUARY_ROOMS){const v=this.sanctuaryLights[r.id]||0;this.sanctuaryLights[r.id]=v+((r.id===this.sanctuaryActive?1:0)-v)*(1-Math.exp(-dt*4));}
     if(this.expeditionReturn?.maze){if(channelContact(SURFACE_CHANNEL,p))this._beginLabyrinthChannel(SURFACE_CHANNEL,false);return;}
-    const gate=this.gates[0],tutorial=this.gates[1];if(gate&&vortexPull(gate,p,dt,this.time,true)){this.beginNurseryDescent();return;}if(tutorial&&vortexPull(tutorial,p,dt,this.time,true)){this.releaseSteering(true);this.ui.nurseryTutorial?.();}
+    const gate=this.gates[0];if(gate&&vortexPull(gate,p,dt,this.time,true)){this.beginNurseryDescent();return;}
   }
   beginNurseryDescent(){
     if(!this.nursery||this.channelTravel||this.expeditionReturn?.maze||this.hatch||this.descent||this.nurseryEditing)return false;
@@ -371,7 +371,7 @@ export class Game {
     this.player.hp=this.player.maxHp;this.player.iframes=0;this._buildWorld();this._setupNursery(transit);this._configureExpeditionGate();
     this.music.setPolyrhythmMode?.(false);this.music.setMenu();this.music.setPressure(0);this.music.setBoss(false);this.ui.nurseryArrived?.();
   }
-  _configureExpeditionGate(){if(!this.expeditionReturn)return;if(this.expeditionReturn.maze){this.gates=[];return;}this.gates=this.gates.filter(g=>!g.tutorialCurrent);if(this.gates[0])this.gates[0].resumeLabel=this.expeditionReturn.final?"RETURN TO MAW":("DEPTH "+(this.expeditionReturn.nextZone+1));}
+  _configureExpeditionGate(){if(!this.expeditionReturn)return;if(this.expeditionReturn.maze){this.gates=[];return;}if(this.gates[0])this.gates[0].resumeLabel=this.expeditionReturn.final?"RETURN TO MAW":("DEPTH "+(this.expeditionReturn.nextZone+1));}
   restoreSanctuaryExpedition(v){
     if(!this.nursery||!v||!instrumentUnlocked(v.weaponId,this.meta?.profile)||!restoreExpeditionPlayer(this.player,v,this.meta?.profile,passivesFor(this.player)))return false;
     const p=this.player;p.form=formSummary(p);this.bankedMutationCount=v.credits;this.formCredits=v.formCredits;this.secretCredits={...v.secretCredits};this.runSuperDNA=v.runSuperDNA;this.runRecord={...v.runRecord};this.eatenMass=v.eatenMass;this.maxCombo=v.maxCombo;this.time=v.time;this.labyrinthEligible=!!v.labyrinthEligible;this.expeditionReturn={nextZone:v.nextZone,final:v.final,...(v.maze?{maze:v.maze}:{})};

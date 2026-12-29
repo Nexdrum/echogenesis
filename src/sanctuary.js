@@ -11,7 +11,7 @@ export const SANCTUARY_ROOMS=[
  make("hatchery","HATCHERY",1300,1280,235,200,302,Math.PI/2,0)
 ];
 export const MUSIC_ROOM=SANCTUARY_ROOMS[0],ORGANISM_ROOM=SANCTUARY_ROOMS[4];
-export const SANCTUARY_START={x:C,y:1540},TUTORIAL_CURRENT={x:1475,y:2220,r:82,born:-2,whirlpool:true,tutorialCurrent:true};
+export const SANCTUARY_START={x:C,y:1540};
 const outline=(r,a)=>{const k=1+.026*Math.sin(a*5+r.hue)+.018*Math.cos(a*9-r.hue);return {x:r.x+Math.cos(a)*r.rx*k,y:r.y+Math.sin(a)*r.ry*k};};
 const edges=new Map(SANCTUARY_ROOMS.map(r=>[r.id,Array.from({length:96},(_,i)=>{const a=r.entry+.32+(TAU-.64)*i/96,b=r.entry+.32+(TAU-.64)*(i+1)/96;return [outline(r,a),outline(r,b)];})]));
 export function activeSanctuaryRoom(p,previous=null){

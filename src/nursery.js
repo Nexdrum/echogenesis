@@ -6,7 +6,7 @@ export const NURSERY_WORLD=SURFACE_WORLD;
 const C=NURSERY_WORLD/2,TAU=Math.PI*2;
 export const NURSERY_START=SANCTUARY_START;
 export const NURSERY_SANCTUARY=MUSIC_ROOM;
-export const NURSERY_VORTEX={x:1125,y:2220,r:90,whirlpool:true,born:-2};
+export const NURSERY_VORTEX={x:C,y:2220,r:90,whirlpool:true,born:-2};
 export const NURSERY_RESIDENTS=INSTRUMENTS.map((w,i)=>({...w,x:ORGANISM_ROOM.x+(i%2===0?-108:108),y:ORGANISM_ROOM.y+(i<2?-74:74)}));
 export const NURSERY_THEMES=THEMES.map((t,i)=>({...t,x:MUSIC_ROOM.x-162+i%4*108,y:MUSIC_ROOM.y-120+Math.floor(i/4)*53,w:100,h:43}));
 export const NURSERY_SEQUENCE={x:MUSIC_ROOM.x,y:MUSIC_ROOM.y+55,w:416,h:64};
