@@ -176,7 +176,7 @@ test("Polyrhythm mode rejects all weapon changes and retains one slot",()=>{cons
 
 test("death-site whirlpool replaces preplaced gates and advances only after the form reward",()=>{
  const g=fixture(),p=g.player;g.zone=0;p.weaponId="cornu";initializeSequence(p,null);g._buildWorld();assert.equal(g.gates.length,0);
- g._spawnBoss();const e=g.boss,death={x:e.x,y:e.y};g._damageCritter(e,1e9,0,0);
+ for(let i=0;i<4;i++)g._recordDepthNode();const e=g.boss,death={x:e.x,y:e.y};g._damageCritter(e,1e9,0,0);
  assert.equal(g.gates.length,1);const gate=g.gates[0];assert.equal(gate.x,death.x);assert.equal(gate.y,death.y);assert.equal(gate.whirlpool,true);
  assert.equal(g._gateReady(),false);Object.assign(p,death);g.dive(gate);assert.ok(!g.descent);
  assert.ok(g._offerFormReward());g.chooseMutation(g.pendingChoices[0]);assert.equal(g._gateReady(),true);
