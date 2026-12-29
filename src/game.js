@@ -1,3 +1,4 @@
+import {generateContinuousMaze,MAZE_WORLD,recordResident,openMazeGate,exploreMaze,localMazeRegion,mazeMap} from "./continuous-maze.js";
 import {makeBreach,beginMawRupture,ruptureShake,breachContact,drawBreach,drawMawRupture,drawPassage,BREACH_TRAVEL_SECONDS,ASCENT_SECONDS} from "./maw-breach.js";
 import {deathWhirlpool,vortexPull,pullVortexFood,newDescent,advanceDescent,descentVisual,drawWhirlpool,drawDescentShaft} from "./descent.js";
 import {environmentMode,drawDepthHabitat,drawGround,drawWellDepth,drawBioluminescence} from "./environment.js";
@@ -825,7 +826,7 @@ export class Game {
     }
   }
   _damageCritter(e, dmg, kvx, kvy, bypass=0) {
-    if(e.mass<=0||e.arrival)return 0;
+    if(e.mass<=0||e.arrival||(e.architect&&this.labyrinth?.continuous&&!this.labyrinth.maze.open))return 0;
     if(this.player.choirUntil>this.time)dmg*=mastery(this.player,'choir')?2:1+.12*(this.player.choir||0);
     if(e.kind==='bulwark')dmg*=.68+.32*bypass;if(e.kind==='prismback'&&e.tell<=0)dmg*=.64+.36*bypass;if(e.labKind==='carapace')dmg*=.48+.52*bypass;
     if(e.boss){if(e.architect&&this.critters.some(c=>c.labKind==="organ"&&c.mass>0&&!c.arrival))dmg*=.24+.12*bypass;if(e.shellT>0)dmg*=.22+.78*bypass;if(e.recovery>0)dmg*=1.35;const dealt=Math.min(e.hp,dmg);e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0){if(e.architect&&e.labPhase<2)this._nextArchitectPhase(e);else this._killCritter(e,true);}return dealt;}
@@ -847,7 +848,7 @@ export class Game {
     if(byWeapon&&this.player.choir)this.player.choirUntil=this.time+(mastery(this.player,'choir')?12:4);
     if(e.kind==='burster'&&byWeapon){for(let i=0;i<8&&this.enemyShots.length<160;i++){const a=i*TAU/8;this.enemyShots.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175,r:5,life:2,dmg:7+this.zone});}}
     if(byWeapon&&this.player.killHeal){this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.killHeal);this.player.bioHealAt=this.time;}
-    if(e.ancient&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];this.ui.toast("Ancient guardian defeated · claim its organ");}
+    if(this.labyrinth&&e.residentId!=null){const lab=this.labyrinth;if(recordResident(lab,e.residentId)){this.ui.toast("Resident defeated · "+lab.defeated.size+"/"+lab.residents.length);if(openMazeGate(lab)){this.music.chime("evolve");this.ui.toast("<b>THE ARCHITECT’S LAIR IS OPEN</b>");}}if(this.boss===e){this.boss=null;this.music.setBoss(false);}if(e.ancient)this.ui.toast("Ancient guardian defeated · claim its organ");}
     else if(e.boss&&this.labyrinth){this.boss=null;this.music.setBoss(false);this.enemyShots=[];for(const other of this.critters)if(other!==e)other.mass=0;this.labyrinth.bossDefeated=true;if(this.meta){this.runSuperDNA+=this.meta.guardian();const first=!this.meta.profile?.labyrinthWins;this.meta.labyrinthVictory(this.hard);if(first&&!this.hard){this.ui.slotUnlocked?.('Beyond Ascension',this.slotCapacity());}this.ui.metaChanged?.();}this.ui.toast(this.hard?(this.mode==="arco"?"Arco conquered!":"Pulsus conquered!"):"Architect defeated · +1 Super DNA");}
     else if(e.boss){if(!this.tutorial&&e.flawless===true)this._awardSlot('flawless-'+e.depthIndex);if(!this.debug&&!this.tutorial&&this.meta){this.runSuperDNA+=this.meta.guardian();this.ui.metaChanged?.();}this.boss=null;this.music.setBoss(false);this.bossesDefeated++;this.formRewardPending=true;if(!this.tutorial){if(this.zone<ZONE_SCORES.length-1)this.gates=[deathWhirlpool(e,this.time)];else{this.breach=this.breach||makeBreach(this.world);this.mawRupture=beginMawRupture(this.breach,e,this.time);this.breach.eligible=!!this.labyrinthEligible;this.gates=[{...deathWhirlpool(e,this.time),r:125,ascending:true,exitDepths:true}];}}this.enemyShots=[];for(const child of this.critters)if(child.guardianBrood)child.guardianBrood=false;this.player.hp=Math.min(this.player.maxHp,this.player.hp+20);this.ui.toast("Guardian defeated · Metamorphosis earned!"+(!this.debug&&!this.tutorial&&this.meta?" · +1 Super DNA":""));this.music.chime("evolve");}
     if(e.boss&&!this.labyrinth&&!this.tutorial&&this.zone===ZONE_SCORES.length-1){this._burst(e.x,e.y,"#fff1dc",78,650);this._burst(e.x,e.y,"#e2a5f8",52,480);}
@@ -1036,33 +1037,37 @@ export class Game {
   }
   enterLabyrinth(seed=Date.now()){
     if(!this.won||!this.endingShown||!this.labyrinthEligible||this.tutorial||this.labyrinth||!this.player||!this.meta?.profile.wins)return false;
-    this.labyrinth=generateLabyrinth(seed);this.breach=null;this.mawRupture=null;this.meta?.visitLabyrinth?.();this.ui.metaChanged?.();this.postAscension=false;this.won=false;this.over=false;this.paused=false;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
-    this.world=LAB_WORLD;this.pressure=0;this.depthTime=0;this.overpressure=0;this.formRewardPending=false;this.formRewardClaimed=false;this.depthNodes=0;
+    this.labyrinth=generateContinuousMaze(seed);this.breach=null;this.mawRupture=null;this.meta?.visitLabyrinth?.();this.ui.metaChanged?.();this.postAscension=false;this.won=false;this.over=false;this.paused=false;this.endingShown=false;this.pendingEvolve=false;this.pendingChoices=null;
+    this.world=MAZE_WORLD;this.pressure=0;this.depthTime=0;this.overpressure=0;this.formRewardPending=false;this.formRewardClaimed=false;this.depthNodes=0;
     this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.maxHp*.25);this.releaseSteering(true);this.releaseAim();
-    this._enterLabRoom(0);this.ui.toast("<b>THE LABYRINTH</b> · Seek the hidden passages. Clear each chamber to reopen its exits.");return true;
+    this._initializeMaze();this.ui.toast("<b>THE LABYRINTH</b> · Explore freely. Defeat all five residents to open the Architect’s lair.");return true;
   }
-  _enterLabRoom(id,from=null){
-    const lab=this.labyrinth,old=this._room();if(old&&old.visited)old.food=this.foods.filter(f=>!f.ambient).map(f=>({...f}));
-    const room=lab.rooms[id],fresh=!room.visited;lab.current=id;room.visited=true;lab.transition=.65;
-    this.music.clearPolyDrums?.();this.releaseArcoStrings();if(this.arco)this.arco.waves=[];this.critters=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.particles=[];this.floaters=[];this.gates=[];this.foods=room.food.map(f=>({...f}));this.boss=null;
-    const p=this.player;if(p.vox){p.vox.waves=[];p.vox.prey=[];}const door=room.links.find(l=>l.to===from),spawn=door?roomPoint(room,door.x-door.nx*105,door.y-door.ny*105,60):room.center;
-    Object.assign(p,spawn,{vx:0,vy:0,iframes:Math.max(p.iframes||0,1.25),trail:[],prismTarget:null,prismCharge:0,prismNodes:{}});this.poly=carryPolyState(this.poly,p);initWeaponVisual(p);resetBodyRig(p);if(p.vox)resetVoxTail(p);this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.05;
-    const rng=seededRoomRandom(room.seed);this.habitat=[];this.motes=[];this.ambientSwimmers=createAmbientSwimmers(room.seed||17);
-    for(let i=0;i<room.cells.length*12;i++){const q=randomRoomPoint(room,rng,60);this.habitat.push({...q,s:24+rng()*75,kind:[["rib","flesh","pods","bloom","kelp"],["crystal","arch","coral","rock","pods"],["vent","shelf","rock","grass","flesh"]][room.theme][i%5],hue:[290,178,28][room.theme]+rng()*35,seed:rng()*TAU,angle:rng()*TAU,layer:i%3===0?.68:1});}
-    for(let i=0;i<room.cells.length*16;i++)this.motes.push({...randomRoomPoint(room,rng,12),s:1+rng()*2,p:rng()*9,z:.4+rng()*.4});
-    if(fresh&&!room.cleared){
-      if(room.type==="boss")this._spawnArchitect();
-      else if(room.type==="secret"&&["prism","gravity"].includes(room.reward)){this._spawnAncient(room.reward);}
-      else if(room.type==="heal"||room.type==="secret"){room.cleared=true;}
-      else{const kinds=["crawler","splitter","tunneler","turret","symbiont","chorister","carapace","mine","leech","orbiter","sniper","spawner"],n=Math.ceil((7+Math.min(7,Math.floor(room.depth*.65))+Math.floor(room.cells.length/2))*(this.hard?1.3:1));
-        for(let i=0;i<n;i++){let q=randomRoomPoint(room,rng,95);for(let j=0;j<12&&Math.hypot(q.x-p.x,q.y-p.y)<210;j++)q=randomRoomPoint(room,rng,95);if(Math.hypot(q.x-p.x,q.y-p.y)<180)q=room.cells.map(([x,y])=>({x:520+(x+.5)*520,y:520+(y+.5)*520})).sort((a,b)=>dist2(b.x,b.y,p.x,p.y)-dist2(a.x,a.y,p.x,p.y))[0];this._spawnLabEnemy(kinds[(i+room.depth+Math.floor(rng()*kinds.length))%kinds.length],q.x,q.y);}
-      }
+  _initializeMaze(){
+    const lab=this.labyrinth,room=lab.maze,p=this.player;
+    this.music.clearPolyDrums?.();this.releaseArcoStrings();if(this.arco)this.arco.waves=[];
+    this.critters=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.particles=[];this.floaters=[];this.gates=[];this.foods=[];this.boss=null;
+    if(p.vox){p.vox.waves=[];p.vox.prey=[];}
+    Object.assign(p,room.center,{vx:0,vy:0,iframes:Math.max(p.iframes||0,1.25),trail:[],prismTarget:null,prismCharge:0,prismNodes:{}});this.poly=carryPolyState(this.poly,p);initWeaponVisual(p);resetBodyRig(p);if(p.vox)resetVoxTail(p);this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.05;
+    const rng=seededRoomRandom(lab.seed);this.habitat=[];this.motes=[];this.ambientSwimmers=[];
+    for(const cell of room.tiles.values()){if(cell.gate)continue;for(let i=0;i<4;i++){const x=520+cell.x*520+85+rng()*350,y=520+cell.y*520+85+rng()*350;this.habitat.push({x,y,s:25+rng()*58,kind:["rib","flesh","pods","coral","rock","grass"][Math.floor(rng()*6)],hue:165+rng()*125,seed:rng()*TAU,angle:rng()*TAU,layer:1});}for(let i=0;i<3;i++)this.motes.push({x:520+cell.x*520+rng()*520,y:520+cell.y*520+rng()*520,s:1+rng()*2,p:rng()*9,z:1});}
+    for(const r of lab.residents){
+      if(r.kind==="prism"||r.kind==="gravity"){this._spawnAncient(r.kind,r);continue;}
+      const e=this._mkCritter(r.kind);Object.assign(e,{x:r.x,y:r.y,labResident:true,residentId:r.id,homeX:r.x,homeY:r.y,maxHp:42000+r.id*8000,hp:42000+r.id*8000,vx:0,vy:0});this._syncR(e);this._contain(e,e.r+8);this.critters.push(e);
     }
-    this.music.setLabyrinth?.(room.theme,this.boss?3:room.cleared?0:1);this.music.setBoss(!!this.boss);
-    this.ui.hud(this._hudState());this.ui.toast(this.boss?"<b>"+this.boss.name.toUpperCase()+"</b>":room.cleared?"Chamber open · explore":"<b>CHAMBER SEALED</b> · eliminate all hostiles");
+    this._spawnArchitect(lab.rooms[lab.boss].center);this.boss=null;exploreMaze(lab,p);this.music.setLabyrinth?.(0,1);this.music.setBoss(false);this.ui.hud(this._hudState());
+  }
+  _enterLabRoom(id,from=null){if(this.labyrinth?.continuous&&!this.labyrinth.initialized){this.labyrinth.initialized=true;this._initializeMaze();}}
+  _mazePopulation(dt){
+    const lab=this.labyrinth,p=this.player;if(this.boss?.architect||lab.finished)return;
+    lab.spawnClock+=dt;if(lab.spawnClock<.85)return;lab.spawnClock=0;
+    const normal=this.critters.filter(e=>e.mass>0&&!e.labResident&&!e.boss&&e.labKind!=="organ"),target=this.hard?26:20,near=normal.filter(e=>Math.hypot(e.x-p.x,e.y-p.y)<1050);
+    if(near.length>=target)return;
+    if(normal.length>=target){const remote=normal.find(e=>!e.arrival&&Math.hypot(e.x-p.x,e.y-p.y)>1800);if(!remote)return;remote.mass=0;}
+    const kinds=["crawler","splitter","tunneler","turret","symbiont","chorister","carapace","mine","leech","orbiter","sniper","spawner"];
+    for(let i=0;i<18;i++){const a=Math.random()*TAU,d=300+Math.random()*500,x=p.x+Math.cos(a)*d,y=p.y+Math.sin(a)*d;if(!this._inside(x,y,85))continue;if(!lab.maze.open&&Math.hypot(x-lab.rooms[lab.boss].center.x,y-lab.rooms[lab.boss].center.y)<780)continue;this._spawnLabEnemy(kinds[Math.floor(Math.random()*kinds.length)],x,y);break;}
   }
   _spawnLabEnemy(kind,x,y,scale=1,parent=null){
-    const e=this._mkCritter("hunter"),room=this._room(),d=room.depth;
+    const e=this._mkCritter("hunter"),room=this._room(),d=this.labyrinth?.continuous?Math.min(11,localMazeRegion(this.labyrinth,{x,y}).depth):room.depth;
     const cfg={crawler:[1450,185,.82],splitter:[1950,110,.96],tunneler:[1600,150,.10],turret:[1750,0,.54],symbiont:[1400,100,.34],chorister:[1700,125,.68],fragment:[520,205,.96],organ:[7800,0,.16],carapace:[3400,95,.12],mine:[1250,55,.02],leech:[1800,210,.91],orbiter:[1550,180,.58],sniper:[2000,90,.20],spawner:[2650,70,.75]}[kind];
     Object.assign(e,roomPoint(room,x,y,55),{labKind:kind,kind:"hunter",mass:(cfg[0]+d*180)*scale,hue:cfg[2],labSpeed:cfg[1],labCd:1.1+Math.random()*1.7,labTell:0,vx:0,vy:0,aggressive:true,biteMul:kind==="organ"?.5:1.45});
     e.labMax=e.mass;this._syncR(e);this._contain(e,e.r+10);this._beginEnemyArrival(e,parent?"brood":kind==="organ"?"sac":kind==="turret"||kind==="spawner"?"wall":null,parent);this.critters.push(e);return e;
@@ -1090,13 +1095,14 @@ export class Game {
     e.labMax=e.labMax||e.mass;e.vx+=(Math.cos(heading)*speed-e.vx)*Math.min(1,dt*4);e.vy+=(Math.sin(heading)*speed-e.vy)*Math.min(1,dt*4);
   }
   _labyrinthTick(dt){
-    const lab=this.labyrinth,room=this._room(),p=this.player;lab.transition=Math.max(0,lab.transition-dt);
-    if(!room.cleared&&!this.critters.some(e=>e.mass>0)){
-      room.cleared=true;lab.cleared++;this.enemyShots=[];this.music.setLabyrinth?.(room.theme,0);this.music.chime("evolve");this.ui.toast("Chamber cleansed · passages reopened");
-    }
+    const lab=this.labyrinth,p=this.player,room=exploreMaze(lab,p);
     if(lab.bossDefeated&&!lab.finished){lab.finished=true;this.won=true;this.endingShown=true;this.releaseSteering(true);this.releaseAim();this.music.setBoss(false);this.music.chime("win");this.ui.labyrinthWin?.({rooms:lab.cleared,discoveries:lab.discovered,superDNA:this.runSuperDNA});return true;}
-    if(!room.cleared)return false;
-    if((room.type==="heal"||room.type==="secret")&&!room.claimed&&Math.hypot(p.x-room.center.x,p.y-room.center.y)<65){
+    const active=this.critters.filter(e=>e.boss&&e.mass>0&&(!e.architect||lab.maze.open)&&Math.hypot(e.x-p.x,e.y-p.y)<950).sort((a,b)=>dist2(a.x,a.y,p.x,p.y)-dist2(b.x,b.y,p.x,p.y))[0]||null;
+    if(active!==this.boss){this.boss=active;this.music.setBoss(!!active);this.music.setLabyrinth?.(0,active?.architect?3+active.labPhase:active?3:1);}
+    this._mazePopulation(dt);
+    // Sanctuary and hidden organ rewards are independent of passing enemies.
+    if(room.type==="resident"&&room.reward&&!room.cleared)return false;
+    if((room.type==="heal"||room.type==="secret"||room.type==="resident"&&room.reward&&room.cleared)&&!room.claimed&&Math.hypot(p.x-room.center.x,p.y-room.center.y)<65){
       room.claimed=true;
       if(room.type==="heal"){p.hp=Math.min(p.maxHp,p.hp+p.maxHp*.35);this.ui.toast("Symbiotic sanctuary · 35% vitality restored");}
       else if(room.reward==="cache"||this.hard){p.dnaXP+=dnaCost(p)*.65;this.ui.toast("Hidden DNA cache · evolution energy recovered");}
@@ -1104,16 +1110,12 @@ export class Game {
       else{const id=room.reward,w=WEAPONS.find(w=>w.id===id),name=w.name,newUnlock=this.meta?.discover(id);this.ui.metaChanged?.();this.ui.toast(newUnlock?(this.meta.saved?name+" permanently unlocked":name+" unlocked for now · save unavailable"):name+" discovered");if(this.meta?.profile.unlocked.includes(id)){if(!this.acquireWeapon(id)){this.pendingSecret=true;this.pendingEvolve=true;this.pendingChoices=[{...w,weapon:true,secretReward:true}];this.ui.evolve(this.pendingChoices,"secret");return true;}}}
       this.music.chime("evolve");this._burst(p.x,p.y,"#d7ffe6",30,200);
     }
-    for(const l of room.links){
-      if(l.secret&&!l.revealed&&Math.hypot(p.x-l.x,p.y-l.y)<90){revealPassage(lab,room,l);this.music.chime("evolve");this.ui.toast(l.to===lab.boss?"Hidden heart revealed · the Architect awaits":"Hidden membrane revealed · secret passage");}
-      if(l.revealed&&lab.transition<=0&&Math.hypot(p.x-l.x,p.y-l.y)<l.r){this._enterLabRoom(l.to,room.id);return true;}
-    }
     return false;
   }
-  _spawnAncient(id){
-    const room=this._room(),e=this._mkCritter("leviathan"),p=this.player,q=room.cells.map(([x,y])=>({x:520+(x+.5)*520,y:520+(y+.5)*520})).sort((a,b)=>dist2(b.x,b.y,p.x,p.y)-dist2(a.x,a.y,p.x,p.y))[0];
+  _spawnAncient(id,site){
+    const e=this._mkCritter("leviathan"),q={x:site.x,y:site.y};
     Object.assign(e,q,{ancient:true,boss:true,weaponId:id,name:id==="prism"?"The Prismatic Sentinel":"The Gravitic Leviathan",mass:380,r:92,hue:id==="prism"?.52:.74,maxHp:id==="prism"?125000:165000,hp:id==="prism"?125000:165000,vx:0,vy:0,labCd:2,aimT:0,recovery:0,aimFace:0,mechanic:"Ancient organ guardian",special:null});
-    initWeaponVisual(e,true);this._contain(e,e.r+8);this.boss=e;this.critters.push(e);
+    Object.assign(e,{labResident:true,residentId:site.id,homeX:q.x,homeY:q.y});initWeaponVisual(e,true);this._contain(e,e.r+8);this.critters.push(e);
   }
   _ancientAI(e,dt){
     const p=this.player,dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,a=Math.atan2(dy,dx);advanceWeaponVisual(e,dt);advanceBodyRig(e,dt*this.motionScale);e.recovery=Math.max(0,e.recovery-dt);
@@ -1129,9 +1131,9 @@ export class Game {
       const kind=e.weaponId,q={kind,a,x:p.x,y:p.y,r:190,t:1.15,total:1.15,active:false};if(kind==="gravity")Object.assign(q,this._point(p.x,p.y,100));e.special=q;e.mechanic=kind==="prism"?"Prismatic beam · break its tracking":"Gravity seed · escape the pull";this.ui.toast(e.mechanic);}
   }
   _drawAncientWarning(ctx,e){const q=e.special;if(!q)return;ctx.save();if(q.kind==="prism"){const end=q.end||roomRayEnd(this._room(),e.x,e.y,e.x+Math.cos(q.a)*900,e.y+Math.sin(q.a)*900);ctx.strokeStyle=q.active?"#d1faff":"#86d8ef";ctx.globalAlpha=q.active?.54:.20;ctx.lineWidth=q.active?30:64;ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(end.x,end.y);ctx.stroke();if(q.active){ctx.globalAlpha=.8;ctx.lineWidth=4;ctx.stroke();}}else{ctx.fillStyle=q.active?"#9864d52d":"#9864d51c";ctx.strokeStyle="#b99be4";ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,TAU);ctx.fill();ctx.stroke();for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(q.x,q.y,q.r*(.2+i*.22),this.motionTime*2+i,this.motionTime*2+i+Math.PI*1.3);ctx.stroke();}}ctx.restore();}
-  _spawnArchitect(){
-    const e=this._mkCritter("leviathan"),room=this._room();Object.assign(e,room.center,{architect:true,boss:true,name:"The Primordial Architect",mass:450,r:124,hue:.82,phaseHp:[240000,320000,440000],maxHp:240000,hp:240000,vx:0,vy:0,labPhase:0,labCd:2.6,labIndex:0,mechanic:"Architect · Phase I",special:null,recovery:0,shellT:0,aimT:0});
-    this.boss=e;this.critters.push(e);
+  _spawnArchitect(site){
+    const e=this._mkCritter("leviathan");Object.assign(e,site,{architect:true,boss:true,name:"The Primordial Architect",mass:450,r:124,hue:.82,phaseHp:[240000,320000,440000],maxHp:240000,hp:240000,vx:0,vy:0,labPhase:0,labCd:2.6,labIndex:0,mechanic:"Architect · Phase I",special:null,recovery:0,shellT:0,aimT:0});
+    e.labResident=true;e.homeX=site.x;e.homeY=site.y;this.critters.push(e);
   }
   _nextArchitectPhase(e){e.labPhase++;e.maxHp=e.phaseHp[e.labPhase];e.hp=e.maxHp;e.labCd=1.7;e.labIndex=0;e.special=null;e.recovery=1.2;e.shellT=0;e.poisonT=0;e.poisonDps=0;this.enemyShots=[];for(const o of this.critters)if(o.labKind==='organ')o.mass=0;e.mechanic='Architect · Phase '+['I','II','III'][e.labPhase];this.music.setLabyrinth?.(this._room().theme,3+e.labPhase);this.music.chime('evolve');this._burst(e.x,e.y,'#d9aaff',60,380);this.ui.toast('<b>ARCHITECT PHASE '+['I','II','III'][e.labPhase]+'</b> · New life bar');}
   _architectAI(e,dt){
@@ -1166,11 +1168,11 @@ export class Game {
     ctx.restore();
   }
   _drawLabReward(ctx){
-    const room=this._room();if(!room.cleared||room.claimed||!(room.type==="secret"||room.type==="heal"))return;const {x,y}=room.center,r=26+Math.sin(this.motionTime*4)*4;ctx.save();ctx.strokeStyle="#b9f9d3";ctx.fillStyle="#6ef6bd44";ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.stroke();ctx.font="700 11px system-ui";ctx.textAlign="center";ctx.fillStyle="#d6ffe9";ctx.fillText(room.type==="heal"?"SANCTUARY":"ANCIENT ORGAN",x,y+r+15);ctx.restore();
+    const room=localMazeRegion(this.labyrinth,this.player);if(room.claimed||!(room.type==="secret"||room.type==="heal"||room.type==="resident"&&room.reward&&room.cleared))return;const {x,y}=room.center,r=26+Math.sin(this.motionTime*4)*4;ctx.save();ctx.strokeStyle="#b9f9d3";ctx.fillStyle="#6ef6bd44";ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.stroke();ctx.font="700 11px system-ui";ctx.textAlign="center";ctx.fillStyle="#d6ffe9";ctx.fillText(room.type==="heal"?"SANCTUARY":"ANCIENT ORGAN",x,y+r+15);ctx.restore();
   }
   _drawLabGuide(ctx,w,h){
-    const room=this._room();if(!room.cleared||this.won)return;
-    const p=this.player,doors=room.links.filter(l=>l.revealed),target=doors.sort((a,b)=>Number(this.labyrinth.rooms[a.to].visited)-Number(this.labyrinth.rooms[b.to].visited)||dist2(p.x,p.y,a.x,a.y)-dist2(p.x,p.y,b.x,b.y))[0];if(!target)return;const q=this._worldToScreen(target.x,target.y);if(q.x>15&&q.x<w-15&&q.y>85&&q.y<h-40)return;
+    const room=this._room();if(this.won)return;
+    const p=this.player,lab=this.labyrinth,targets=lab.maze.open?[lab.rooms[lab.boss].center]:lab.residents.filter(r=>!lab.defeated.has(r.id));const target=targets.slice().sort((a,b)=>dist2(p.x,p.y,a.x,a.y)-dist2(p.x,p.y,b.x,b.y))[0];if(!target)return;const q=this._worldToScreen(target.x,target.y);if(q.x>15&&q.x<w-15&&q.y>85&&q.y<h-40)return;
     const waypoint=roomPathTarget(room,p.x,p.y,target.x,target.y,p.r+8),pos=this._worldToScreen(p.x,p.y),a=Math.atan2(waypoint.y-p.y,waypoint.x-p.x);ctx.save();ctx.translate(pos.x+Math.cos(a)*58,pos.y+Math.sin(a)*58);ctx.rotate(a);ctx.fillStyle="#8ee8cb";ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-6,-5);ctx.lineTo(-6,5);ctx.closePath();ctx.fill();ctx.restore();
   }
 
@@ -1182,7 +1184,7 @@ export class Game {
     const cost=this._nextDnaCost(),dna = clamp(p.dnaXP / cost, 0, 1);
     const wname=weaponStats(p).w.name+(p.weaponId==="resonator"&&p.resonatorMode?" · "+resonatorMode(p.resonatorMode).name:"");
     return {
-      labyrinth:this.labyrinth?{room:this._room().shape,cleared:this.labyrinth.cleared,visited:this.labyrinth.rooms.filter(r=>r.visited).length,locked:!this._room().cleared,remaining:this.critters.filter(e=>e.mass>0).length,map:labyrinthMap(this.labyrinth),objective:this.boss?.mechanic||(this._room().cleared?(this._room().reward&&!this._room().claimed?"Discover the secret":"Explore passages"):"Clear the chamber")}:null,debug:!!this.debug,tutorial:!!this.tutorial,zone: this.zone, zoneName: this.debug?"Debug arena":this.labyrinth?"The Labyrinth":this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: this.music.score?.()?.sub||ZONE_SCORES[this.zone].sub,
+      labyrinth:this.labyrinth?{room:"Living maze",cleared:this.labyrinth.cleared,visited:this.labyrinth.rooms.filter(r=>r.visited).length,locked:!this.labyrinth.maze.open,remaining:this.labyrinth.residents.length-this.labyrinth.defeated.size,total:this.labyrinth.residents.length,map:mazeMap(this.labyrinth,p),objective:this.boss?.mechanic||(this.labyrinth.maze.open?"Find the Architect":"Hunt the permanent residents")}:null,debug:!!this.debug,tutorial:!!this.tutorial,zone: this.zone, zoneName: this.debug?"Debug arena":this.labyrinth?"The Labyrinth":this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: this.music.score?.()?.sub||ZONE_SCORES[this.zone].sub,
       mass: p.mass, stage: this.depthNodes, stages: ROW_SIZE, mutationLevel:p.nodes, dnaXP:p.dnaXP, dnaNeeded:cost, bankedMutations:this.bankedMutationCount||0, form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
       score: this._scoreTotal(), muts: p.muts.map((m) => m.glyph).join(" "),mutationIcons:mutationInventory(p.muts),
       
@@ -1255,7 +1257,7 @@ export class Game {
     ctx.fillStyle="#ffd479";ctx.strokeStyle="#182b35";ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,-6);ctx.lineTo(-3,0);ctx.lineTo(-7,6);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore();
     ctx.save();ctx.font="700 10px system-ui";ctx.textAlign="center";ctx.lineWidth=3;ctx.strokeStyle="#14202e";ctx.fillStyle="#ffd479";const label=guide.gate.labyrinthPortal?"LABYRINTH":guide.gate.exitDepths?"EXIT":"DIVE";ctx.strokeText(label,x,y+17);ctx.fillText(label,x,y+17);ctx.restore();
   }
-  _room(){return this.labyrinth?.rooms[this.labyrinth.current]||null;}
+  _room(){return this.labyrinth?.maze||this.labyrinth?.rooms[this.labyrinth.current]||null;}
   _point(x,y,margin=0){return this.labyrinth?roomPoint(this._room(),x,y,margin):arenaPoint(this.world,x,y,margin);}
   _inside(x,y,margin=0){return this.labyrinth?roomContains(this._room(),x,y,margin):arenaContains(this.world,x,y,margin);}
   _contain(e,margin=0,bounce=0){return this.labyrinth?constrainRoom(this._room(),e,margin,bounce):constrainArena(this.world,e,margin,bounce);}
@@ -1519,7 +1521,7 @@ export class Game {
   }
   _ai(e, dt) {
     const p = this.player;
-    if(this.labyrinth){if(e.ancient)this._ancientAI(e,dt);else if(e.architect){for(const o of this.critters)if(o.labKind==="organ"&&o.mass>0)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*.0008*dt);this._architectAI(e,dt);}else this._labEnemyAI(e,dt);return;}
+    if(this.labyrinth){if(this.labyrinth.continuous){const d=Math.hypot(p.x-e.x,p.y-e.y);if(d>1450||(e.architect&&!this.labyrinth.maze.open)){e.vx=e.vy=0;return;}if(e.labResident&&!e.architect&&Math.hypot(e.x-e.homeX,e.y-e.homeY)>530){const q=roomPathTarget(this._room(),e.x,e.y,e.homeX,e.homeY,e.r+10),a=Math.atan2(q.y-e.y,q.x-e.x);e.vx=Math.cos(a)*80;e.vy=Math.sin(a)*80;return;}if(e.tank){const q=roomPathTarget(this._room(),e.x,e.y,p.x,p.y,e.r+10);advancePressureTank(e,q,dt,this.zone);pressureTankAttack(this,e,dt);return;}}if(e.ancient)this._ancientAI(e,dt);else if(e.architect){for(const o of this.critters)if(o.labKind==="organ"&&o.mass>0)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*.0008*dt);this._architectAI(e,dt);}else this._labEnemyAI(e,dt);return;}
     if(e.training||e.practicePrey){e.vx=e.vy=0;return;}
     if(e.boss){this._bossAI(e,dt);return;}
     if(e.guardianBrood&&this.boss){const boss=this.boss;boss.hp=Math.min(boss.maxHp,boss.hp+boss.maxHp*.004*dt);const dx=boss.x-e.x,dy=boss.y-e.y,d=Math.hypot(dx,dy)||1,desired=135;e.vx+=(dx/d*(d-desired)*1.2-e.vx)*Math.min(1,dt*3);e.vy+=(dy/d*(d-desired)*1.2-e.vy)*Math.min(1,dt*3);return;}

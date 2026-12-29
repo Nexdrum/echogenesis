@@ -33,7 +33,7 @@ const ui = {
     $("comboEl").textContent = s.combo >= 2 ? `♪ x${s.combo} MELODY` : "";
     $("mutEl").textContent = s.form+" · Gen "+s.generation+" · "+s.synergyNames;$("mutEl").title=s.form+" · "+s.synergyNames;
     $("evoStatus").textContent = "DNA "+s.mutationLevel+" · "+Math.floor(s.dnaXP)+"/"+s.dnaNeeded;
-    $("growthStatus").textContent=s.labyrinth?"ROOM "+s.labyrinth.visited+" · "+s.labyrinth.cleared+" CLEARED":"GROW "+s.stage+"/"+s.stages;
+    $("growthStatus").textContent=s.labyrinth?"RESIDENTS "+s.labyrinth.cleared+"/"+s.labyrinth.total:"GROW "+s.stage+"/"+s.stages;
     // stage pips grow with the expanded evolution track
     const pips = $("stagePips");pips.hidden=!!s.labyrinth;
     if (pips.children.length !== s.stages) {
@@ -43,7 +43,7 @@ const ui = {
     [...pips.children].forEach((el, i) => el.classList.toggle("on", i < s.stage));
     // depth pressure readout
     const mm = Math.floor(s.depthTime / 60), ss = Math.floor(s.depthTime % 60).toString().padStart(2, "0");
-    $("pressLv").textContent = s.labyrinth?(s.labyrinth.locked?s.labyrinth.remaining+" HOSTILES":"OPEN"):s.debug?"DEBUG":s.tutorial?"PRACTICE":s.overpressure>0?`CRITICAL ${mm}:${ss}`:s.pressure > 0 ? `P ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `P 0 · ${mm}:${ss}`;
+    $("pressLv").textContent = s.labyrinth?(s.labyrinth.locked?s.labyrinth.remaining+" RESIDENTS":"LAIR OPEN"):s.debug?"DEBUG":s.tutorial?"PRACTICE":s.overpressure>0?`CRITICAL ${mm}:${ss}`:s.pressure > 0 ? `P ${s.pressure}/${s.maxPressure} · ${mm}:${ss}` : `P 0 · ${mm}:${ss}`;
     $("pressBar").style.width = `${s.labyrinth?(s.labyrinth.locked?100:0):Math.min(100, (s.pressure / s.maxPressure) * 100)}%`;
     $("pressBar").classList.toggle("hot", s.pressure >= 3);
     $("keyEl").textContent = `♪ ${s.key}`;
@@ -103,7 +103,7 @@ const ui = {
     ui.toast("<b>ASCENSION COMPLETE</b> · "+(stats.labyrinthEligible?"Swim through the breached wall or ascend through the vortex.":"Ascend through the vortex · future victories open the Labyrinth."));
   },
   exitDepths(){returnToMenu();},
-  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
+  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" residents defeated · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
 };
 
 const game = new Game(canvas, music, ui, meta);
@@ -212,7 +212,7 @@ function togglePause() {
 }
 
 function renderLabMap(map){
- const cv=$("labMap"),ctx=cv.getContext("2d");ctx.clearRect(0,0,cv.width,cv.height);if(!map.rooms.length)return;
+ const cv=$("labMap"),ctx=cv.getContext("2d");ctx.clearRect(0,0,cv.width,cv.height);if(map.continuous){const s=Math.min((cv.width-8)/15,(cv.height-8)/12),x=4,y=4;for(const [i,j] of map.tiles){ctx.fillStyle="#548f89";ctx.fillRect(x+i*s,y+j*s,s+.2,s+.2);}for(const [i,j] of map.residents){ctx.fillStyle="#efb0da";ctx.fillRect(x+i*s+s*.25,y+j*s+s*.25,s*.5,s*.5);}if(map.gate){const [i,j]=map.gate;ctx.fillStyle=map.open?"#9aefc1":"#e9a366";ctx.fillRect(x+i*s,y+j*s,s,s);}const [i,j]=map.player;ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(x+(i+.5)*s,y+(j+.5)*s,Math.max(2,s*.28),0,Math.PI*2);ctx.fill();return;}if(!map.rooms.length)return;
  const minX=Math.min(...map.rooms.map(r=>r.x)),maxX=Math.max(...map.rooms.map(r=>r.x)),minY=Math.min(...map.rooms.map(r=>r.y)),maxY=Math.max(...map.rooms.map(r=>r.y)),s=Math.min(34,(cv.width-8)/Math.max(1,maxX-minX+1),(cv.height-8)/Math.max(1,maxY-minY+1)),cell=s*.25;
  const center=r=>[cv.width/2+(r.x-(minX+maxX)/2)*s,cv.height/2+(r.y-(minY+maxY)/2)*s];
  const local=(r,x,y)=>{const [cx,cy]=center(r),xs=r.cells.map(c=>c[0]),ys=r.cells.map(c=>c[1]);return [cx+(x-(Math.min(...xs)+Math.max(...xs)+1)/2)*cell,cy+(y-(Math.min(...ys)+Math.max(...ys)+1)/2)*cell];};
