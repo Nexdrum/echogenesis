@@ -560,7 +560,7 @@ export function enemyBodyType(e){
 export function drawEnemyOrganism(c,e,t,beat=0,theme){
  const r=Math.max(1,e.r||12),h=((e.hue??.4)*360+360)%360,kind=enemyBodyType(e),wob=e.wob||0,phase=t*4+wob,swim=Math.min(1,Math.hypot(e.vx||0,e.vy||0)/240),pulse=.5+.5*Math.sin(phase),tell=Math.min(1,Math.max(0,e.tell||0,e.labTell||0,e.aimT||0,e.special?.active?.9:0)),flash=Math.max(0,Math.min(1,e.flash||0));
  const col=(l,a,hh=h)=>"hsla("+themedHue(hh,theme)+" "+(theme==="metal"?41:theme==="jazz"?49:theme==="alternative"?43:theme==="industrial"?28:58)+"% "+Math.min(95,l+flash*12)+"% / "+Math.min(1,a)+")";
- c.save();c.translate(e.x,e.y);c.rotate(e.face||0);c.scale(r*(1+.035*beat+.022*Math.sin(phase)),r*(1+.05*beat-.022*Math.sin(phase)));c.globalCompositeOperation="source-over";c.globalAlpha=1;c.lineCap="round";c.lineJoin="round";
+ c.save();c.translate(e.x,e.y);c.rotate(e.face||0);c.scale(r*(1+.035*beat+.022*Math.sin(phase)),r*(1+.05*beat-.022*Math.sin(phase)));c.globalCompositeOperation="source-over";c.globalAlpha=e.arrivalAlpha??1;c.lineCap="round";c.lineJoin="round";
  const skin=c.createRadialGradient(-.22,-.25,.06,0,0,1.45);skin.addColorStop(0,col(67,.40));skin.addColorStop(.47,col(39,.38));skin.addColorStop(1,col(18,.26));
  const fill=(alpha=.32,light=43,hh=h,w=.026)=>{c.fillStyle=col(light,alpha,hh);c.fill();c.strokeStyle=col(79,.55+tell*.12,hh);c.lineWidth=w;c.stroke();};
  const surface=(a=.60)=>{c.fillStyle=skin;c.fill();c.strokeStyle=col(79,a);c.lineWidth=.035;c.stroke();};

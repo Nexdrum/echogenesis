@@ -66,7 +66,7 @@ export function drawEnemyHitEffects(c,e,time){
  c.restore();
 }
 export const PRESSURE_TANKS=Object.freeze({pressuretank:{name:"Gravemantle",hue:.46,hp:1,speed:42,bite:48,scale:7},sporebastion:{name:"Sporebastion",hue:.10,hp:.82,speed:34,bite:32,scale:5},pulsemaw:{name:"Pulsemaw",hue:.82,hp:1.15,speed:30,bite:40,scale:6},broodmass:{name:"Broodmass",hue:.32,hp:1.05,speed:38,bite:42,scale:6}});
-export function canHitEnemy(e,stats){return e.mass>0&&(e.kind!=="grazer"||stats?.component?.parasite>0);}
+export function canHitEnemy(e,stats){return e.mass>0&&!e.arrival&&(e.kind!=="grazer"||stats?.component?.parasite>0);}
 export function pressureTankContact(e,zone,pressureDamage=0){const def=PRESSURE_TANKS[e.kind]||PRESSURE_TANKS.pressuretank;return def.bite+def.scale*zone+pressureDamage*.8;}
 export function pressureTankReach(e,p){return e.r+p.r*.65+9;}
 export function pressureTankHP(zone){const z=Math.max(0,Math.min(7,Math.floor(zone)||0));return [1050,1550,2300,3400,5000,7200,10000,14000][z];}
@@ -106,7 +106,7 @@ export function splitBroodmass(g,e){
  const living=g.critters.filter(c=>c.mass>0&&c!==e),count=Math.min(6,Math.max(0,12-living.filter(c=>c.broodOffspring).length),Math.max(0,150-living.length));
  for(let i=0;i<count;i++){
   const a=i*TAU/count+(e.seed||0),child=g._mkCritter("skitter"),q=g._point(e.x+Math.cos(a)*(e.r+20),e.y+Math.sin(a)*(e.r+20),Math.max(40,child.r+8));
-  Object.assign(child,q,{broodOffspring:true,aggressive:true,vx:Math.cos(a)*145,vy:Math.sin(a)*145,biteCd:.8});g.critters.push(child);
+  Object.assign(child,q,{broodOffspring:true,aggressive:true,vx:Math.cos(a)*145,vy:Math.sin(a)*145,biteCd:.8});g._beginEnemyArrival?.(child,"brood",e);g.critters.push(child);
  }
  return count;
 }

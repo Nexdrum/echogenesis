@@ -387,6 +387,7 @@ $("debugHealth").onchange=()=>{if(!game.debug)return;game.debug.infiniteHealth=$
 $("debugAutoSpawn").onchange=()=>{if(game.debug)game.debug.autoSpawn=$("debugAutoSpawn").checked;syncDebugControls();};
 $("debugSpawn").onclick=()=>{game.debugSpawn($("debugEnemy").value,Number($("debugCount").value));syncDebugControls();};
 $("debugSpawnBoss").onclick=()=>{if(!game.debugSpawnBoss(Number($("debugBoss").value)))$("debugStatus").textContent="Defeat or clear the current guardian first.";else syncDebugControls();};
+$("debugVisitWall").onclick=()=>{game.debugVisitWall();syncDebugControls();};
 $("debugClear").onclick=()=>{if(!game.debug)return;game.debug.autoSpawn=false;game.debugClearArena();syncDebugControls();};
 $("debugResetAudio").onclick=()=>{music.audioLateRecoveries=0;music.audioWorstLateMs=0;music.audioScheduleErrors=0;syncDebugControls();};
 $("debugRefill").onclick=()=>{if(!game.debug)return;game.bankedMutationCount=DEBUG_BANK;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);syncDebugControls();};
