@@ -111,6 +111,8 @@ const ui = {
   nurserySelected(id){selectedInstrument=id;try{storage?.setItem("echogenesis.nursery-instrument.v1",id);}catch{}resetSteering();updateNurseryLabel();},
   nurseryTheme(id){options.update({theme:id});applyOptions();game.nurseryChangeTheme(id);resetSteering();updateNurseryLabel();},
   nurserySequence(index){openSequence();if(sequenceEdit){sequenceEdit.index=index;drawSequenceEditor();}},
+  sanctuaryControl(id){if(id==="options")$("optionsBtn").click();else if(id==="archive")openMeta();else if(id==="debug")$("nurseryDebug").click();},
+  nurseryTutorial(){$("nurseryTutorial").click();},
   nurseryDepart(){resetSteering();$("nurseryBar").hidden=true;},
   nurseryEnteredDepth(){setNurseryUI(false);lastLoadout="";},
   nurseryTravelDone(){resetSteering();},
@@ -414,7 +416,7 @@ function updateNurseryLabel(){
  $("nurseryInstrument").textContent=(INSTRUMENTS.find(w=>w.id===game.player?.weaponId)?.name||"Cornu")+" · "+resolveTheme(options.values.theme).name;
 }
 function setNurseryUI(active,travel=false){
- document.documentElement.classList.toggle("nursery-active",active);document.documentElement.classList.remove("nursery-editing");$("nurseryBar").hidden=!active||travel;
+ document.documentElement.classList.toggle("nursery-active",active);document.documentElement.classList.remove("nursery-editing");$("nurseryBar").hidden=true;
  if(active){$("menuOverlay").hidden=true;$("weaponSlots").hidden=true;$("labMap").hidden=true;updateNurseryLabel();}
 }
 function enterNursery(transit=null){

@@ -2,23 +2,32 @@ import {Game} from "../src/game.js";
 import test from "node:test";import assert from "node:assert/strict";
 import {nurseryAction,NURSERY_RESIDENTS,NURSERY_THEMES,NURSERY_SEQUENCE,NURSERY_WORLD,NURSERY_VORTEX,NURSERY_START,captureNurseryDraft,restoreNurseryDraft,constrainNurserySanctuary,NURSERY_SANCTUARY} from "../src/nursery.js";
 import {initializeSequence} from "../src/sequence.js";
+import {SANCTUARY_ROOMS,ORGANISM_ROOM,MUSIC_ROOM,activeSanctuaryRoom,sanctuaryCamera,constrainChamberWalls,TUTORIAL_CURRENT} from "../src/sanctuary.js";
 test("nursery touch targets are accessible only nearby and respect Vox unlock",()=>{
- const r=NURSERY_RESIDENTS.find(x=>x.id==="vox"),p={x:r.x,y:r.y,weaponId:"cornu"};assert.equal(nurseryAction(p,r.x,r.y,()=>false),null);assert.deepEqual(nurseryAction(p,r.x,r.y,()=>true),{kind:"instrument",id:"vox"});assert.equal(nurseryAction({...NURSERY_START,weaponId:"cornu"},r.x,r.y,()=>true),null);
- for(const t of NURSERY_THEMES)assert.deepEqual(nurseryAction(t,t.x,t.y,()=>true),{kind:"theme",id:t.id});const q=NURSERY_SEQUENCE;assert.equal(nurseryAction(q,q.x,q.y+8,()=>true,32).index,24);
+ const r=NURSERY_RESIDENTS.find(x=>x.id==="vox"),p={...ORGANISM_ROOM.plate,weaponId:"cornu"};assert.equal(nurseryAction(p,r.x,r.y,()=>false),null);assert.deepEqual(nurseryAction(p,r.x,r.y,()=>true),{kind:"instrument",id:"vox"});assert.equal(nurseryAction({...NURSERY_START,weaponId:"cornu"},r.x,r.y,()=>true),null);
+ for(const t of NURSERY_THEMES)assert.deepEqual(nurseryAction(MUSIC_ROOM.plate,t.x,t.y,()=>true),{kind:"theme",id:t.id});const q=NURSERY_SEQUENCE;assert.equal(nurseryAction(MUSIC_ROOM.plate,q.x,q.y+8,()=>true,32).index,24);
  for(const q of [...NURSERY_THEMES,...NURSERY_RESIDENTS,NURSERY_VORTEX])assert.ok(Math.hypot(q.x-NURSERY_WORLD/2,q.y-NURSERY_WORLD/2)<NURSERY_WORLD/2-80);
 });
 test("drafts retain independent patterns and cannot import combat components or extra notes",()=>{
  const profile={unlocked:["sequence-16","sequence-32"]},a={weaponId:"cornu"},b={weaponId:"cornu"};initializeSequence(a,profile,"metal");a.sequencePatterns[0][0].pitch=5;a.sequencePatterns[1][0].pitch=3;a.sequencePatterns[0][0].component={parasite:10};a.secondMeasureEnabled=false;const d=captureNurseryDraft(a);initializeSequence(b,profile,"metal");assert.ok(restoreNurseryDraft(b,profile,d));assert.equal(b.sequencePatterns[0][0].pitch,5);assert.equal(b.sequencePatterns[1][0].pitch,3);assert.equal(b.sequencePatterns[0][0].component,null);assert.equal(b.secondMeasureEnabled,false);const low={weaponId:"cornu"};initializeSequence(low,{unlocked:[]},"metal");restoreNurseryDraft(low,{unlocked:[]},d);assert.ok(low.sequence.filter(n=>n.enabled).length<=8);assert.equal(low.sequencePattern,1);
 });
-test("sanctuary wall blocks passage except at the entrance",()=>{const q=NURSERY_SANCTUARY,b=q.y+q.h/2,side={x:q.x+100,y:b-3,r:15,vx:0,vy:-10};constrainNurserySanctuary(side,side.x,b+20);assert.ok(side.y>=b);const gap={x:q.x,y:b-3,r:15,vx:0,vy:-10};constrainNurserySanctuary(gap,gap.x,b+20);assert.ok(gap.y<b);});
+test("sanctuary wall blocks passage except at the entrance",()=>{const q=NURSERY_SANCTUARY,side={x:q.x+q.rx-3,y:q.y,r:15,vx:-10,vy:0};constrainNurserySanctuary(side,q.x+q.rx+25,q.y);assert.ok(side.x>q.x+q.rx);const b=q.y+q.ry,gap={x:q.x,y:b-3,r:15,vx:0,vy:-10};constrainNurserySanctuary(gap,gap.x,b+20);assert.equal(gap.y,b-3);});
 
 test("safe surface simulation preserves the player and sequence through first descent",()=>{
  const before={window:globalThis.window,innerWidth:globalThis.innerWidth,innerHeight:globalThis.innerHeight,requestAnimationFrame:globalThis.requestAnimationFrame};
  Object.assign(globalThis,{window:{devicePixelRatio:1},innerWidth:800,innerHeight:600,requestAnimationFrame:()=>1});
  try{
  const music=new Proxy({theme:{id:"original"}},{get:(o,k)=>k in o?o[k]:()=>{}}),events=[],ui={toast(){},hud(){},nurseryDepart(){events.push("depart")},nurseryEnteredDepth(){events.push("depth")},nurseryTravelDone(){events.push("done")}},g=new Game({getContext:()=>({})},music,ui,{profile:{wins:0,achievements:[],unlocked:[]}});
- g._hudState=()=>({});g.setVisualTheme({id:"original",visual:"original"});g.start(0,false,"cornu",false,false,true);assert.ok(g.nursery);assert.equal(g.foods.length,0);assert.equal(g.critters.length,0);assert.equal(g.gates.length,1);
+ g._hudState=()=>({});g.setVisualTheme({id:"original",visual:"original"});g.start(0,false,"cornu",false,false,true);assert.ok(g.nursery);assert.equal(g.foods.length,0);assert.equal(g.critters.length,0);assert.equal(g.gates.length,2);
  g._nurseryTick(.1);assert.ok(g._selectNurseryInstrument("arco"));assert.equal(g._selectNurseryInstrument("vox"),false);const p=g.player,seq=p.sequence;p.sequence[0].pitch=4;Object.assign(p,{x:NURSERY_VORTEX.x,y:NURSERY_VORTEX.y});g._nurseryTick(.1);assert.ok(g.descent);
  g._advanceDescent(1.7);assert.equal(g.nursery,false);assert.equal(g.zone,0);assert.equal(g.player,p);assert.equal(p.sequence,seq);assert.equal(p.sequence[0].pitch,4);assert.ok(g.critters.length>0);g._advanceDescent(1.6);assert.equal(g.descent,null);assert.deepEqual(events,["depart","depth","done"]);
  }finally{for(const [k,v] of Object.entries(before)){if(v===undefined)delete globalThis[k];else globalThis[k]=v;}}
+});
+
+test("all six chambers fit both orientations when their biological plates activate",()=>{
+ assert.equal(NURSERY_WORLD,2600);assert.equal(SANCTUARY_ROOMS.length,6);
+ for(const r of SANCTUARY_ROOMS){assert.equal(activeSanctuaryRoom(r.plate).id,r.id);assert.ok(Math.hypot(r.x-1300,r.y-1300)+Math.max(r.rx,r.ry)<1300);
+ for(const [w,h] of [[360,640],[640,360],[480,920],[920,480]]){const q=sanctuaryCamera(r,w,h);assert.ok(q.zoom*(r.w+100)<=w&&q.zoom*(r.h+100)<=h);assert.equal(q.x,r.x);assert.equal(q.y,r.y);}}
+ assert.equal(activeSanctuaryRoom(NURSERY_START),null);
+ assert.ok(Math.hypot(TUTORIAL_CURRENT.x-NURSERY_VORTEX.x,TUTORIAL_CURRENT.y-NURSERY_VORTEX.y)>TUTORIAL_CURRENT.r+NURSERY_VORTEX.r);
 });

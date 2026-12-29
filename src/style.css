@@ -681,3 +681,6 @@ html.nursery-editing #sequenceOverlay:not([hidden]){background:transparent;backd
 html.nursery-editing #sequenceOverlay .panel{width:min(94vw,650px);max-height:calc(100dvh - 78px);background:color-mix(in srgb,var(--glass) 86%,transparent);border:1px solid var(--accent);box-shadow:0 0 38px color-mix(in srgb,var(--accent) 18%,transparent);border-radius:22px;}
 html.nursery-editing #sequenceOverlay h1{font-size:24px}
 @media(orientation:landscape){#nurseryBar{width:min(70vw,530px);padding:5px 8px}#nurseryBar p{margin:2px 0}.nursery-actions .ghost-btn{min-height:25px;padding:3px}html.nursery-editing #sequenceOverlay .panel{max-height:calc(100dvh - 18px)}}
+
+/* Stage 1: physical sanctuary stations replace the floating toolbar. */
+html.nursery-active #nurseryBar,html.nursery-active #musicStrip{display:none}

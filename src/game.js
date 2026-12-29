@@ -1,3 +1,4 @@
+import {SANCTUARY_ROOMS,activeSanctuaryRoom,sanctuaryCamera,sanctuaryRoomContains,TUTORIAL_CURRENT} from "./sanctuary.js";
 import {NURSERY_WORLD,NURSERY_START,NURSERY_VORTEX,NURSERY_RESIDENTS,nurseryAction,drawNurseryStations,constrainNurserySanctuary} from "./nursery.js";
 import {newThemeMorph,requestThemeMorph,advanceThemeMorph,themeLayers,mixThemeArt,mixHue,drawThemeLayers} from "./theme-morph.js";
 import {generateContinuousMaze,MAZE_WORLD,recordResident,openMazeGate,exploreMaze,localMazeRegion,mazeMap} from "./continuous-maze.js";
@@ -272,7 +273,7 @@ export class Game {
   }
 
   start(zone = 0, tutorial=false, initialWeapon=null, hard=false, debug=false, nursery=false, transit=null) {
-    this.nursery=!!nursery;this.nurseryEditing=false;this.nurseryResidents={};
+    this.nursery=!!nursery;this.nurseryEditing=false;this.nurseryResidents={};this.sanctuaryActive=null;this.sanctuaryLights={};
     this.visualMorph=newThemeMorph(this.theme?.visual||"original");this.ecosystemAtmosphere=true;this.descent=null;this.mawRupture=null;this.breach=null;this.debug=debug?debugSettings():null;
     this.instrumentRun=!!tutorial||["cornu","arco","polyrhythm","vox"].includes(initialWeapon);const instrument=this.instrumentRun&&instrumentUnlocked(initialWeapon,this.meta?.profile)?initialWeapon:"cornu";this.hard=!!(!this.instrumentRun&&!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.instrumentRun?instrument:this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.arcoRenderFaults=new Set();this.arcoLastError=null;this.ui.runtimeError?.(null);this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
     this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.bankedMutationCount=0;this.bankedMutationChoices=null;this.bankedMutationOpen=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
@@ -313,9 +314,9 @@ export class Game {
 
   _setupNursery(transit=null){
     const p=this.player;
-    this.foods=[];this.critters=[];this.gates=[{...NURSERY_VORTEX}];this.enemyShots=[];this.particles=[];this.floaters=[];this.shots=[];this.rings=[];this.beams=[];this.swings=[];this.hazards=[];this.boss=null;
+    this.foods=[];this.critters=[];this.gates=[{...NURSERY_VORTEX},{...TUTORIAL_CURRENT}];this.enemyShots=[];this.particles=[];this.floaters=[];this.shots=[];this.rings=[];this.beams=[];this.swings=[];this.hazards=[];this.boss=null;
     Object.assign(p,NURSERY_START,{vx:0,vy:0,trail:[]});resetBodyRig(p);if(p.vox)resetVoxTail(p);
-    this.habitat=this.habitat.filter(q=>Math.hypot(q.x-NURSERY_WORLD/2,q.y-NURSERY_WORLD/2)>450);this.motes=this.motes.slice(0,65);
+    this.habitat=this.habitat.filter(q=>!SANCTUARY_ROOMS.some(r=>sanctuaryRoomContains(r,q.x,q.y,q.s+35))&&!this.gates.some(r=>Math.hypot(q.x-r.x,q.y-r.y)<r.r*2+q.s));this.motes=this.motes.slice(0,100);
     this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=.94;this.descent=transit;
     this._refreshNurseryResidents();if(transit)this.cam.zoom=descentVisual(transit).zoom;
   }
@@ -326,11 +327,12 @@ export class Game {
     }this.nurseryArco=newArcoState();
   }
   nurseryTouch(sx,sy){
-    if(!this.nursery||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile));if(!a)return false;
+    if(!this.nursery||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile),this.sanctuaryActive);if(!a)return false;
     this.releaseSteering(true);this.releaseAim();
     if(a.kind==="instrument"){this.ui.saveNurseryDraft?.(this.player);this._selectNurseryInstrument(a.id);this.ui.nurserySelected?.(a.id);}
     else if(a.kind==="theme"){this.ui.saveNurseryDraft?.(this.player);this.ui.nurseryTheme?.(a.id);}
-    else this.ui.nurserySequence?.(a.index);
+    else if(a.kind==="sequence")this.ui.nurserySequence?.(a.index);
+    else this.ui.sanctuaryControl?.(a.id);
     return true;
   }
   _selectNurseryInstrument(id){
@@ -348,7 +350,9 @@ export class Game {
   _nurseryTick(dt){
     this.motionTime+=dt;if(!this.nurseryEditing)this._movePlayer(dt);const p=this.player;
     if(this.nurseryEditing)return;
-    const gate=this.gates[0];if(gate&&vortexPull(gate,p,dt,this.time,true))this.beginNurseryDescent();
+    this.sanctuaryActive=activeSanctuaryRoom(p,this.sanctuaryActive)?.id||null;
+    for(const r of SANCTUARY_ROOMS){const v=this.sanctuaryLights[r.id]||0;this.sanctuaryLights[r.id]=v+((r.id===this.sanctuaryActive?1:0)-v)*(1-Math.exp(-dt*4));}
+    const gate=this.gates[0],tutorial=this.gates[1];if(gate&&vortexPull(gate,p,dt,this.time,true)){this.beginNurseryDescent();return;}if(tutorial&&vortexPull(tutorial,p,dt,this.time,true)){this.releaseSteering(true);this.ui.nurseryTutorial?.();}
   }
   beginNurseryDescent(){
     if(!this.nursery||this.descent||this.nurseryEditing)return false;
@@ -1301,6 +1305,7 @@ export class Game {
     const p=this.player,cam=this.cam;
     if(this.descent){cam.x=p.x;cam.y=p.y;cam.zoom=descentVisual(this.descent).zoom;return;}
     const w=this.canvas.width/this.dpr||innerWidth,h=this.canvas.height/this.dpr||innerHeight;
+    if(this.nursery&&this.sanctuaryActive){const room=SANCTUARY_ROOMS.find(r=>r.id===this.sanctuaryActive);if(room){const q=sanctuaryCamera(room,w,h),k=1-Math.exp(-Math.max(0,dt)*6);cam.x+=(q.x-cam.x)*k;cam.y+=(q.y-cam.y)*k;cam.zoom+=(q.zoom-cam.zoom)*k;return;}}
     const zoomT=this.nursery?.94:this.boss?.92:1.05;
     cam.zoom+=(zoomT-cam.zoom)*(1-Math.exp(-Math.max(0,dt)*5));
     const follow=1-Math.exp(-Math.max(0,dt)*18);
@@ -1952,7 +1957,7 @@ export class Game {
     ctx.globalAlpha = 1;
 
     this.arcoRenderStage="habitat";drawThemeLayers(ctx,layers,(c,v)=>{drawDepthHabitat(c,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,v,this.zone,environment);if(environment==="labyrinth")drawBioluminescence(c,this.habitat||[],this.cam,w/zx,h/zx,this.motionTime,this.beatPulse,v,this.zone);});
-    if(this.nursery)drawNurseryStations(ctx,this.player,this.motionTime,visualHue(162),id=>instrumentUnlocked(id,this.meta?.profile),(c,r)=>this._drawNurseryResident(c,r),this.theme?.id||"original",sequenceCapacity(this.meta?.profile));
+    if(this.nursery)drawNurseryStations(ctx,this.player,this.motionTime,visualHue(162),id=>instrumentUnlocked(id,this.meta?.profile),(c,r)=>this._drawNurseryResident(c,r),this.theme?.id||"original",sequenceCapacity(this.meta?.profile),this.sanctuaryActive,this.sanctuaryLights,this.cam,w/zx,h/zx);
     // gates
     for(const gt of this.gates)if(!gt.wallBreach)this._drawGate(ctx,gt);
     if(this.mawRupture)drawMawRupture(ctx,this.mawRupture,this.time,visualHue(290));
