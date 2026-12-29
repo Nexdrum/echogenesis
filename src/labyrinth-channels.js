@@ -1,14 +1,17 @@
-import {generateContinuousMaze,recordResident,openMazeGate,mazeContains,mazePoint} from "./continuous-maze.js";
+import {generateContinuousMaze,recordResident,openMazeGate,mazeContains,mazePoint,MAZE_CELL,MAZE_ORIGIN} from "./continuous-maze.js";
 export const CHANNEL_SECONDS=2.6;
 export const SURFACE_CHANNEL={wallX:2600,wallY:1300,nx:1,ny:0,width:118};
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),ease=v=>{v=clamp(v);return v*v*(3-2*v);},finite=(v,d=0)=>Number.isFinite(v)?v:d;
+const channelCache=new WeakMap();
 export function mazeChannels(lab){
- return lab.rooms.filter(r=>r.type==="entrance"||r.type==="heal").map(r=>{
-  const edges=r.cells.flatMap(([x,y])=>lab.maze.edgeIndex.get(x+","+y)||[]);
+ if(channelCache.has(lab))return channelCache.get(lab);
+ const mouths=lab.rooms.filter(r=>r.type==="entrance"||r.type==="heal").map(r=>{
+  const edges=r.cells.flatMap(([x,y])=>lab.maze.edgeIndex.get(x+","+y)||[]).filter(e=>{const x=Math.floor(((e.x1+e.x2)/2+e.nx*5-MAZE_ORIGIN)/MAZE_CELL),y=Math.floor(((e.y1+e.y2)/2+e.ny*5-MAZE_ORIGIN)/MAZE_CELL);return !lab.maze.tiles.has(x+","+y);});
   const edge=edges.filter(e=>Math.hypot((e.x1+e.x2)/2-r.center.x,(e.y1+e.y2)/2-r.center.y)>300).sort((a,b)=>a.x1-b.x1||a.y1-b.y1)[0]||edges[0];
   if(!edge)return null;return {id:r.id,wallX:(edge.x1+edge.x2)/2,wallY:(edge.y1+edge.y2)/2,nx:edge.nx,ny:edge.ny,width:118};
- }).filter(Boolean);
+ }).filter(Boolean);channelCache.set(lab,mouths);return mouths;
 }
+export function mazeChannelMap(lab){return mazeChannels(lab).filter(m=>lab.rooms[m.id].visited).map(m=>{const p=channelInside(m,40);return [Math.floor((p.x-MAZE_ORIGIN)/MAZE_CELL),Math.floor((p.y-MAZE_ORIGIN)/MAZE_CELL)];});}
 export function channelInside(mouth,offset=150){return {x:mouth.wallX-mouth.nx*offset,y:mouth.wallY-mouth.ny*offset};}
 export function channelContact(m,p){
  const dx=p.x-m.wallX,dy=p.y-m.wallY,side=Math.abs(dx*m.ny-dy*m.nx),depth=-(dx*m.nx+dy*m.ny),reach=Math.max(48,(p.r||18)+43);

@@ -1,4 +1,4 @@
-import {SURFACE_CHANNEL,mazeChannels,channelInside,channelContact,newChannelTravel,channelProgress,captureMaze,restoreMazeProgress,restoreMazeInhabitants,drawChannelMouth,drawChannelJourney} from "./labyrinth-channels.js";
+import {SURFACE_CHANNEL,mazeChannels,mazeChannelMap,channelInside,channelContact,newChannelTravel,channelProgress,captureMaze,restoreMazeProgress,restoreMazeInhabitants,drawChannelMouth,drawChannelJourney} from "./labyrinth-channels.js";
 import {newDeath,newHatch,advanceDeath,advanceHatch,deathFade,hatchVisual,drawHatch,drawRebirthFade} from "./rebirth.js";
 import {restoreExpeditionPlayer} from "./expedition-save.js";
 import {biologicalState,drawPlayerVitalOrgans,drawGuardianVitalOrgans} from "./biological-hud.js";
@@ -1329,7 +1329,7 @@ export class Game {
     const cost=this._nextDnaCost(),dna = clamp(p.dnaXP / cost, 0, 1);
     const wname=weaponStats(p).w.name+(p.weaponId==="resonator"&&p.resonatorMode?" · "+resonatorMode(p.resonatorMode).name:"");
     return {
-      labyrinth:this.labyrinth?{room:"Living maze",cleared:this.labyrinth.cleared,visited:this.labyrinth.rooms.filter(r=>r.visited).length,locked:!this.labyrinth.maze.open,remaining:this.labyrinth.residents.length-this.labyrinth.defeated.size,total:this.labyrinth.residents.length,map:mazeMap(this.labyrinth,p),objective:this.boss?.mechanic||(this.labyrinth.maze.open?"Find the Architect":"Hunt the permanent residents")}:null,debug:!!this.debug,tutorial:!!this.tutorial,zone: this.zone, zoneName: this.debug?"Debug arena":this.labyrinth?"The Labyrinth":this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: this.music.score?.()?.sub||ZONE_SCORES[this.zone].sub,
+      labyrinth:this.labyrinth?{room:"Living maze",cleared:this.labyrinth.cleared,visited:this.labyrinth.rooms.filter(r=>r.visited).length,locked:!this.labyrinth.maze.open,remaining:this.labyrinth.residents.length-this.labyrinth.defeated.size,total:this.labyrinth.residents.length,map:{...mazeMap(this.labyrinth,p),channels:this.sanctuaryEconomy()?mazeChannelMap(this.labyrinth):[]},objective:this.boss?.mechanic||(this.labyrinth.maze.open?"Find the Architect":"Hunt the permanent residents")}:null,debug:!!this.debug,tutorial:!!this.tutorial,zone: this.zone, zoneName: this.debug?"Debug arena":this.labyrinth?"The Labyrinth":this.tutorial?"Practice shallows":ZONE_SCORES[this.zone].name, zoneSub: this.music.score?.()?.sub||ZONE_SCORES[this.zone].sub,
       mass: p.mass, stage: this.depthNodes, stages: ROW_SIZE, mutationLevel:p.nodes, dnaXP:p.dnaXP, dnaNeeded:cost, bankedMutations:this.bankedMutationCount||0, form:p.form, generation:p.stage, synergyNames:p.synergies.join(" · "), dna, combo: this.combo,
       score: this._scoreTotal(), muts: p.muts.map((m) => m.glyph).join(" "),mutationIcons:mutationInventory(p.muts),
       
