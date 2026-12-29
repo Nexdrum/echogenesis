@@ -6,6 +6,7 @@ export function biologicalState(p,{cost=1,nodes=0,stages=4,pressure=0,maxPressur
 }
 export function phaseVitality(e){if(!e?.architect)return [vitality(e)];const phase=clamp(Math.floor(num(e.labPhase)),0,2);return Array.from({length:3},(_,i)=>i<phase?0:i===phase?vitality(e):1);}
 const ellipse=(c,x,y,rx,ry,a=0)=>{c.beginPath();c.ellipse(x,y,rx,ry,a,0,TAU);};
+// In body-local coordinates, Cornu/Vox face +X, Arco faces along Y; Pulsus has no forward axis.
 export function vitalFillAxis(id){return id==="cornu"||id==="vox"?Math.PI/2:0;}
 function sac(c,x,y,rx,ry,f,hue,time,a=0,critical=false,fillAxis=a){
  f=clamp(f);c.save();c.translate(x,y);c.rotate(a);
@@ -51,7 +52,7 @@ export function drawGuardianVitalOrgans(c,e,time=0){
   for(let i=0;i<3;i++){const a=i*TAU/3-Math.PI/2,x=Math.cos(a)*.42,y=Math.sin(a)*.42;vessel(c,0,0,x,y,h,.45);sac(c,x,y,.19,.27,phases[i],h,time,a+Math.PI/2,i===e.labPhase&&phases[i]<.25);}
  }else{
   for(let i=0;i<4;i++){const a=i*TAU/4;vessel(c,0,0,Math.cos(a)*.60,Math.sin(a)*.60,h,.30+health*.22);}
-  sac(c,0,0,.39,.46,health,h,time,0,health<.25);
+  sac(c,0,0,.39,.46,health,h,time,0,health<.25,Math.PI/2);
  }
  c.restore();
 }

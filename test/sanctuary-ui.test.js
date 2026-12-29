@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {SANCTUARY_ROOMS,sanctuaryCamera} from "../src/sanctuary.js";
-import {newChamberState,chamberInterface,chamberHit,drawChamberInterface} from "../src/sanctuary-ui.js";
+import {SANCTUARY_ROOMS,sanctuaryCamera,chamberSafeContains} from "../src/sanctuary.js";
+import {newChamberState,chamberInterface,chamberHit,drawChamberInterface,fittedChamberText} from "../src/sanctuary-ui.js";
 import {initializeSequence,toggleSequenceNote,sequenceCapacity,sequencePositions,selectSequencePattern,swapNotes,COMPONENTS,describeComponent} from "../src/sequence.js";
 import {META_CATALOG,SLOT_ACHIEVEMENTS} from "../src/meta.js";
 const room=id=>SANCTUARY_ROOMS.find(r=>r.id===id);
@@ -43,4 +43,27 @@ test("attack shop respects note capacity, costs and free rewards and shows fused
  s.note=p.sequence.findIndex((q,i)=>i<16&&!q.enabled);assert.equal(model().items.find(q=>q.id==="attack-buy").disabled,true);
  s.note=p.sequence.findIndex(q=>q.enabled);p.sequence[s.note].component={rupture:1};assert.ok(model().labels.some(l=>l.label.includes("Rupture 2")));assert.equal(model().items.find(q=>q.id==="attack-buy").label,"Fuse · 1 DNA");
  c.disabled=true;assert.equal(model().items.find(q=>q.id==="attack-buy").disabled,true);c.disabled=false;c.price=0;assert.equal(model().items.find(q=>q.id==="attack-buy").label,"Fuse · Free");
+});
+
+test("curved chamber interior contains every control, label and sensory organ without intersections",()=>{
+ const p={weaponId:"cornu"};initializeSequence(p,profile);
+ const stock=COMPONENTS.map(q=>({...q,price:1,disabled:false})),s=newChamberState(),opts={...settings,rehearsalLabel:"Labyrinth · 160 BPM",attackStock:stock,mutationCredits:100,formCredits:7,evolutionStock:stock,expedition:{final:true}};
+ let checked=0;
+ for(const r of SANCTUARY_ROOMS){
+  assert.ok(chamberSafeContains(r,r.plate.x,r.plate.y,r.plate.r*2,r.plate.r*1.76));
+  const pages=r.id==="music"?["themes","attack"]:r.id==="archive"?["unlocks","achievements"]:r.id==="options"?["audio","pads","arco","save"]:r.id==="evolution"?["passive","form"]:[];
+  for(const page of pages){
+   Object.assign(s,{musicTab:page,archiveTab:page,optionPage:page,evolutionTab:page,attackItem:stock[0].id,archiveItem:page==="unlocks"?META_CATALOG[0].id:SLOT_ACHIEVEMENTS[0].id,evolutionItem:stock[0].id,finishConfirm:true,status:"Replace permanent progression?"});
+   const m=chamberInterface(r,p,profile,s,opts),boxes=[...m.items,...m.labels];
+   for(const q of boxes){assert.ok(chamberSafeContains(r,q.x,q.y,q.w+2,q.h+2),r.id+" "+(q.id||q.label)+" over membrane");assert.ok(Math.hypot(q.x-r.plate.x,q.y-r.plate.y)>=r.plate.r+Math.min(q.w,q.h)/2);checked++;}
+   for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){const a=boxes[i],b=boxes[j],xx=(a.w+b.w)/2-Math.abs(a.x-b.x),yy=(a.h+b.h)/2-Math.abs(a.y-b.y);assert.ok(xx<=1||yy<=1,(a.id||a.label)+" overlaps "+(b.id||b.label));}
+  }
+ }
+ assert.ok(checked>170);
+});
+test("long labels fit vertically and horizontally with no subtitle collision",()=>{
+ const c={font:"",measureText(s){return {width:String(s).length*Number(this.font.match(/([0-9.]+)px/)?.[1]||12)*.58};}};
+ for(const [label,w,h,size] of [["Sequencer Expansion",172,24,19],["Attack mutations",138,26,19],["Unlock all 16 active notes in the first measure and a second editable pattern.",350,35,15],["Flawless · The Maw Incarnate",172,24,19]]){
+  const q=fittedChamberText(c,label,w,h,size);assert.ok(q.lines.length*q.lineHeight<=h);assert.ok(q.lines.every(s=>c.measureText(s).width<=w));assert.equal(q.lines.join(" "),label);
+ }
 });

@@ -28,7 +28,7 @@ export function chamberInterface(room,p,profile,state,settings={}){
    add("attack-buy",!chosen?"Choose mutation":!valid?"No note capacity":chosen.disabled?"Not enough DNA":(n?.component?"Fuse":"Apply")+" · "+(chosen.price===0?"Free":"1 DNA"),85,-13,244,26,{disabled:!chosen||!valid||chosen.disabled,sub:"",selected:!!chosen&&valid&&!chosen.disabled});
    
   }
-  for(let j=0;j<16;j++){const k=bar*16+j,q=seq[k],d=describeComponent(q?.component),timing=j%4===0?String(j/4+1):["","e","&","a"][j%4];add("note:"+k,timing+"  "+(pitch?sequenceDegree(q?.pitch||0,settings.scale).label:q?.enabled?d.glyph:"·"),(j%8-3.5)*53,19+Math.floor(j/8)*43,49,38,{selected:k===i,enabled:!!q?.enabled,sub:q?.component?d.glyph:"",playing:settings.playhead===k,moving:o.move===k});}
+  for(let j=0;j<16;j++){const k=bar*16+j,q=seq[k],d=describeComponent(q?.component),timing=j%4===0?String(j/4+1):["","e","&","a"][j%4];add("note:"+k,timing+"  "+(pitch?sequenceDegree(q?.pitch||0,settings.scale).label:q?.enabled?d.glyph:"·"),(j%8-3.5)*53,22+Math.floor(j/8)*43,49,38,{selected:k===i,enabled:!!q?.enabled,sub:q?.component?d.glyph:"",playing:settings.playhead===k,moving:o.move===k});}
   add("rest",n?.enabled?"Rest":"Enable",-142,110,90,38);
   add("move",o.move!==null?"Cancel move":"Move", -45,110,98,38,{selected:o.move!==null});
   if(pitch){add("pitch:-1","−",48,110,56,38);add("pitch:1","+",113,110,56,38);}
@@ -62,7 +62,7 @@ export function chamberInterface(room,p,profile,state,settings={}){
    add("orientation",o.orientation,115,-79,135,34);
    items.push(cell("pad-area","",box.x,box.y,box.w,box.h,{padArea:true,layout,ids,pad:o.pad}));
    ids.forEach((id,j)=>add("pad:"+id,id.toUpperCase(),115,-42+j*34,116,31,{selected:o.pad===id}));
-   if(layout){add("size:-","− size",-145,64,85,35);text(String(layout.size),-89,64,15,24,28);add("size:+","+ size",-33,64,85,35);add("opacity:-","− alpha",65,64,92,35);add("opacity:+","+ alpha",161,64,92,35);text(Math.round(layout.opacity*100)+"%",113,47,13,65,10);}
+   if(layout){add("size:-","− size",-145,64,85,35);text(String(layout.size),-89,64,15,24,28);add("size:+","+ size",-33,64,85,35);add("opacity:-","− alpha",65,64,92,35);add("opacity:+","+ "+Math.round(layout.opacity*100)+"%",161,64,92,35);}
    text("Select a pad, then tap its position",0,93,15,null,18);add("layout-reset","Reset layout",0,120,160,29);
   }
  }else if(room.id==="evolution"){
@@ -77,7 +77,7 @@ export function chamberInterface(room,p,profile,state,settings={}){
  // Fit horizontal bands as units, retaining their shared touch geometry.
  const rows=new Map();for(const q of items){const row=rows.get(q.y)||[];row.push(q);rows.set(q.y,row);}
  for(const [yy,row] of rows){const halfHeight=Math.max(...row.map(q=>q.h/2))+2,extent=Math.max(...row.map(q=>Math.abs(q.x-x)+q.w/2)),available=chamberSafeHalfWidth(room,yy,halfHeight)-2,k=Math.min(1,Math.max(.1,available/extent));
-  for(const q of row){q.x=x+(q.x-x)*k;q.w*=k;}
+  for(const q of row){q.x=x+(q.x-x)*k;q.w*=k;}if(k<1)for(const l of labels)if(l.y===yy){l.x=x+(l.x-x)*k;if(l.w!=null)l.w*=k;}
  }
  for(const l of labels){const available=chamberSafeHalfWidth(room,l.y,l.h/2+2)-Math.abs(l.x-x)-2;l.w=Math.max(1,Math.min(l.w??Infinity,available*2));}
  return {items,labels};
