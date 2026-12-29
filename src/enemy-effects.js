@@ -29,7 +29,14 @@ export function drawEnemyHitEffects(c,e,time){
   const color=ENEMY_HIT_TRAITS[k][0];c.strokeStyle=color;c.fillStyle=color;c.globalAlpha=.60*clamp(e[t]*4);
   if(k==="venom"){points(5,(x,y,a,i)=>dot(x*r*.73,y*r*.73,unit*(.65+.28*Math.sin(time*6+i)),false));}
   else if(k==="inferno"){points(5,(x,y,a,i)=>{const f=.80+.2*Math.sin(time*12+i);c.beginPath();c.moveTo(x*r*.91-y*unit,y*r*.91+x*unit);c.quadraticCurveTo(x*r*1.08-y*unit,y*r*1.08+x*unit,x*r*(1.12+.16*f),y*r*(1.12+.16*f));c.quadraticCurveTo(x*r*1.04+y*unit,y*r*1.04-x*unit,x*r*.91+y*unit,y*r*.91-x*unit);c.closePath();c.fill();});}
-  else if(k==="parasite"){points(4,(x,y,a,i)=>{const rr=r*.48;dot(x*rr,y*rr,unit*.90,true);c.beginPath();c.moveTo(x*rr,y*rr);c.quadraticCurveTo(x*r*.74-y*unit,y*r*.74+x*unit,x*r*.85,y*r*.85);c.stroke();});}
+  else if(k==="parasite"){
+   c.save();c.rotate(e.face||0);
+   for(let i=0;i<3;i++){const a=seed+i*2.39996,rr=r*(.28+.20*(i%2)),x=Math.cos(a)*rr,y=Math.sin(a)*rr,s=unit*(1.15+.12*Math.sin(time*3+i));
+    c.globalAlpha=.22*clamp(e[t]*4);dot(x,y,s*2,true);
+    c.globalAlpha=.63*clamp(e[t]*4);dot(x-s*.43,y-s*.23,s*.75);dot(x+s*.55,y+s*.32,s*.53);
+    c.globalAlpha=.35*clamp(e[t]*4);dot(x-s*.43,y-s*.23,s*.29,true);
+   }c.restore();
+  }
   else{points(6,(x,y,a)=>{c.beginPath();c.moveTo(x*r*.84-y*unit,y*r*.84+x*unit);c.lineTo(x*r*1.09,y*r*1.09);c.lineTo(x*r*.84+y*unit,y*r*.84-x*unit);c.lineTo(x*r*.76,y*r*.76);c.closePath();c.stroke();});}
  }
  // At most six simultaneous transient glyphs; large fusions cycle their
@@ -58,9 +65,48 @@ export function drawEnemyHitEffects(c,e,time){
  }
  c.restore();
 }
+export const PRESSURE_TANKS=Object.freeze({pressuretank:{name:"Gravemantle",hue:.46,hp:1,speed:42,bite:48,scale:7},sporebastion:{name:"Sporebastion",hue:.10,hp:.82,speed:34,bite:32,scale:5},pulsemaw:{name:"Pulsemaw",hue:.82,hp:1.15,speed:30,bite:40,scale:6},broodmass:{name:"Broodmass",hue:.32,hp:1.05,speed:38,bite:42,scale:6}});
+export function canHitEnemy(e,stats){return e.mass>0&&(e.kind!=="grazer"||stats?.component?.parasite>0);}
+export function pressureTankContact(e,zone,pressureDamage=0){const def=PRESSURE_TANKS[e.kind]||PRESSURE_TANKS.pressuretank;return def.bite+def.scale*zone+pressureDamage*.8;}
+export function pressureTankReach(e,p){return e.r+p.r*.65+9;}
 export function pressureTankHP(zone){const z=Math.max(0,Math.min(7,Math.floor(zone)||0));return [1050,1550,2300,3400,5000,7200,10000,14000][z];}
 export function pressureTankLimit(zone,pressure){return 1+(zone>=4?1:0)+(pressure>=3?1:0)+(pressure>=5?1:0);}
 export function advancePressureTank(e,p,dt,zone=0){
- const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,speed=42+Math.min(7,Math.max(0,zone))*2;
+ const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1,speed=(PRESSURE_TANKS[e.kind]||PRESSURE_TANKS.pressuretank).speed+Math.min(7,Math.max(0,zone))*2;
  const a=1-Math.exp(-Math.max(0,dt)*1.7);e.vx+=(dx/d*speed-e.vx)*a;e.vy+=(dy/d*speed-e.vy)*a;
+}
+
+export function pressureTankAttack(g,e,dt){
+ const kind=e.kind;if(kind!=="sporebastion"&&kind!=="pulsemaw")return;
+ const p=g.player,z=g.zone,d=Math.hypot(p.x-e.x,p.y-e.y),r=e.r+p.r*.65+38,ranged=kind==="sporebastion",range=ranged?560:r,windup=ranged?.72:.65;
+ e.tankCd=Math.max(0,(e.tankCd??1.8)-dt);
+ if(e.tankTell>0){
+  e.tankTell=Math.max(0,e.tankTell-dt);if(e.tankTell>0)return;
+  if(ranged){
+   for(let j=-1;j<=1;j++){if(g.enemyShots.length>=160)break;const a=e.tankAngle+j*.19;g.enemyShots.push({x:e.x+Math.cos(a)*e.r*.8,y:e.y+Math.sin(a)*e.r*.8,vx:Math.cos(a)*220,vy:Math.sin(a)*220,r:8,life:3.4,dmg:19+z*3,color:"#ffc48c"});}
+   e.tankCd=3.4;
+  }else{
+   if(g.rings.length<100)g.rings.push({x:e.x,y:e.y,r:r*.5,grow:r*2,life:.35,max:.35,color:"#ed9aff"});
+   if(d<=range&&g._lineClear(e.x,e.y,p.x,p.y))g._damagePlayer(55+z*7,e.x,e.y);
+   e.tankCd=2.6;
+  }
+ }else if(e.tankCd<=0&&d<=range&&g._lineClear(e.x,e.y,p.x,p.y)){e.tankTell=windup;e.tankAngle=Math.atan2(p.y-e.y,p.x-e.x);}
+}
+export function drawPressureTankTell(c,e,p){
+ if(!(e.tankTell>0)||!e.tank)return;
+ const ranged=e.kind==="sporebastion";if(!ranged&&e.kind!=="pulsemaw")return;
+ const u=1-clamp(e.tankTell/(ranged?.72:.65));
+ c.save();c.translate(e.x,e.y);c.strokeStyle=ranged?"#ffc48c":"#ed9aff";c.lineWidth=1.8+u*1.7;c.globalAlpha=.35+u*.5;c.beginPath();
+ if(ranged){const a=e.tankAngle||0;for(const j of [-1,1]){const x=a+j*.23;c.moveTo(Math.cos(x)*e.r,Math.sin(x)*e.r);c.lineTo(Math.cos(x)*240,Math.sin(x)*240);}c.stroke();c.beginPath();c.arc(0,0,e.r+5,a-.36,a+.36);c.stroke();}
+ else{const r=e.r+(p?.r||0)*.65+38;c.arc(0,0,r,0,TAU);c.stroke();c.beginPath();c.arc(0,0,e.r+(r-e.r)*u,0,TAU);c.stroke();}
+ c.restore();
+}
+export function splitBroodmass(g,e){
+ if(e.kind!=="broodmass"||e.broodSplit)return 0;e.broodSplit=true;
+ const living=g.critters.filter(c=>c.mass>0&&c!==e),count=Math.min(6,Math.max(0,12-living.filter(c=>c.broodOffspring).length),Math.max(0,150-living.length));
+ for(let i=0;i<count;i++){
+  const a=i*TAU/count+(e.seed||0),child=g._mkCritter("skitter"),q=g._point(e.x+Math.cos(a)*(e.r+20),e.y+Math.sin(a)*(e.r+20),Math.max(40,child.r+8));
+  Object.assign(child,q,{broodOffspring:true,aggressive:true,vx:Math.cos(a)*145,vy:Math.sin(a)*145,biteCd:.8});g.critters.push(child);
+ }
+ return count;
 }

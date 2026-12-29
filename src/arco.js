@@ -1,3 +1,4 @@
+import {canHitEnemy} from "./enemy-effects.js";
 import {mutationFX,mutationVoice,mutationSlot,mutationPitch,mutationEnvelope,sustainMutation,mutationRack,scheduleMutationRack,stopMutationRack,finishMutationRack,disposeMutationNodes} from "./mutation-audio.js";
 import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect,multistrikeGain} from "./sequence.js";
@@ -111,7 +112,7 @@ export function arcoCombat(g,s,base,dt,entry=null){
  g.music.updateArcoVoice?.(s.sounding,s.level,mods.map(m=>m?.component||null));
 }
 export function updateArcoWaves(g,s,dt){for(let i=s.waves.length-1;i>=0;i--){const w=s.waves[i],prev=w.r;w.r=Math.min(w.max,w.r+w.speed*dt);
- for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
+ for(const e of g.critters){if(!canHitEnemy(e,w.stats)||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
  if(w.r>=w.max)s.waves.splice(i,1);}}
 export function drawArcoField(c,field,time=0){if(!field||!Number.isFinite(field.radius)||field.radius<=0)return;const {x,y,radius,level,period}=field;if(![x,y,level,period].every(Number.isFinite)||period<=0)return;c.save();c.strokeStyle="#e2eef2";c.lineWidth=1.25;const phase=((time/(period/4))%1+1)%1;for(let i=0;i<3;i++){const u=(i+phase)/3;c.globalAlpha=(.10+.13*level)*(1-u);c.beginPath();c.arc(x,y,radius*(.20+.80*u),0,TAU);c.stroke();}c.restore();}
 export function drawArcoWaves(c,s,time=0){if(!s)return;drawArcoField(c,s.field,time);for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=w.stats?.component?"hsl("+describeComponent(w.stats.component).hue+",85%,72%)":(ARCO_STRINGS[w.string]||ARCO_STRINGS[0]).color;c.lineWidth=w.pizzicato?1.8:([4,3.25,2.5][w.string]||4);c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();if(w.stats?.component)drawComponentEffect(c,w.stats.component,w.x,w.y,w.r,time);c.restore();}}

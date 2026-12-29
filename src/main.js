@@ -375,7 +375,7 @@ addEventListener("keydown",e=>{if(!e.repeat&&["1","2","3"].includes(e.key)&&canP
 function debugOptions(id,items){$(id).replaceChildren(...items.map(([value,label])=>{const o=document.createElement("option");o.value=value;o.textContent=label;return o;}));}
 debugOptions("debugCharacter",INSTRUMENTS.map(x=>[x.id,x.name]));
 debugOptions("debugTheme",THEMES.map(x=>[x.id,x.name]));
-debugOptions("debugEnemy",[...DEBUG_ENEMIES,...DEPTH_SPECIES.map(x=>x.id)].map(x=>[x,x[0].toUpperCase()+x.slice(1)]));
+debugOptions("debugEnemy",[...DEBUG_ENEMIES,...DEPTH_SPECIES.map(x=>x.id)].map(x=>[x,({pressuretank:"Gravemantle",sporebastion:"Sporebastion",pulsemaw:"Pulsemaw",broodmass:"Broodmass"})[x]||x[0].toUpperCase()+x.slice(1)]));
 debugOptions("debugBoss",SLOT_ACHIEVEMENTS.filter(x=>x.id.startsWith("flawless-")).map((x,i)=>[i,x.name.replace("Flawless · ","")]));
 debugOptions("debugComponent",COMPONENTS.map(x=>[x.id,x.name]));
 function syncDebugControls(){if(!game.debug)return;$("debugPauseControls").hidden=false;$("debugCharacter").value=game.player.weaponId;$("debugTheme").value=options.values.theme;$("debugSoundtrack").value=game.debug.soundtrack;$("debugHealth").checked=game.debug.infiniteHealth;$("debugAutoSpawn").checked=game.debug.autoSpawn;$("debugStatus").textContent=game.critters.filter(e=>e.mass>0).length+" living enemies · "+game.bankedMutationCount+" saved upgrades"+(game.boss?" · Guardian active":"");$("debugAudioStats").textContent="Audio late recoveries: "+(music.audioLateRecoveries||0)+" · Worst: "+(music.audioWorstLateMs||0)+" ms · Scheduler errors: "+(music.audioScheduleErrors||0);}
