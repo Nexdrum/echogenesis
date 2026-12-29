@@ -1,3 +1,4 @@
+import {rehearsalDestination} from "./sanctuary-rehearsal.js";
 import {readPendingHatch,writePendingHatch,clearPendingHatch} from "./rebirth.js";
 import {readExpedition,writeExpedition,clearExpedition} from "./expedition-save.js";
 import {newChamberState,chamberInterface} from "./sanctuary-ui.js";
@@ -118,13 +119,13 @@ const ui = {
   saveNurseryDraft(p){if(game.expeditionReturn)return false;const d=captureNurseryDraft(p);if(!d)return false;nurseryDrafts[nurseryDraftKey(p)]=d;try{if(!storage)return false;storage.setItem(NURSERY_STORAGE,JSON.stringify(nurseryDrafts));return true;}catch{return false;}},
   loadNurseryDraft(p){restoreNurseryDraft(p,meta.profile,nurseryDrafts[nurseryDraftKey(p)]);},
   nurserySelected(id){selectedInstrument=id;try{storage?.setItem("echogenesis.nursery-instrument.v1",id);}catch{}resetSteering();updateNurseryLabel();},
-  nurseryTheme(id){stopSequencePreview();options.update({theme:id});applyOptions();game.nurseryChangeTheme(id);resetSteering();updateNurseryLabel();},
+  nurseryTheme(id){const preview=!!music.sequencePreview;stopSequencePreview();options.update({theme:id});applyOptions();game.nurseryChangeTheme(id);if(preview&&game.sanctuaryActive==="music")music.startSequencePreview(game.player,meta.profile);resetSteering();updateNurseryLabel();},
   nurserySequence(index){openSequence();if(sequenceEdit){sequenceEdit.index=index;drawSequenceEditor();}},
-  sanctuaryModel(room){return chamberInterface(room,game.player,meta.profile,chamberState,{...options.values,muted:music.muted,scale:music.score()?.scale,preview:!!music.sequencePreview,playhead:music.sequencePreview?music.sequencePreviewIndex():null,layouts:{pads:padLayouts,arco:arcoLayouts},evolutionStock:room.id==="evolution"?game.evolutionStock(chamberState.evolutionTab):[],mutationCredits:game.bankedMutationCount,formCredits:game.formCredits,expedition:game.expeditionReturn});},
-  sanctuaryRoomChanged(id,previous){if(previous==="music"){stopSequencePreview();chamberState.move=null;ui.saveNurseryDraft(game.player);}if(id==="music"){chamberState.note=0;chamberState.bar=0;}chamberState.status="";chamberState.backupPending=null;chamberState.evolutionPlacement=null;chamberState.finishConfirm=false;},
+  sanctuaryModel(room){const destination=rehearsalDestination(game.expeditionReturn),score=music.sanctuaryScore(destination);return chamberInterface(room,game.player,meta.profile,chamberState,{...options.values,muted:music.muted,rehearsalLabel:destination.label+" · "+score.bpm+" BPM",scale:score.scale,preview:!!music.sequencePreview,playhead:music.sequencePreview?music.sequencePreviewIndex():null,layouts:{pads:padLayouts,arco:arcoLayouts},evolutionStock:room.id==="evolution"?game.evolutionStock(chamberState.evolutionTab):[],mutationCredits:game.bankedMutationCount,formCredits:game.formCredits,expedition:game.expeditionReturn});},
+  sanctuaryRoomChanged(id,previous){if(previous==="music"){stopSequencePreview();music.setSanctuaryRehearsal(null);chamberState.move=null;ui.saveNurseryDraft(game.player);}if(id==="music"){music.setSanctuaryRehearsal(rehearsalDestination(game.expeditionReturn));chamberState.note=0;chamberState.bar=0;}chamberState.status="";chamberState.backupPending=null;chamberState.evolutionPlacement=null;chamberState.finishConfirm=false;},
   sanctuaryInteract(item,point){handleSanctuaryInteraction(item,point);if(game.expeditionReturn)saveSanctuaryCheckpoint();},
   nurseryTutorial(){$("nurseryTutorial").click();},
-  nurseryDepart(){stopSequencePreview();resetSteering();$("nurseryBar").hidden=true;},
+  nurseryDepart(){stopSequencePreview();if(game.nursery&&game.sanctuaryActive==="music")music.setSanctuaryRehearsal(null);resetSteering();$("nurseryBar").hidden=true;},
   nurseryEnteredDepth(){setNurseryUI(false);lastLoadout="";},
   nurseryTravelDone(){resetSteering();},
   nurseryArrived(){setNurseryUI(true);resetSteering();},

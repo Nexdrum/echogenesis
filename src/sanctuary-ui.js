@@ -9,6 +9,7 @@ export function chamberInterface(room,p,profile,state,settings={}){
  const x=room.x,y=room.y,o=state,items=[],labels=[],add=(id,label,dx,dy,w=110,h=40,extra={})=>items.push(cell(id,label,x+dx,y+dy,w,h,extra)),text=(label,dx,dy,size=20)=>labels.push({label,x:x+dx,y:y+dy,size});
  if(room.id==="music"){
   const limit=sequenceCapacity(profile),bar=limit===32?clamp(o.bar,0,1):0,seq=p.sequence||[],pitch=["cornu","vox"].includes(p.weaponId),i=bar*16+clamp(o.note%16,0,15),n=seq[i];
+  if(settings.rehearsalLabel)text(settings.rehearsalLabel,0,-193,19);
   THEMES.forEach((t,j)=>add("theme:"+t.id,t.name,(j%4-1.5)*106,-153+Math.floor(j/4)*42,98,36,{selected:t.id===settings.theme}));
   text("Sequence · "+sequencePositions(profile).filter(j=>seq[j]?.enabled).length+"/"+limit+" notes",0,-20,20);
   for(let j=0;j<16;j++){const k=bar*16+j,q=seq[k],d=describeComponent(q?.component),timing=j%4===0?String(j/4+1):["","e","&","a"][j%4];add("note:"+k,timing+"  "+(pitch?sequenceDegree(q?.pitch||0,settings.scale).label:q?.enabled?d.glyph:"·"),(j%8-3.5)*53,15+Math.floor(j/8)*43,49,38,{selected:k===i,enabled:!!q?.enabled,sub:q?.component?d.name:"",playing:settings.playhead===k,moving:o.move===k});}
