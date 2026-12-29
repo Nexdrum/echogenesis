@@ -112,7 +112,7 @@ const ui = {
   sanctuaryCheckpoint(){return game.nursery&&!game.descent&&!game.over?writeExpedition(storage,game):false;},
   expeditionLost(){clearExpedition(storage);},
   returnToNursery(transit){returnToMenu(transit);},
-  saveNurseryDraft(p){if(game.expeditionReturn)return;const d=captureNurseryDraft(p);if(!d)return;nurseryDrafts[nurseryDraftKey(p)]=d;try{storage?.setItem(NURSERY_STORAGE,JSON.stringify(nurseryDrafts));}catch{}},
+  saveNurseryDraft(p){if(game.expeditionReturn)return false;const d=captureNurseryDraft(p);if(!d)return false;nurseryDrafts[nurseryDraftKey(p)]=d;try{if(!storage)return false;storage.setItem(NURSERY_STORAGE,JSON.stringify(nurseryDrafts));return true;}catch{return false;}},
   loadNurseryDraft(p){restoreNurseryDraft(p,meta.profile,nurseryDrafts[nurseryDraftKey(p)]);},
   nurserySelected(id){selectedInstrument=id;try{storage?.setItem("echogenesis.nursery-instrument.v1",id);}catch{}resetSteering();updateNurseryLabel();},
   nurseryTheme(id){stopSequencePreview();options.update({theme:id});applyOptions();game.nurseryChangeTheme(id);resetSteering();updateNurseryLabel();},
@@ -125,7 +125,7 @@ const ui = {
   nurseryEnteredDepth(){setNurseryUI(false);lastLoadout="";},
   nurseryTravelDone(){resetSteering();},
   nurseryArrived(){setNurseryUI(true);resetSteering();},
-  labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" residents defeated · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
+  labyrinthWin(stats){clearExpedition(storage);$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" residents defeated · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
 };
 
 const game = new Game(canvas, music, ui, meta);
@@ -322,7 +322,7 @@ $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
 function returnToMenu(transit=null){if(transit?.travelKind!=="ascent")transit=null;if(game.nursery&&game.player)ui.saveNurseryDraft(game.player);leaveDebugProfile();$("debugPauseControls").hidden=true;stopStudioCue(music);bankedUpgradeSession=false;stopSequencePreview();sequenceEdit=null;$("startingWeaponOverlay").hidden=true;$("sequenceOverlay").hidden=true;$("tutorialBeat").hidden=true;replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=true;refreshMeta();enterNursery(transit);}
-$("quitBtn").onclick=returnToMenu;
+$("quitBtn").onclick=()=>{if(game.nursery)saveSanctuaryCheckpoint();returnToMenu();};
 $("labWinMenuBtn").onclick=returnToMenu;
 $("exportSave").onclick=()=>{const el=$("saveText");el.value=meta.exportBackup();el.focus();el.select();$("saveStatus").textContent="Copy this text and store it privately."};
 $("importSave").onclick=()=>{const value=$("saveText").value.trim();if(!value){$("saveStatus").textContent="Paste a save first.";return;}if(!window.confirm("Replace current Super DNA, unlocks and victory records with this backup?"))return;if(meta.importBackup(value)){refreshMeta();$("saveStatus").textContent="Progression restored and saved.";}else $("saveStatus").textContent="Invalid or unsupported backup, or storage unavailable. Current progression was not replaced.";};
@@ -477,7 +477,7 @@ function handleSanctuaryInteraction(item,point){
  if(id==="checkpoint-save"||id==="checkpoint-quit"){const ok=saveSanctuaryCheckpoint();s.status=ok?"Sanctuary saved":"Save failed · remain here";if(ok&&id==="checkpoint-quit"){if(window.EchogenesisBackup?.quitGame){window.EchogenesisBackup.quitGame();}else{s.status="Saved · you may close the game";}}return;}
  if(id==="expedition-finish"){s.finishConfirm=true;return;}
  if(id==="expedition-cancel"){s.finishConfirm=false;return;}
- if(id==="expedition-confirm"){if(!game.expeditionReturn?.final)return;if(!clearExpedition(storage)){s.status="Unable to clear checkpoint";return;}game.expeditionReturn=null;returnToMenu();return;}
+ if(id==="expedition-confirm"){if(!game.expeditionReturn?.final)return;if(!clearExpedition(storage)){s.status="Unable to clear checkpoint";return;}game.expeditionReturn=null;ui.saveNurseryDraft(p);returnToMenu();return;}
  if(id==="backup-cancel"){s.backupPending=null;s.status="Restore canceled";return;}
  if(id==="backup-confirm"){if(game.expeditionReturn){s.status="Finish expedition before restoring";return;}const backup=s.backupPending;s.backupPending=null;if(backup&&meta.importBackup(backup)){s.status="Progression restored";refreshMeta();if(!instrumentUnlocked(p.weaponId,meta.profile))game._selectNurseryInstrument("cornu");else{const draft=captureNurseryDraft(p);initializeSequence(p,meta.profile,p.sequenceTheme);restoreNurseryDraft(p,meta.profile,draft);}game.nurseryResidents={};game._refreshNurseryResidents();save();}else s.status="Restore failed";return;}
  const kind=s.optionPage,layouts=kind==="pads"?padLayouts:arcoLayouts,layout=layouts[s.orientation],persist=()=>kind==="pads"?savePadLayout():persistArcoLayout();
@@ -496,7 +496,7 @@ function setNurseryUI(active,travel=false){
  syncBiologicalUI();document.documentElement.classList.toggle("nursery-active",active);document.documentElement.classList.remove("nursery-editing");$("nurseryBar").hidden=true;
  if(active){$("menuOverlay").hidden=true;$("weaponSlots").hidden=true;$("labMap").hidden=true;updateNurseryLabel();}
 }
-function saveSanctuaryCheckpoint(){if(!game.nursery||game.descent||game.over||game.debug||game.tutorial)return false;if(!game.expeditionReturn){ui.saveNurseryDraft(game.player);return !!storage;}return writeExpedition(storage,game);}
+function saveSanctuaryCheckpoint(){if(!game.nursery||game.descent||game.over||game.debug||game.tutorial)return false;if(!game.expeditionReturn)return ui.saveNurseryDraft(game.player);return writeExpedition(storage,game);}
 window.__saveSanctuaryCheckpoint=saveSanctuaryCheckpoint;
 addEventListener("pagehide",()=>{if(game.nursery)saveSanctuaryCheckpoint();});
 function enterNursery(transit=null){

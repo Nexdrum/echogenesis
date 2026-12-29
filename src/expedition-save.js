@@ -49,6 +49,6 @@ export function restoreExpeditionPlayer(p,v,profile,passives){
  Object.assign(p,v.stats,{livingBastion:!!v.livingBastion,muts:mutations,forms:[...v.forms],synergies:[...v.synergies],componentHistory:[...v.componentHistory],sequenceTheme:v.theme,sequencePatterns:patterns,sequenceMeasureStates:[...v.measure],sequenceLimit:limit,sequenceUnlocked:positions,sequencePattern:limit>=16?(v.limit<16?2:v.pattern):1});
  p.hp=Math.min(p.maxHp,p.hp);p.sequence=p.sequencePatterns[p.sequencePattern-1];p.secondMeasureEnabled=p.sequenceMeasureStates[p.sequencePattern-1];return true;
 }
-export function writeExpedition(storage,g){try{const v=captureExpedition(g);if(!v||!storage)return false;storage.setItem(EXPEDITION_KEY,JSON.stringify(v));return true;}catch{return false;}}
+export function writeExpedition(storage,g){try{const v=captureExpedition(g);if(!v||!storage||!parseExpedition(v))return false;storage.setItem(EXPEDITION_KEY,JSON.stringify(v));return true;}catch{return false;}}
 export function readExpedition(storage){try{return parseExpedition(storage?.getItem(EXPEDITION_KEY));}catch{return null;}}
 export function clearExpedition(storage){try{if(!storage)return false;storage.removeItem(EXPEDITION_KEY);return true;}catch{return false;}}
