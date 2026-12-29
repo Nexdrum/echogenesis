@@ -1,3 +1,4 @@
+import {drawChamberInterface,chamberHit} from "./sanctuary-ui.js";
 import {SANCTUARY_ROOMS,activeSanctuaryRoom,sanctuaryCamera,sanctuaryRoomContains,TUTORIAL_CURRENT} from "./sanctuary.js";
 import {NURSERY_WORLD,NURSERY_START,NURSERY_VORTEX,NURSERY_RESIDENTS,nurseryAction,drawNurseryStations,constrainNurserySanctuary} from "./nursery.js";
 import {newThemeMorph,requestThemeMorph,advanceThemeMorph,themeLayers,mixThemeArt,mixHue,drawThemeLayers} from "./theme-morph.js";
@@ -327,7 +328,7 @@ export class Game {
     }this.nurseryArco=newArcoState();
   }
   nurseryTouch(sx,sy){
-    if(!this.nursery||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile),this.sanctuaryActive);if(!a)return false;
+    if(!this.nursery||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),room=activeSanctuaryRoom(this.player,this.sanctuaryActive);if(this.ui.sanctuaryModel&&room&&room.id!=="organisms"){const item=chamberHit(this.ui.sanctuaryModel(room),q.x,q.y);if(!item)return false;this.releaseSteering(true);this.releaseAim();this.ui.sanctuaryInteract?.(item,q);return true;}const a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile),this.sanctuaryActive);if(!a)return false;
     this.releaseSteering(true);this.releaseAim();
     if(a.kind==="instrument"){this.ui.saveNurseryDraft?.(this.player);this._selectNurseryInstrument(a.id);this.ui.nurserySelected?.(a.id);}
     else if(a.kind==="theme"){this.ui.saveNurseryDraft?.(this.player);this.ui.nurseryTheme?.(a.id);}
@@ -350,7 +351,7 @@ export class Game {
   _nurseryTick(dt){
     this.motionTime+=dt;if(!this.nurseryEditing)this._movePlayer(dt);const p=this.player;
     if(this.nurseryEditing)return;
-    this.sanctuaryActive=activeSanctuaryRoom(p,this.sanctuaryActive)?.id||null;
+    const previous=this.sanctuaryActive;this.sanctuaryActive=activeSanctuaryRoom(p,previous)?.id||null;if(previous!==this.sanctuaryActive)this.ui.sanctuaryRoomChanged?.(this.sanctuaryActive,previous);
     for(const r of SANCTUARY_ROOMS){const v=this.sanctuaryLights[r.id]||0;this.sanctuaryLights[r.id]=v+((r.id===this.sanctuaryActive?1:0)-v)*(1-Math.exp(-dt*4));}
     const gate=this.gates[0],tutorial=this.gates[1];if(gate&&vortexPull(gate,p,dt,this.time,true)){this.beginNurseryDescent();return;}if(tutorial&&vortexPull(tutorial,p,dt,this.time,true)){this.releaseSteering(true);this.ui.nurseryTutorial?.();}
   }
@@ -1957,7 +1958,8 @@ export class Game {
     ctx.globalAlpha = 1;
 
     this.arcoRenderStage="habitat";drawThemeLayers(ctx,layers,(c,v)=>{drawDepthHabitat(c,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,v,this.zone,environment);if(environment==="labyrinth")drawBioluminescence(c,this.habitat||[],this.cam,w/zx,h/zx,this.motionTime,this.beatPulse,v,this.zone);});
-    if(this.nursery)drawNurseryStations(ctx,this.player,this.motionTime,visualHue(162),id=>instrumentUnlocked(id,this.meta?.profile),(c,r)=>this._drawNurseryResident(c,r),this.theme?.id||"original",sequenceCapacity(this.meta?.profile),this.sanctuaryActive,this.sanctuaryLights,this.cam,w/zx,h/zx);
+    if(this.nursery)drawNurseryStations(ctx,this.player,this.motionTime,visualHue(162),id=>instrumentUnlocked(id,this.meta?.profile),(c,r)=>this._drawNurseryResident(c,r),this.theme?.id||"original",sequenceCapacity(this.meta?.profile),this.sanctuaryActive,this.sanctuaryLights,this.cam,w/zx,h/zx,!!this.ui.sanctuaryModel);
+    if(this.nursery&&this.ui.sanctuaryModel)for(const room of SANCTUARY_ROOMS){if(!["music","options","archive","evolution"].includes(room.id)||Math.abs(room.x-this.cam.x)>w/zx/2+room.rx||Math.abs(room.y-this.cam.y)>h/zx/2+room.ry)continue;drawChamberInterface(ctx,room,this.ui.sanctuaryModel(room),visualHue(room.hue),this.sanctuaryLights[room.id]||0);}
     // gates
     for(const gt of this.gates)if(!gt.wallBreach)this._drawGate(ctx,gt);
     if(this.mawRupture)drawMawRupture(ctx,this.mawRupture,this.time,visualHue(290));

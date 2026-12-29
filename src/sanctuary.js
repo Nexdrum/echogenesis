@@ -3,10 +3,10 @@ export const SURFACE_WORLD=2600;
 const TAU=Math.PI*2,C=SURFACE_WORLD/2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const make=(id,name,x,y,rx,ry,hue,entry,plateY=0)=>({id,name,x,y,rx,ry,w:rx*2,h:ry*2,hue,entry,plate:{x,y:y+plateY,r:48}});
 export const SANCTUARY_ROOMS=[
- make("music","MUSICAL SANCTUARY",1300,530,285,235,172,Math.PI/2,115),
+ make("music","MUSICAL SANCTUARY",1300,530,300,275,172,Math.PI/2,225),
  make("evolution","EVOLUTION",550,1020,250,215,105,0,85),
- make("archive","ARCHIVE",2050,1020,250,215,270,Math.PI,85),
- make("options","NEURAL OPTIONS",650,1710,245,205,192,-.65,80),
+ make("archive","ARCHIVE",2050,1020,265,255,270,Math.PI,207),
+ make("options","NEURAL OPTIONS",650,1710,250,235,192,-.65,184),
  make("organisms","ORGANISMS",1950,1710,250,220,320,-2.5,0),
  make("hatchery","HATCHERY",1300,1280,235,200,302,Math.PI/2,0)
 ];
@@ -43,7 +43,7 @@ export function chamberControls(room){
  return names.map(([id,name],i)=>({id,name,x:room.x+(i-(names.length-1)/2)*150,y:room.y-28,w:142,h:52}));
 }
 export function chamberControlAt(room,x,y){return chamberControls(room).find(q=>Math.abs(x-q.x)<q.w/2&&Math.abs(y-q.y)<q.h/2)||null;}
-export function drawSanctuaryChambers(c,active,lights,t,hue,cam,w,height){
+export function drawSanctuaryChambers(c,active,lights,t,hue,cam,w,height,embedded=false){
  c.save();c.globalCompositeOperation="source-over";
  for(const r of SANCTUARY_ROOMS){
   if(cam&&(Math.abs(r.x-cam.x)>w*.5+r.rx+55||Math.abs(r.y-cam.y)>height*.5+r.ry+55))continue;
@@ -66,7 +66,7 @@ export function drawSanctuaryChambers(c,active,lights,t,hue,cam,w,height){
   c.font="500 15px system-ui";if(active!==r.id)c.fillText("Swim onto sensory organ",p.x,p.y+p.r+23);
   if(r.id==="hatchery"){c.fillStyle=ink(73,.13+light*.18);c.strokeStyle=ink(79,.48+light*.25);c.beginPath();c.ellipse(r.x,r.y-80,37,50,0,0,TAU);c.fill();c.stroke();c.beginPath();c.ellipse(r.x,r.y-80,18,28,0,0,TAU);c.stroke();}
   if(r.id==="evolution"){for(let i=0;i<5;i++){const x=r.x+(i-2)*63,y=r.y-35+Math.sin(i)*12;c.fillStyle=ink(65,.13+light*.2);c.strokeStyle=ink(76,.34+light*.4);c.beginPath();c.ellipse(x,y,23,36,i*.19-.4,0,TAU);c.fill();c.stroke();c.beginPath();c.ellipse(x,y,9,17,0,0,TAU);c.stroke();}c.fillStyle=ink(82,.65);c.font="500 14px system-ui";c.fillText("Mutation tissue",r.x,r.y+19);}
-  for(const q of chamberControls(r)){c.fillStyle=ink(34,.25+light*.52);c.strokeStyle=ink(73,.25+light*.6);c.beginPath();c.ellipse(q.x,q.y,q.w/2,q.h/2,0,0,TAU);c.fill();c.stroke();c.fillStyle=ink(90,.25+light*.75);c.font="600 16px system-ui";c.fillText(q.name,q.x,q.y+5);}
+  for(const q of embedded?[]:chamberControls(r)){c.fillStyle=ink(34,.25+light*.52);c.strokeStyle=ink(73,.25+light*.6);c.beginPath();c.ellipse(q.x,q.y,q.w/2,q.h/2,0,0,TAU);c.fill();c.stroke();c.fillStyle=ink(90,.25+light*.75);c.font="600 16px system-ui";c.fillText(q.name,q.x,q.y+5);}
  }
  c.restore();
 }

@@ -25,7 +25,7 @@ export function chamberInterface(room,p,profile,state,settings={}){
   list.slice(page*6,page*6+6).forEach((q,j)=>{const owned=o.archiveTab==="unlocks"?profile.unlocked?.includes(q.id):profile.achievements?.includes(q.id);const locked=q.secret||q.requires&&!profile.unlocked?.includes(q.requires);add("archive-item:"+q.id,q.name.replace("Flawless · ",""),(j%2-.5)*192,-35+Math.floor(j/2)*49,182,43,{selected:o.archiveItem===q.id,enabled:owned,sub:owned?"Complete":o.archiveTab==="achievements"?"Unfulfilled":locked?"Locked":q.cost+" DNA"});});
   add("archive-prev","‹",-165,113,62,37);text((page+1)+"/"+Math.ceil(list.length/6),-104,119,17);add("archive-next","›",-44,113,62,37);
   if(chosen&&o.archiveTab==="unlocks"){const owned=profile.unlocked?.includes(chosen.id),locked=chosen.secret||chosen.requires&&!profile.unlocked?.includes(chosen.requires);add("purchase:"+chosen.id,owned?"Unlocked":locked?"Locked":"Buy · "+chosen.cost,110,113,170,37,{disabled:owned||locked||profile.superDNA<chosen.cost});}
-  if(chosen)text(chosen.desc,0,152,14);
+  if(chosen)text(chosen.desc,0,151,16);
  }else if(room.id==="options"){
   const tabs=[["audio","Audio"],["pads","Pulsus"],["arco","Arco"],["save","Save"]];
   tabs.forEach(([id,name],j)=>add("options:"+id,name,(j-1.5)*97,-118,91,39,{selected:o.optionPage===id}));
