@@ -353,7 +353,8 @@ export class Game {
   }
   _nurseryTick(dt){
     if(this.hatch){this._advanceHatchery(dt);return;}
-    this.motionTime+=dt;if(!this.nurseryEditing)this._movePlayer(dt);const p=this.player;
+    this.motionTime+=dt;for(const q of this.particles){q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=Math.exp(-dt*2);q.vy*=Math.exp(-dt*2);}this.particles=this.particles.filter(q=>q.life>0);
+    if(!this.nurseryEditing)this._movePlayer(dt);const p=this.player;
     if(this.nurseryEditing)return;
     const previous=this.sanctuaryActive;this.sanctuaryActive=activeSanctuaryRoom(p,previous)?.id||null;if(previous!==this.sanctuaryActive)this.ui.sanctuaryRoomChanged?.(this.sanctuaryActive,previous);
     for(const r of SANCTUARY_ROOMS){const v=this.sanctuaryLights[r.id]||0;this.sanctuaryLights[r.id]=v+((r.id===this.sanctuaryActive?1:0)-v)*(1-Math.exp(-dt*4));}
