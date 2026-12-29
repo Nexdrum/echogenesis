@@ -54,3 +54,11 @@ export function drawNurseryStations(c,p,time,hue,unlocked,drawResident,themeId,c
  for(const r of NURSERY_RESIDENTS){if(!unlocked(r.id))continue;const active=r.id===p.weaponId;c.strokeStyle=ink(active?83:60,active?.63:.40);c.fillStyle=ink(38,.12);c.lineWidth=2;c.beginPath();c.ellipse(r.x,r.y,60,45,0,0,TAU);c.fill();c.stroke();if(!active)drawResident(c,r,time);label(r.name+(active?" · YOU":""),r.x,r.y+65,17);if(!active&&near(p,r.x,r.y,155))label("Tap to inhabit",r.x,r.y+82,12);}
  label("SURFACE NURSERY",C,1000,14);c.restore();
 }
+
+export function constrainNurserySanctuary(p,prevX,prevY){
+ const q=NURSERY_SANCTUARY,l=q.x-q.w/2,r=q.x+q.w/2,t=q.y-q.h/2,b=q.y+q.h/2,m=Math.min(32,p.r+4);
+ const block=(axis,value)=>{p[axis]=value;p[axis==="x"?"vx":"vy"]=0;};
+ if(p.y>t-m&&p.y<b+m){if(prevX<=l&&p.x>l-m)block("x",l-m);else if(prevX>=l&&prevX<r&&p.x<l+m)block("x",l+m);if(prevX>=r&&p.x<r+m)block("x",r+m);else if(prevX<=r&&prevX>l&&p.x>r-m)block("x",r-m);}
+ if(p.x>l-m&&p.x<r+m){if(prevY<=t&&p.y>t-m)block("y",t-m);else if(prevY>t&&prevY<b&&p.y<t+m)block("y",t+m);
+ if(Math.abs(p.x-q.x)>76-m){if(prevY>=b&&p.y<b+m)block("y",b+m);else if(prevY<b&&prevY>t&&p.y>b-m)block("y",b-m);}}
+}

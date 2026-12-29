@@ -1,3 +1,4 @@
+import {NURSERY_WORLD,NURSERY_START,NURSERY_VORTEX,NURSERY_RESIDENTS,nurseryAction,drawNurseryStations,constrainNurserySanctuary} from "./nursery.js";
 import {newThemeMorph,requestThemeMorph,advanceThemeMorph,themeLayers,mixThemeArt,mixHue,drawThemeLayers} from "./theme-morph.js";
 import {generateContinuousMaze,MAZE_WORLD,recordResident,openMazeGate,exploreMaze,localMazeRegion,mazeMap} from "./continuous-maze.js";
 import {makeBreach,beginMawRupture,ruptureShake,breachContact,drawBreach,drawMawRupture,drawPassage,BREACH_TRAVEL_SECONDS,ASCENT_SECONDS} from "./maw-breach.js";
@@ -270,7 +271,8 @@ export class Game {
     this.dpr = dpr;
   }
 
-  start(zone = 0, tutorial=false, initialWeapon=null, hard=false, debug=false) {
+  start(zone = 0, tutorial=false, initialWeapon=null, hard=false, debug=false, nursery=false, transit=null) {
+    this.nursery=!!nursery;this.nurseryEditing=false;this.nurseryResidents={};
     this.visualMorph=newThemeMorph(this.theme?.visual||"original");this.ecosystemAtmosphere=true;this.descent=null;this.mawRupture=null;this.breach=null;this.debug=debug?debugSettings():null;
     this.instrumentRun=!!tutorial||["cornu","arco","polyrhythm","vox"].includes(initialWeapon);const instrument=this.instrumentRun&&instrumentUnlocked(initialWeapon,this.meta?.profile)?initialWeapon:"cornu";this.hard=!!(!this.instrumentRun&&!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.instrumentRun?instrument:this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.arcoRenderFaults=new Set();this.arcoLastError=null;this.ui.runtimeError?.(null);this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
     this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.bankedMutationCount=0;this.bankedMutationChoices=null;this.bankedMutationOpen=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
@@ -282,7 +284,7 @@ export class Game {
     this.time = 0;this.motionTime=0;this.motionScale=1;this.beatPulse=0;
     this.depthTime = 0; this.pressure = 0; this._trickleT = 0;
     this._apexToast = false; this._smallToastCd = 0;
-    this.world = 2600 + zone * 350;
+    this.world = this.nursery?NURSERY_WORLD:2600 + zone * 350;
     this.player = {
       kind: "player", x: this.world / 2, y: this.world / 2, vx: 0, vy: 0,
       mass: 28, r: playerRadius(28), face: 0, trail: [],
@@ -298,8 +300,8 @@ export class Game {
     this._syncR(this.player);resetBodyRig(this.player);if(this.player.vox)resetVoxTail(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
     this._buildWorld();
-    if(tutorial)this._startTutorial();
-    this.music.setZone(zone); this.music.setPressure(0);this.music.setBoss(false);
+    if(this.nursery){this._setupNursery(transit);this.ui.loadNurseryDraft?.(this.player);}else if(tutorial)this._startTutorial();
+    if(this.nursery){this.music.setPolyrhythmMode?.(false);this.music.setMenu();}else this.music.setZone(zone);this.music.setPressure(0);this.music.setBoss(false);
     if(this.debug){this.debugClearArena();this.bankedMutationCount=DEBUG_BANK;this.debugSoundtrack(0);}
     this.running = true; this.paused = false;
     this._runId = (this._runId || 0) + 1;
@@ -307,6 +309,65 @@ export class Game {
     this.loopT = performance.now();
     const tick = (t) => { if (myRun === this._runId) this._frame(t); };
     requestAnimationFrame(tick);
+  }
+
+  _setupNursery(transit=null){
+    const p=this.player;
+    this.foods=[];this.critters=[];this.gates=[{...NURSERY_VORTEX}];this.enemyShots=[];this.particles=[];this.floaters=[];this.shots=[];this.rings=[];this.beams=[];this.swings=[];this.hazards=[];this.boss=null;
+    Object.assign(p,NURSERY_START,{vx:0,vy:0,trail:[]});resetBodyRig(p);if(p.vox)resetVoxTail(p);
+    this.habitat=this.habitat.filter(q=>Math.hypot(q.x-NURSERY_WORLD/2,q.y-NURSERY_WORLD/2)>450);this.motes=this.motes.slice(0,65);
+    this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=.94;this.descent=transit;
+    this._refreshNurseryResidents();if(transit)this.cam.zoom=descentVisual(transit).zoom;
+  }
+  _refreshNurseryResidents(){
+    for(const r of NURSERY_RESIDENTS){if(!instrumentUnlocked(r.id,this.meta?.profile)||this.nurseryResidents[r.id])continue;
+      const p={...this.player,x:r.x,y:r.y,vx:0,vy:0,face:r.x<NURSERY_WORLD/2?0:Math.PI,weaponId:r.id,muts:[],forms:[],synergies:[],trail:[],vox:r.id==="vox"?newVoxState():null};
+      initWeaponVisual(p,true);resetBodyRig(p);if(p.vox)resetVoxTail(p);this.nurseryResidents[r.id]=p;
+    }this.nurseryArco=newArcoState();
+  }
+  nurseryTouch(sx,sy){
+    if(!this.nursery||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile));if(!a)return false;
+    this.releaseSteering(true);this.releaseAim();
+    if(a.kind==="instrument"){this.ui.saveNurseryDraft?.(this.player);this._selectNurseryInstrument(a.id);this.ui.nurserySelected?.(a.id);}
+    else if(a.kind==="theme"){this.ui.saveNurseryDraft?.(this.player);this.ui.nurseryTheme?.(a.id);}
+    else this.ui.nurserySequence?.(a.index);
+    return true;
+  }
+  _selectNurseryInstrument(id){
+    if(!this.nursery||!instrumentUnlocked(id,this.meta?.profile)||this.descent)return false;
+    const p=this.player;this.releaseAim();this.releaseArcoStrings();this.music.stopArcoVoice?.(true);this.music.stopPolyTurrets?.();
+    this.arco=newArcoState();this.poly=newPolyState();this.cornuLastGrid=null;
+    Object.assign(p,{weaponId:id,weaponSlots:[id],weaponHistory:[id],weaponCd:0,attackT:0,trail:[],vox:id==="vox"?newVoxState():null});this.mode=id;
+    initializeSequence(p,this.meta?.profile,this.theme?.id||"original");this.ui.loadNurseryDraft?.(p);
+    initWeaponVisual(p,true);resetBodyRig(p);if(p.vox)resetVoxTail(p);this.music.setPolyrhythmMode?.(false);return true;
+  }
+  nurseryChangeTheme(id){
+    if(!this.nursery||!this.player||this.player.sequenceTheme===id)return;
+    initializeSequence(this.player,this.meta?.profile,id);this.ui.loadNurseryDraft?.(this.player);
+  }
+  _nurseryTick(dt){
+    this.motionTime+=dt;if(!this.nurseryEditing)this._movePlayer(dt);const p=this.player;
+    if(this.nurseryEditing)return;
+    const gate=this.gates[0];if(gate&&vortexPull(gate,p,dt,this.time,true))this.beginNurseryDescent();
+  }
+  beginNurseryDescent(){
+    if(!this.nursery||this.descent||this.nurseryEditing)return false;
+    this.ui.saveNurseryDraft?.(this.player);this.descent=newDescent(this.gates[0],this.player,this.cam);this.descent.fromZone=0;this.descent.fromNursery=true;this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();this.music.chime("dive");this.ui.nurseryDepart?.();return true;
+  }
+  _commitNurseryDescent(){
+    this.nursery=false;this.nurseryEditing=false;this.nurseryResidents={};this.zone=0;this.world=2600;this.time=0;this.depthTime=0;this.pressure=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:true};
+    const p=this.player;p.x=p.y=this.world/2;p.vx=p.vy=0;p.trail=[];p.iframes=1.3;this._buildWorld();resetBodyRig(p);if(p.vox)resetVoxTail(p);this.cam.x=p.x;this.cam.y=p.y;
+    this.music.setPolyrhythmMode?.(p.weaponId==="polyrhythm");this.music.setZone(0);this.music.setPressure(0);this.music.setBoss(false);this.ui.nurseryEnteredDepth?.();this.ui.hud(this._hudState());this.ui.toast("<b>"+ZONE_SCORES[0].name+"</b> · "+ZONE_SCORES[0].sub);
+  }
+  _drawNurseryResident(c,r){
+    const p=this.nurseryResidents[r.id];if(!p)return;
+    p.x=r.x+Math.sin(this.motionTime*.65+r.hue)*5;p.y=r.y+Math.cos(this.motionTime*.57+r.hue)*4;
+    const layers=this._visualLayers(),t=this.motionTime;drawThemeLayers(c,layers,(x,v)=>{
+      if(r.id==="arco")drawArcoPlayer(x,p,this.nurseryArco,weaponStats(p),t,v);
+      else if(r.id==="polyrhythm")drawPolyPlayer(x,p,weaponStats(p),t,t,this.beatPulse,v);
+      else if(r.id==="vox")drawVoxPlayer(x,p,weaponStats(p),t,v);
+      else{drawOrganism(x,p,t,this.beatPulse,v);drawCornuApertures(x,p,t,this.beatPulse,t,v);}
+    });
   }
 
   // Debug controls call the same simulation and reward code as campaign.
@@ -568,8 +629,8 @@ export class Game {
   releaseSteering(hard=false){this.pointer.down=false;this.moveVector=null;if(hard&&this.player){this.player.vx=0;this.player.vy=0;}}
   // Resolve the actual touch timestamp against the same centered selection
   // clock as the outline, never an earlier frame or previous locked color.
-  beginAim(at){if(this.descent)return;const p=this.player;if(p?.weaponId==="vox"){this.setAim(0,0);return;}if(!p||p.weaponId!=="resonator"||this.aim.active)return;lockResonator(p,resonatorRhythm(this.music,this.rhythm,at));this.aim.active=true;this.music.setResonatorMode?.(p.resonatorMode);}
-  setAim(x,y){if(this.descent)return;if(this.player?.weaponId==="vox"){if(!this.running||this.paused||this.pendingEvolve||this.over||(this.won&&!this.postAscension))return;const start=!this.aim.active;this.aim.active=true;const shape=setVoxShape(this.player,x,y);this.music.retargetVox?.(shape);if(start)this.music.startCornuHold?.(this.player,this.meta?.profile);return;}const d=Math.hypot(x,y);if(d>.01){const start=!this.aim.active;this.aim={x:x/d,y:y/d,active:true};if(this.player){this.player.aimFace=Math.atan2(y,x);if(start&&this.player.weaponId==="cornu")this.music.startCornuHold?.(this.player,this.meta?.profile);if(start&&this.player.weaponId==="resonator"){lockResonator(this.player,resonatorRhythm(this.music,this.rhythm));this.music.setResonatorMode?.(this.player.resonatorMode);}}}/* Neutral stick retains the last valid direction and active trigger. Only releaseAim ends the hold. */}
+  beginAim(at){if(this.descent||this.nursery)return;const p=this.player;if(p?.weaponId==="vox"){this.setAim(0,0);return;}if(!p||p.weaponId!=="resonator"||this.aim.active)return;lockResonator(p,resonatorRhythm(this.music,this.rhythm,at));this.aim.active=true;this.music.setResonatorMode?.(p.resonatorMode);}
+  setAim(x,y){if(this.descent||this.nursery)return;if(this.player?.weaponId==="vox"){if(!this.running||this.paused||this.pendingEvolve||this.over||(this.won&&!this.postAscension))return;const start=!this.aim.active;this.aim.active=true;const shape=setVoxShape(this.player,x,y);this.music.retargetVox?.(shape);if(start)this.music.startCornuHold?.(this.player,this.meta?.profile);return;}const d=Math.hypot(x,y);if(d>.01){const start=!this.aim.active;this.aim={x:x/d,y:y/d,active:true};if(this.player){this.player.aimFace=Math.atan2(y,x);if(start&&this.player.weaponId==="cornu")this.music.startCornuHold?.(this.player,this.meta?.profile);if(start&&this.player.weaponId==="resonator"){lockResonator(this.player,resonatorRhythm(this.music,this.rhythm));this.music.setResonatorMode?.(this.player.resonatorMode);}}}/* Neutral stick retains the last valid direction and active trigger. Only releaseAim ends the hold. */}
   suspendMutationAim(){const p=this.player;if(!this.aim.active||p?.weaponId!=="resonator"||!p.resonatorMode)return false;if(!this.mutationAimSuspended){this.mutationAimSuspended=true;this.music.setResonatorMode?.(null);releaseWeaponVisual(p);}return true;}
   resumeMutationAim(){if(!this.mutationAimSuspended)return false;this.mutationAimSuspended=false;const p=this.player;if(!this.aim.active||p?.weaponId!=="resonator"||!p.resonatorMode)return false;this.music.setResonatorMode?.(p.resonatorMode,false);p.resonatorFallbackStep=resonatorRhythm(this.music,this.rhythm).step;p.resonatorFallbackFirst=false;p.weaponCd=0;return true;}
   releaseAim(commit=false){if(this.player?.weaponId==="vox")setVoxShape(this.player,0,0,false);this.music.stopCornuHold?.();this.mutationAimSuspended=false;if(commit&&this.aim.active&&this.player?.weaponId==="resonator"&&this.music.endResonatorHold)this.music.endResonatorHold(Math.atan2(this.aim.y,this.aim.x));else this.music.setResonatorMode?.(null);this.aim.active=false;releaseResonator(this.player);releaseWeaponVisual(this.player);}
@@ -633,9 +694,9 @@ export class Game {
     if(stats.component)componentImpact(this,e,hit,stats,angle);
     return dealt||0;
   }
-  setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||!this.arco||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.descent||this.paused||this.pendingEvolve||this.over||this.won))return false;setArcoHeld(this.arco,i,held);if(!held){this.music.updateArcoVoice?.(this.arco.sounding,this.arco.level);}return true;}
+  setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||!this.arco||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.nursery||this.descent||this.paused||this.pendingEvolve||this.over||this.won))return false;setArcoHeld(this.arco,i,held);if(!held){this.music.updateArcoVoice?.(this.arco.sounding,this.arco.level);}return true;}
   releaseArcoStrings(){releaseArco(this.arco);this.music.stopArcoVoice?.();}
-  drumTap(pad,at){if(!this.running||this.descent||this.paused||this.pendingEvolve||this.over||this.won||this.player?.weaponId!=="polyrhythm"||!["kick","snare"].includes(pad))return false;return this.music.queuePolyDrum?.(pad,at)??false;}
+  drumTap(pad,at){if(!this.running||this.nursery||this.descent||this.paused||this.pendingEvolve||this.over||this.won||this.player?.weaponId!=="polyrhythm"||!["kick","snare"].includes(pad))return false;return this.music.queuePolyDrum?.(pad,at)??false;}
   _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events)recordPolyHit(this.poly,entry,entry.pad,1);polyStep(this,this.music.resonatorGridState?.(),st);for(const entry of events){markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,this.player.sequence?instrumentBeatStats(st,entry):componentForEntry(this,st,entry));}}
   _attackWeapon(dt){
     if(this.pendingEvolve||this.mutationAimSuspended||["polyrhythm","arco"].includes(this.player?.weaponId))return;
@@ -884,7 +945,7 @@ export class Game {
   _beginEnemyArrival(e,mode=null,parent=null){
     if(!this.ecosystemAtmosphere||this.tutorial||e.arrival)return false;
     const p=this.player,r=e.r||20,heavy=e.tank;
-    const environment=environmentMode(this.zone,!!this.labyrinth,this.debug?.environment);
+    const environment=this.nursery?"surface":environmentMode(this.zone,!!this.labyrinth,this.debug?.environment);
     mode=enemyArrivalMode(e,environment,mode);if(!mode)return false;
     let spec={mode,x:e.x,y:e.y,angle:Math.atan2(p.y-e.y,p.x-e.x),duration:e.boss?2.8:heavy?2.1:1.65,delay:e.boss?0:Math.random()*.30};
     if(mode==="wall"||mode==="wall-brood"){
@@ -972,7 +1033,7 @@ export class Game {
     this.motionTime+=dt;releaseWeaponVisual(p);
     const step=advanceDescent(q,dt),u=step.u;
     if(!q.swapped){const k=Math.min(1,u/.32),v=k*k*(3-2*k);p.x=q.fromX+(q.gate.x-q.fromX)*v;p.y=q.fromY+(q.gate.y-q.fromY)*v;p.vx=p.vy=0;advanceBodyRig(p,dt);if(p.vox){advanceVoxTail(p,dt);advanceVoxFins(p,dt);}}
-    if(step.swap){q.swapped=true;this._commitDescent();}
+    if(step.swap){q.swapped=true;if(q.fromNursery)this._commitNurseryDescent();else this._commitDescent();}
     this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=descentVisual(q).zoom;
     if(step.done){this.descent=null;p.iframes=Math.max(p.iframes||0,1.3);this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();this.cam.zoom=1.05;this.ui.hud(this._hudState());}
   }
@@ -1038,9 +1099,9 @@ export class Game {
   _advanceFinalTravel(dt){
     const q=this.descent,p=this.player;if(!q)return;this.motionTime+=dt;const step=advanceDescent(q,dt),u=step.u;
     if(!q.swapped){const k=Math.min(1,u/.46),v=k*k*(3-2*k),targetX=q.travelKind==="labyrinth"?q.gate.wallX+q.gate.nx*120:q.gate.x,targetY=q.travelKind==="labyrinth"?q.gate.wallY+q.gate.ny*120:q.gate.y;p.x=q.fromX+(targetX-q.fromX)*v;p.y=q.fromY+(targetY-q.fromY)*v;p.vx=p.vy=0;advanceBodyRig(p,dt);if(p.vox){advanceVoxTail(p,dt);advanceVoxFins(p,dt);}}
-    if(step.swap){q.swapped=true;if(q.travelKind==="labyrinth"&&!this.enterLabyrinth()){this.descent=null;return;}}
+    if(step.swap){q.swapped=true;if(q.travelKind==="ascent"&&this.ui.returnToNursery){this.ui.returnToNursery(q);return;}if(q.travelKind==="labyrinth"&&!this.enterLabyrinth()){this.descent=null;return;}}
     this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=descentVisual(q).zoom;
-    if(step.done){this.descent=null;this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();if(q.travelKind==="ascent"){this.postAscension=false;this.running=false;this.ui.exitDepths?.();return;}p.iframes=Math.max(p.iframes||0,1.3);this.cam.zoom=1.05;this.ui.hud(this._hudState());}
+    if(step.done){this.descent=null;this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();if(q.travelKind==="ascent"&&!this.nursery){this.postAscension=false;this.running=false;this.ui.exitDepths?.();return;}p.iframes=Math.max(p.iframes||0,1.3);this.cam.zoom=1.05;this.ui.hud(this._hudState());}
   }
   enterLabyrinth(seed=Date.now()){
     if(!this.won||!this.endingShown||!this.labyrinthEligible||this.tutorial||this.labyrinth||!this.player||!this.meta?.profile.wins)return false;
@@ -1238,7 +1299,7 @@ export class Game {
     const p=this.player,cam=this.cam;
     if(this.descent){cam.x=p.x;cam.y=p.y;cam.zoom=descentVisual(this.descent).zoom;return;}
     const w=this.canvas.width/this.dpr||innerWidth,h=this.canvas.height/this.dpr||innerHeight;
-    const zoomT=this.boss?.92:1.05;
+    const zoomT=this.nursery?.94:this.boss?.92:1.05;
     cam.zoom+=(zoomT-cam.zoom)*(1-Math.exp(-Math.max(0,dt)*5));
     const follow=1-Math.exp(-Math.max(0,dt)*18);
     cam.x+=(p.x-cam.x)*follow;cam.y+=(p.y-cam.y)*follow;
@@ -1248,7 +1309,7 @@ export class Game {
   }
   _diveGuide(){
     if(this.postAscension){const p=this.player,gate=this.gates.slice().sort((a,b)=>dist2(p.x,p.y,a.x,a.y)-dist2(p.x,p.y,b.x,b.y))[0];if(gate&&dist2(p.x,p.y,gate.x,gate.y)>gate.r*gate.r)return {gate,angle:Math.atan2(gate.y-p.y,gate.x-p.x),distance:Math.hypot(gate.x-p.x,gate.y-p.y)};return null;}
-    if(this.labyrinth||this.descent)return null;
+    if(this.labyrinth||this.descent||this.nursery)return null;
     if(!this.player||this.boss||!this.bossesDefeated||this.over||this.won||this.zone>=ZONE_SCORES.length-1)return null;
     const p=this.player;let target=null,best=Infinity;
     for(const gate of this.gates){if(gate.ascension)continue;const d=dist2(p.x,p.y,gate.x,gate.y);if(d<best){target=gate;best=d;}}
@@ -1281,12 +1342,12 @@ export class Game {
     const tx=x*speed,ty=y*speed,oldX=p.vx,oldY=p.vy;
     const prevX=p.x,prevY=p.y,nx=p.x+tx*moveDt+(oldX-tx)*travel,ny=p.y+ty*moveDt+(oldY-ty)*travel;
     p.x=nx;p.y=ny;p.vx=tx+(oldX-tx)*decay;p.vy=ty+(oldY-ty)*decay;
-    this._contain(p,Math.max(this.labyrinth?24:40,p.r+8));
+    this._contain(p,Math.max(this.labyrinth?24:40,p.r+8));if(this.nursery)constrainNurserySanctuary(p,prevX,prevY);
     if(length<.01&&Math.hypot(p.vx,p.vy)<3)p.vx=p.vy=0;
     if(p.weaponId==="vox"){advanceVoxMotion(p,x,y,dt);}else if(Math.hypot(p.vx,p.vy)>10)p.face=Math.atan2(p.vy,p.vx);
     p.iframes=Math.max(0,p.iframes-dt);
     p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>26)p.trail.pop();advanceBodyRig(p,moveDt);if(p.vox){advanceVoxTail(p,moveDt);advanceVoxFins(p,moveDt);}
-    if(p.weaponId==="arco"&&this.arco){advanceArco(this.arco,x,y,p.x-prevX,p.y-prevY,dt);if(!this.won&&!this.over&&!this.pendingEvolve){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;arcoCombat(this,this.arco,st,dt,this.music.resonatorGridState?.());updateArcoWaves(this,this.arco,moveDt);}else this.releaseArcoStrings();}
+    if(p.weaponId==="arco"&&this.arco){advanceArco(this.arco,x,y,p.x-prevX,p.y-prevY,dt);if(!this.nursery&&!this.won&&!this.over&&!this.pendingEvolve){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;arcoCombat(this,this.arco,st,dt,this.music.resonatorGridState?.());updateArcoWaves(this,this.arco,moveDt);}else this.releaseArcoStrings();}
   }
   _step(dt) {
     syncSequenceUnlocks(this.player,this.meta?.profile);
@@ -1294,6 +1355,7 @@ export class Game {
     const p = this.player;
     if (!p || this.over) return;
     if(this.descent){if(this.descent.travelKind)this._advanceFinalTravel(dt);else this._advanceDescent(dt);return;}
+    if(this.nursery){this._nurseryTick(dt);return;}
     if(this.mawRupture&&this.mawRupture.age<this.mawRupture.duration){this.mawRupture.age=Math.min(this.mawRupture.duration,this.mawRupture.age+dt);if(this.breach)this.breach.age=this.mawRupture.age;this.motionTime+=dt;for(const q of this.particles){q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;}this.particles=this.particles.filter(q=>q.life>0);if(this.mawRupture.age>=this.mawRupture.duration)this._offerFormReward();return;}
     if(this.won){releaseWeaponVisual(p);advanceWeaponVisual(p,dt);if(!this.endingShown)this._advanceAscension(dt);else if(this.postAscension)this._ascensionPortalTick(dt);return;}
     const moveDt=dt*this.motionScale;this.motionTime+=moveDt;
@@ -1868,7 +1930,7 @@ export class Game {
     ctx.save();
     const shake=ruptureShake(this.mawRupture);ctx.translate(w / 2+shake.x,h / 2+shake.y);ctx.scale(zx,zx);ctx.translate(-this.cam.x,-this.cam.y);
 
-    const environment=environmentMode(this.zone,!!this.labyrinth,this.debug?.environment);
+    const environment=this.nursery?"surface":environmentMode(this.zone,!!this.labyrinth,this.debug?.environment);
     if(environment==="surface"&&!this.labyrinth)drawThemeLayers(ctx,layers,(c,v)=>drawGround(c,this.cam,w/zx,h/zx,"surface",this.zone,v),true);
     ctx.save();if(this.labyrinth)drawRoomPath(ctx,this._room());else{ctx.beginPath();ctx.arc(this.world*.5,this.world*.5,this.world*.5,0,TAU);}ctx.clip();
     if(environment==="seabed"||environment==="labyrinth")drawThemeLayers(ctx,layers,(c,v)=>drawGround(c,this.cam,w/zx,h/zx,environment,this.zone,v),true);
@@ -1888,6 +1950,7 @@ export class Game {
     ctx.globalAlpha = 1;
 
     this.arcoRenderStage="habitat";drawThemeLayers(ctx,layers,(c,v)=>{drawDepthHabitat(c,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,v,this.zone,environment);if(environment==="labyrinth")drawBioluminescence(c,this.habitat||[],this.cam,w/zx,h/zx,this.motionTime,this.beatPulse,v,this.zone);});
+    if(this.nursery)drawNurseryStations(ctx,this.player,this.motionTime,visualHue(162),id=>instrumentUnlocked(id,this.meta?.profile),(c,r)=>this._drawNurseryResident(c,r),this.theme?.id||"original",sequenceCapacity(this.meta?.profile));
     // gates
     for(const gt of this.gates)if(!gt.wallBreach)this._drawGate(ctx,gt);
     if(this.mawRupture)drawMawRupture(ctx,this.mawRupture,this.time,visualHue(290));
@@ -1960,7 +2023,7 @@ export class Game {
     ctx.restore();drawThemeLayers(ctx,layers,(c,v)=>{if(this.labyrinth)drawRoomWalls(c,this._room(),this.beatPulse,this.cam,w/zx,h/zx,this.motionTime,v);else drawHabitatBoundary(c,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,v,environment,this.breach);},true);if(!this.labyrinth&&this.breach)drawBreach(ctx,this.breach,this.motionTime,visualHue(290));
     ctx.restore();
 
-    if(this.descent){const hues=[162,245,310,345,155,32,190,290],q=this.descent,from=q.fromZone,u=descentVisual(q).u,a=themedHue(hues[from],theme),b=themedHue(q.travelKind==='ascent'?hues[Math.max(0,Math.round(7*(1-u)))]:hues[Math.min(7,from+1)],theme),hue=a+((b-a+540)%360-180)*u;if(q.travelKind==='labyrinth')drawPassage(ctx,w,h,q,hue);else drawDescentShaft(ctx,w,h,q,hue,this.motionTime);ctx.save();ctx.translate(w/2,h/2);ctx.scale(zx,zx);ctx.translate(-this.player.x,-this.player.y);this._drawPlayer(ctx,this.player);ctx.restore();return;}
+    if(this.descent){const hues=[162,245,310,345,155,32,190,290],q=this.descent,from=q.fromZone,u=descentVisual(q).u,a=themedHue(hues[from],theme),b=themedHue(q.fromNursery?hues[0]:q.travelKind==='ascent'?hues[Math.max(0,Math.round(7*(1-u)))]:hues[Math.min(7,from+1)],theme),hue=a+((b-a+540)%360-180)*u;if(q.travelKind==='labyrinth')drawPassage(ctx,w,h,q,hue);else drawDescentShaft(ctx,w,h,q,hue,this.motionTime);ctx.save();ctx.translate(w/2,h/2);ctx.scale(zx,zx);ctx.translate(-this.player.x,-this.player.y);this._drawPlayer(ctx,this.player);ctx.restore();return;}
     this._drawDiveGuide(ctx,w,h);this._drawTutorialGuide(ctx,w,h);if(this.labyrinth)this._drawLabGuide(ctx,w,h);
     // No white-out: the seabed remains visible throughout the rupture.
     // Soft beat-driven water illumination, not a hard screen flash.
@@ -2043,7 +2106,7 @@ export class Game {
 
   _drawGate(ctx,gt){
  const l=this._visualLayers(),ready=this.postAscension||this._gateReady(),hue=gt.labyrinthPortal?275:gt.exitDepths?48:gt.ascension?48:[162,245,310,345,155,32,190,290][this.zone];
- if(gt.whirlpool){drawWhirlpool(ctx,gt,this.time,mixHue(themedHue(hue,l.from),themedHue(hue,l.to),l.mix),gt.ascending?this.postAscension:ready,this.beatPulse);return;}
+ if(gt.whirlpool){drawWhirlpool(ctx,gt,this.time,mixHue(themedHue(hue,l.from),themedHue(hue,l.to),l.mix),gt.ascending?this.postAscension:this.nursery||ready,this.beatPulse);return;}
  const label=gt.labyrinthPortal?"CHALLENGE THE LABYRINTH":gt.exitDepths?"EXIT THE DEPTHS":!ready?"SEALED":gt.ascension?"ASCEND":"DIVE";
  drawThemeLayers(ctx,l,(c,v)=>drawOrganicPortal(c,gt.x,gt.y,gt.r,this.motionTime+gt.seed,themedHue(hue,v),ready,label,gt.chan||0,0,v));
   }
