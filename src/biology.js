@@ -709,7 +709,7 @@ const RIM_THEMES=[
  {h:202,k:["crystal","rock","arch"],l:22},{h:322,k:["flesh","rib","flesh"],l:14}
 ];
 const rimHash=(i,z)=>{const v=Math.sin(i*127.1+z*311.7)*43758.5453;return v-Math.floor(v);};
-export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0,visual,environment="open"){
+export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0,visual,environment="open",breach=null){
  const theme=visual==="metal"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:15}:visual==="jazz"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:23}:visual==="alternative"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:20}:visual==="industrial"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:17}:visual==="primordial"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:21}:visual==="neoclassical"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:24}:visual==="spectral"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:22}:visual==="chiptune"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:25}:visual==="dub"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:19}:visual==="funk"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:24}:visual==="flamenco"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:18}:RIM_THEMES[zone],R=world*.5,C=R,N=Math.max(80,Math.ceil(TAU*R/84)),step=TAU/N;
  if(R-Math.hypot(cam.x-C,cam.y-C)>Math.hypot(w,h)*.5+220)return;
  const col=(l,alpha=1,hue=theme.h)=>"hsla("+hue+" 46% "+l+"% / "+alpha+")";
@@ -718,6 +718,7 @@ export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0,visual,environ
  const props=[];
  for(let i=0;i<N;i++){
   const angle=i*step,xx=C+Math.cos(angle)*R,yy=C+Math.sin(angle)*R;
+  if(breach&&Math.hypot(xx-breach.wallX,yy-breach.wallY)<breach.width+38)continue;
   if(Math.abs(xx-cam.x)>w*.5+240||Math.abs(yy-cam.y)>h*.5+240)continue;
   const seed=rimHash(i,zone),next=rimHash((i+1)%N,zone),halfW=R*step*.54,thick=135+seed*100;
   c.save();c.translate(xx,yy);c.rotate(angle+Math.PI*.5);

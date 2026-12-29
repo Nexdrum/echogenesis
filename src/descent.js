@@ -25,7 +25,7 @@ export function descentVisual(q){
 export function advanceDescent(q,dt){q.age=Math.min(q.duration,q.age+Math.max(0,dt));const u=descentProgress(q);return {u,swap:!q.swapped&&u>=.50,done:u>=1};}
 export function drawWhirlpool(c,g,time,hue,ready,beat=0){
  const growth=vortexGrowth(g,time);if(growth<=0)return;
- const r=g.r*growth,power=ready?1:.52,a=time*1.7;
+ const r=g.r*growth,power=ready?1:.52,a=time*1.7*(g.ascending?-1:1);
  c.save();c.translate(g.x,g.y);c.globalCompositeOperation="source-over";
  const wash=c.createRadialGradient(0,0,r*.08,0,0,r*1.85);wash.addColorStop(0,"hsla("+hue+" 45% 5% / .94)");wash.addColorStop(.30,"hsla("+hue+" 65% 13% / .8)");wash.addColorStop(.65,"hsla("+hue+" 66% 42% / .20)");wash.addColorStop(1,"transparent");
  c.fillStyle=wash;c.beginPath();c.arc(0,0,r*1.85,0,TAU);c.fill();
@@ -34,8 +34,8 @@ export function drawWhirlpool(c,g,time,hue,ready,beat=0){
   c.beginPath();for(let i=0;i<=36;i++){const u=i/36,rr=r*(1.48*(1-u)**1.18+.045),z=a+j*TAU/6+u*TAU*1.20,x=Math.cos(z)*rr,y=Math.sin(z)*rr;if(!i)c.moveTo(x,y);else c.lineTo(x,y);}
   c.strokeStyle="hsla("+hue+" 65% "+(49+j%3*9)+"% / "+(.20*power)+")";c.lineWidth=4+beat*2;c.stroke();c.lineWidth=1.2;c.strokeStyle="hsla("+hue+" 78% 75% / "+(.48*power)+")";c.stroke();
  }
- for(let i=0;i<24;i++){const u=((time*.36+i/24)%1+1)%1,rr=r*(1.62*(1-u)**1.3+.02),z=a+i*2.39996+u*TAU*1.4;c.globalAlpha=power*Math.sin(Math.PI*u)*.72;c.fillStyle="hsl("+hue+" 75% 76%)";c.beginPath();c.arc(Math.cos(z)*rr,Math.sin(z)*rr,1.2+1.6*(1-u),0,TAU);c.fill();}
- c.globalAlpha=power*.85;c.fillStyle="hsl("+hue+" 60% 85%)";c.textAlign="center";c.font="700 11px system-ui";c.fillText(ready?"DESCEND":"METAMORPHOSIS",0,r*1.64+15);c.restore();
+ for(let i=0;i<24;i++){const u=((time*.36+i/24)%1+1)%1,rr=r*(1.62*(g.ascending?u:1-u)**1.3+.02),z=a+i*2.39996+u*TAU*1.4;c.globalAlpha=power*Math.sin(Math.PI*u)*.72;c.fillStyle="hsl("+hue+" 75% 76%)";c.beginPath();c.arc(Math.cos(z)*rr,Math.sin(z)*rr,1.2+1.6*(1-u),0,TAU);c.fill();}
+ c.globalAlpha=power*.85;c.fillStyle="hsl("+hue+" 60% 85%)";c.textAlign="center";c.font="700 11px system-ui";c.fillText(ready?(g.ascending?"ASCEND TO SURFACE":"DESCEND"):"METAMORPHOSIS",0,r*1.64+15);c.restore();
 }
 // The shaft is a visible, moving environment, not a fade to black. Its
 // opaque central interval conceals the one world rebuild at mid-descent.
@@ -45,8 +45,8 @@ export function drawDescentShaft(c,w,h,q,hue,time){
  c.save();c.globalAlpha=cover;c.globalCompositeOperation="source-over";
  const g=c.createRadialGradient(CX,CY,0,CX,CY,R);g.addColorStop(0,"hsl("+hue+" 53% 11%)");g.addColorStop(.40,"hsl("+hue+" 42% 19%)");g.addColorStop(.76,"hsl("+hue+" 28% 34%)");g.addColorStop(1,"hsl("+hue+" 23% 18%)");c.fillStyle=g;c.fillRect(0,0,w,h);
  c.translate(CX,CY);
- for(let i=0;i<10;i++){const z=((i/10-u*2.7)%1+1)%1,r=R*(.13+.99*z*z);c.strokeStyle="hsla("+hue+" 39% 58% / "+(.12+.32*z)+")";c.lineWidth=3+z*18;c.beginPath();c.ellipse(0,0,r,r*.88,0,0,TAU);c.stroke();c.strokeStyle="hsla("+hue+" 66% 76% / .17)";c.lineWidth=1.6;c.beginPath();c.ellipse(0,0,r+7,r*.88+5,0,0,TAU);c.stroke();}
+ for(let i=0;i<10;i++){const z=((i/10-u*2.7*(q.travelKind==="ascent"?-1:1))%1+1)%1,r=R*(.13+.99*z*z);c.strokeStyle="hsla("+hue+" 39% 58% / "+(.12+.32*z)+")";c.lineWidth=3+z*18;c.beginPath();c.ellipse(0,0,r,r*.88,0,0,TAU);c.stroke();c.strokeStyle="hsla("+hue+" 66% 76% / .17)";c.lineWidth=1.6;c.beginPath();c.ellipse(0,0,r+7,r*.88+5,0,0,TAU);c.stroke();}
  for(let i=0;i<16;i++){const a=i*TAU/16+u*.8,co=Math.cos(a),si=Math.sin(a);c.strokeStyle="hsla("+hue+" 40% 54% / .22)";c.lineWidth=3;c.beginPath();c.moveTo(co*R*.28,si*R*.24);c.quadraticCurveTo(co*R*.68-si*30,si*R*.60+co*30,co*R*1.1,si*R);c.stroke();}
- for(let i=0;i<30;i++){const z=((i/30-u*3.8)%1+1)%1,a=i*2.39996+u*3,rr=R*(.08+z*z);c.fillStyle="hsla("+hue+" 70% 75% / "+(.16+z*.26)+")";c.beginPath();c.ellipse(Math.cos(a)*rr,Math.sin(a)*rr*.88,1+z*5,1+z*2,a,0,TAU);c.fill();}
+ for(let i=0;i<30;i++){const z=((i/30-u*3.8*(q.travelKind==="ascent"?-1:1))%1+1)%1,a=i*2.39996+u*3,rr=R*(.08+z*z);c.fillStyle="hsla("+hue+" 70% 75% / "+(.16+z*.26)+")";c.beginPath();c.ellipse(Math.cos(a)*rr,Math.sin(a)*rr*.88,1+z*5,1+z*2,a,0,TAU);c.fill();}
  c.restore();
 }

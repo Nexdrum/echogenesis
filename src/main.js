@@ -50,7 +50,7 @@ const ui = {
     $("wpnEl").textContent=s.weapon;renderWeaponSlots(s.weaponSlots);
     $("healthBar").style.width=(100*s.hp/s.maxHp)+"%";
     $("healthText").textContent="HP "+Math.ceil(s.hp)+"/"+s.maxHp;
-    $("objective").textContent=s.descending?"DESCENDING THROUGH THE WELL":s.postAscension?"ASCENSION · CHOOSE A PORTAL":s.labyrinth?s.labyrinth.objective:s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":s.debug?"SANDBOX · Pause for controls":"Grow → guardian";
+    $("objective").textContent=s.descending?(s.travelKind==="ascent"?"ASCENDING THROUGH THE WELL":s.travelKind==="labyrinth"?"ENTERING THE LABYRINTH":"DESCENDING THROUGH THE WELL"):s.postAscension?"ASCENSION · CHOOSE A PASSAGE":s.labyrinth?s.labyrinth.objective:s.bossName?(s.bossMechanic||s.bossName):s.gateReady?"DIVE OPEN":s.formRewardPending?"Claim form":s.debug?"SANDBOX · Pause for controls":"Grow → guardian";
     $("bossWrap").hidden=!s.bossName;
     $("bossBar").style.width=(s.bossName?100*s.bossHp/s.bossMaxHp:0)+"%";$("bossBar").hidden=s.bossPhase!==null&&s.bossPhase!==undefined;const phases=$("bossPhases");phases.hidden=!$("bossBar").hidden;if(!phases.hidden){[...phases.children].forEach((bar,i)=>{bar.classList.toggle("active",i===s.bossPhase);bar.firstElementChild.style.width=(i<s.bossPhase?0:i===s.bossPhase?100*s.bossHp/s.bossMaxHp:100)+"%";});$("bossPhaseLabel").textContent="ARCHITECT · "+["I","II","III"][s.bossPhase]+" · "+Math.ceil(s.bossHp).toLocaleString()+" / "+s.bossMaxHp.toLocaleString();}else $("bossPhaseLabel").textContent="";
     $("nutrition").textContent="Food energy ×"+s.energyMul.toFixed(2);
@@ -100,7 +100,7 @@ const ui = {
   },
   win(score,stats) {
     resetSteering();$("winOverlay").hidden=true;
-    ui.toast("<b>ASCENSION COMPLETE</b> · "+(stats.labyrinthEligible?"Swim into Challenge the Labyrinth or Exit the Depths.":"Exit the Depths · future victories open the Labyrinth."));
+    ui.toast("<b>ASCENSION COMPLETE</b> · "+(stats.labyrinthEligible?"Swim through the breached wall or ascend through the vortex.":"Ascend through the vortex · future victories open the Labyrinth."));
   },
   exitDepths(){returnToMenu();},
   labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" chambers cleared · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
