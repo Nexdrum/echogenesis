@@ -2,7 +2,7 @@
 import {THEMES} from "./themes.js";
 import {META_CATALOG,SLOT_ACHIEVEMENTS} from "./meta.js";
 import {sequenceCapacity,sequenceDegree,sequencePositions,describeComponent,canEnableSequenceNote,SEQUENCE_PITCH_CHOICES} from "./sequence.js";
-export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:"",backupPending:null,evolutionTab:"passive",evolutionPage:0,evolutionItem:null,evolutionNotePage:0,evolutionPlacement:null};}
+export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:"",backupPending:null,evolutionTab:"passive",evolutionPage:0,evolutionItem:null,evolutionNotePage:0,evolutionPlacement:null,finishConfirm:false};}
 const cell=(id,label,x,y,w,h,extra={})=>({id,label,x,y,w,h,...extra});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function chamberInterface(room,p,profile,state,settings={}){
@@ -35,8 +35,11 @@ export function chamberInterface(room,p,profile,state,settings={}){
    text("DNA evolves in the Sanctuary",65,49,15);
    add("debug","Debug arena",0,101,170,40);
   }else if(o.optionPage==="save"){
-   text("Permanent progression",0,-56,20);add("backup-export","Export backup",-99,-8,184,50);add("backup-import","Restore backup",99,-8,184,50);text("Backup file · saved on this device",0,40,17);
-   if(o.backupPending){add("backup-confirm","Replace progress",-99,86,184,45);add("backup-cancel","Cancel",99,86,184,45);}if(o.status)text(o.status,0,137,16);
+   text(settings.expedition?(settings.expedition.final?"Maw defeated · expedition saved":"Next depth · "+(settings.expedition.nextZone+1)):"Sanctuary checkpoint",0,-63,18);
+   add("checkpoint-save","Save",-99,-29,184,44);add("checkpoint-quit","Save & quit",99,-29,184,44);
+   add("backup-export","Export backup",-99,24,184,42);add("backup-import","Restore backup",99,24,184,42,{disabled:!!settings.expedition});
+   if(o.backupPending){add("backup-confirm","Replace progress",-99,82,184,42);add("backup-cancel","Cancel",99,82,184,42);}else if(settings.expedition?.final){if(o.finishConfirm){add("expedition-confirm","End expedition",-99,82,184,42);add("expedition-cancel","Keep exploring",99,82,184,42);}else add("expedition-finish","Complete expedition",0,82,210,42);}
+   if(o.status)text(o.status,0,137,16);
   }else{
    const kind=o.optionPage,layout=settings.layouts?.[kind]?.[o.orientation],ids=kind==="pads"?["kick","snare"]:["low","mid","high"],box={x:x-105,y:y-34,w:190,h:124};
    add("orientation",o.orientation,115,-79,135,34);

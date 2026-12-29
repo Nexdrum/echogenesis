@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
             if(value==null||value.length()>MAX_BACKUP)return;
             runOnUiThread(()->{try{pendingBackup=value;Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,"echogenesis-progression.json");startActivityForResult(intent,EXPORT_BACKUP);}catch(Exception ex){pendingBackup=null;backupResult("status","Export unavailable");}});
         }
+        @JavascriptInterface public void quitGame() { runOnUiThread(()->finish()); }
         @JavascriptInterface public void importFile() {
             runOnUiThread(()->{try{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("*/*");startActivityForResult(intent,IMPORT_BACKUP);}catch(Exception ex){backupResult("status","Restore unavailable");}});
         }
@@ -82,7 +83,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if(focused)immersive(); }
     @Override protected void onPause() {
-        if(web!=null){web.evaluateJavascript("if(window.__game?.running&&!window.__game.paused&&!window.__game.pendingEvolve&&!window.__game.over)document.getElementById('pauseBtn').click();window.__music?.ctx?.suspend();",null);web.onPause();}
+        if(web!=null){web.evaluateJavascript("if(window.__game?.running&&!window.__game.paused&&!window.__game.pendingEvolve&&!window.__game.over)document.getElementById('pauseBtn').click();window.__saveSanctuaryCheckpoint?.();window.__music?.ctx?.suspend();",null);web.onPause();}
         super.onPause();
     }
     @Override protected void onResume() {
