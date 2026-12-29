@@ -709,12 +709,12 @@ const RIM_THEMES=[
  {h:202,k:["crystal","rock","arch"],l:22},{h:322,k:["flesh","rib","flesh"],l:14}
 ];
 const rimHash=(i,z)=>{const v=Math.sin(i*127.1+z*311.7)*43758.5453;return v-Math.floor(v);};
-export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0,visual){
+export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0,visual,environment="open"){
  const theme=visual==="metal"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:15}:visual==="jazz"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:23}:visual==="alternative"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:20}:visual==="industrial"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:17}:visual==="primordial"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:21}:visual==="neoclassical"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:24}:visual==="spectral"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:22}:visual==="chiptune"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:25}:visual==="dub"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:19}:visual==="funk"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:24}:visual==="flamenco"?{...RIM_THEMES[zone],h:themedHue(RIM_THEMES[zone].h,visual),l:18}:RIM_THEMES[zone],R=world*.5,C=R,N=Math.max(80,Math.ceil(TAU*R/84)),step=TAU/N;
  if(R-Math.hypot(cam.x-C,cam.y-C)>Math.hypot(w,h)*.5+220)return;
  const col=(l,alpha=1,hue=theme.h)=>"hsla("+hue+" 46% "+l+"% / "+alpha+")";
  c.save();c.globalCompositeOperation="source-over";c.globalAlpha=1;
- c.beginPath();c.rect(cam.x-w*.5-250,cam.y-h*.5-250,w+500,h+500);c.moveTo(C+R,C);c.arc(C,C,R,0,TAU);c.fillStyle=col(5);c.fill("evenodd");
+ if(environment!=="surface"){c.beginPath();c.rect(cam.x-w*.5-250,cam.y-h*.5-250,w+500,h+500);c.moveTo(C+R,C);c.arc(C,C,R,0,TAU);c.fillStyle=col(5);c.fill("evenodd");}
  const props=[];
  for(let i=0;i<N;i++){
   const angle=i*step,xx=C+Math.cos(angle)*R,yy=C+Math.sin(angle)*R;
@@ -722,7 +722,7 @@ export function drawHabitatBoundary(c,zone,world,t,cam,w,h,beat=0,visual){
   const seed=rimHash(i,zone),next=rimHash((i+1)%N,zone),halfW=R*step*.54,thick=135+seed*100;
   c.save();c.translate(xx,yy);c.rotate(angle+Math.PI*.5);
   const inside=-3-seed*12,grad=c.createLinearGradient(0,-thick,0,inside);
-  grad.addColorStop(0,col(5));grad.addColorStop(.48,col(theme.l*.64));grad.addColorStop(1,col(theme.l+seed*8+beat*2));
+  grad.addColorStop(0,environment==="surface"?col(18,0):col(5));grad.addColorStop(.48,col(theme.l*.64));grad.addColorStop(1,col(theme.l+seed*8+beat*2));
   c.fillStyle=grad;c.strokeStyle=col(theme.l+10,.32);c.lineWidth=1.2;
   // positive local y points inward; thick terrain extends outward.
   c.beginPath();c.moveTo(-halfW-6,inside);if(visual==="jazz"){c.quadraticCurveTo(0,inside+seed*16,halfW+6,-3-next*12);}else if(visual==="alternative"){c.bezierCurveTo(-halfW*.6,inside+seed*18,halfW*.4,inside-next*12,halfW+6,-3-next*12);}else if(visual==="industrial"){c.lineTo(-halfW*.55,inside);c.lineTo(-halfW*.45,inside+8);c.lineTo(halfW*.45,inside+8);c.lineTo(halfW*.55,inside);c.lineTo(halfW+6,-3-next*12);}else{c.lineTo(-halfW*.55,inside-4);c.lineTo(0,inside+seed*8);c.lineTo(halfW*.65,inside-3);c.lineTo(halfW+6,-3-next*12);}c.lineTo(halfW+19,-thick);c.lineTo(-halfW-19,-thick);c.closePath();c.fill();c.stroke();

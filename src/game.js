@@ -1,3 +1,4 @@
+import {environmentMode,drawDepthHabitat,drawGround,drawWellDepth,drawBioluminescence} from "./environment.js";
 import {createAmbientSwimmers,drawAmbientSwimmers,beginArrival,advanceArrival,arenaWallSite,roomWallSite,drawArrival} from "./ecosystem.js";
 import {drawEnemyHitEffects,markEnemyHit,pressureTankHP,pressureTankLimit,advancePressureTank,PRESSURE_TANKS,pressureTankContact,pressureTankReach,pressureTankAttack,drawPressureTankTell,splitBroodmass,canHitEnemy} from "./enemy-effects.js";
 import {DEBUG_BANK,DEBUG_ENEMIES,DEBUG_CHARACTERS,debugSettings} from "./debug-arena.js";
@@ -1826,19 +1827,26 @@ export class Game {
     ctx.save();
     ctx.translate(w / 2, h / 2); ctx.scale(zx, zx); ctx.translate(-this.cam.x, -this.cam.y);
 
+    const environment=environmentMode(this.zone,!!this.labyrinth,this.debug?.environment);
+    if(environment==="surface"&&!this.labyrinth)drawGround(ctx,this.cam,w/zx,h/zx,"surface",this.zone,theme);
     ctx.save();if(this.labyrinth)drawRoomPath(ctx,this._room());else{ctx.beginPath();ctx.arc(this.world*.5,this.world*.5,this.world*.5,0,TAU);}ctx.clip();
-    if(this.ecosystemAtmosphere){drawAmbientSwimmers(ctx,this.ambientSwimmers,this.cam,w/zx,h/zx,this.motionTime,this.pressure,theme,!!this.labyrinth);for(const e of this.critters)if(e.arrival?.mode==="depth"&&Math.abs(e.x-this.cam.x)<w/zx/2+e.r*4&&Math.abs(e.y-this.cam.y)<h/zx/2+e.r*4)drawArrival(ctx,e,this.motionTime,this.beatPulse,theme,true);}
+    if(environment==="seabed"||environment==="labyrinth")drawGround(ctx,this.cam,w/zx,h/zx,environment,this.zone,theme);
+    else{
+      if(environment==="surface"){ctx.fillStyle=art.sky[1];ctx.fillRect(this.cam.x-w/zx/2,this.cam.y-h/zx/2,w/zx,h/zx);}
+      drawWellDepth(ctx,this.world,this.cam,w/zx,h/zx,this.zone,theme,environment);
+    }
+    if(this.ecosystemAtmosphere){if(environment!=="seabed"&&environment!=="labyrinth")drawAmbientSwimmers(ctx,this.ambientSwimmers,this.cam,w/zx,h/zx,this.motionTime,this.pressure,theme,false);for(const e of this.critters)if(e.arrival?.mode==="depth"&&Math.abs(e.x-this.cam.x)<w/zx/2+e.r*4&&Math.abs(e.y-this.cam.y)<h/zx/2+e.r*4)drawArrival(ctx,e,this.motionTime,this.beatPulse,theme,true);}
     // parallax motes
     ctx.fillStyle = art.mote;
     for (const m of this.motes) {
-      const px = this.cam.x * (1 - m.z) + m.x * m.z, py = this.cam.y * (1 - m.z) + m.y * m.z;
+      const mz=environment==="seabed"||environment==="labyrinth"?1:m.z,px=this.cam.x*(1-mz)+m.x*mz,py=this.cam.y*(1-mz)+m.y*mz;
       if (Math.abs(px - this.cam.x) > w / zx || Math.abs(py - this.cam.y) > h / zx) continue;
-      ctx.globalAlpha = Math.max(0,.16+.10*Math.sin(this.motionTime*1.5+m.p)+this.beatPulse*.20);
+      ctx.globalAlpha = Math.max(0,.16+.10*Math.sin(this.motionTime*1.5+m.p)+this.beatPulse*.20)*(environment==="labyrinth"?.45:1);
       ctx.beginPath(); ctx.arc(px, py, m.s/m.z*(1+this.beatPulse*.24), 0, TAU); ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    this.arcoRenderStage="habitat";drawHabitat(ctx,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme,this.zone);
+    this.arcoRenderStage="habitat";drawDepthHabitat(ctx,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme,this.zone,environment);if(environment==="labyrinth")drawBioluminescence(ctx,this.habitat||[],this.cam,w/zx,h/zx,this.motionTime,this.beatPulse,theme,this.zone);
     // gates
     for (const gt of this.gates) this._drawGate(ctx, gt);
 
@@ -1907,7 +1915,7 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
-    ctx.restore();if(this.labyrinth)drawRoomWalls(ctx,this._room(),this.beatPulse,this.cam,w/zx,h/zx,this.motionTime,theme);else drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme);
+    ctx.restore();if(this.labyrinth)drawRoomWalls(ctx,this._room(),this.beatPulse,this.cam,w/zx,h/zx,this.motionTime,theme);else drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme,environment);
     ctx.restore();
 
     this._drawDiveGuide(ctx,w,h);this._drawTutorialGuide(ctx,w,h);if(this.labyrinth)this._drawLabGuide(ctx,w,h);
