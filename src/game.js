@@ -1054,7 +1054,7 @@ export class Game {
       if(r.kind==="prism"||r.kind==="gravity"){this._spawnAncient(r.kind,r);continue;}
       const e=this._mkCritter(r.kind);Object.assign(e,{x:r.x,y:r.y,labResident:true,residentId:r.id,homeX:r.x,homeY:r.y,maxHp:42000+r.id*8000,hp:42000+r.id*8000,vx:0,vy:0});this._syncR(e);this._contain(e,e.r+8);this.critters.push(e);
     }
-    this._spawnArchitect(lab.rooms[lab.boss].center);this.boss=null;exploreMaze(lab,p);this.music.setLabyrinth?.(0,1);this.music.setBoss(false);this.ui.hud(this._hudState());
+    this._spawnArchitect(lab.rooms[lab.boss].center);lab.initialized=true;this.boss=null;exploreMaze(lab,p);this.music.setLabyrinth?.(0,1);this.music.setBoss(false);this.ui.hud(this._hudState());
   }
   _enterLabRoom(id,from=null){if(this.labyrinth?.continuous&&!this.labyrinth.initialized){this.labyrinth.initialized=true;this._initializeMaze();}}
   _mazePopulation(dt){
@@ -1064,7 +1064,7 @@ export class Game {
     if(near.length>=target)return;
     if(normal.length>=target){const remote=normal.find(e=>!e.arrival&&Math.hypot(e.x-p.x,e.y-p.y)>1800);if(!remote)return;remote.mass=0;}
     const kinds=["crawler","splitter","tunneler","turret","symbiont","chorister","carapace","mine","leech","orbiter","sniper","spawner"];
-    for(let i=0;i<18;i++){const a=Math.random()*TAU,d=300+Math.random()*500,x=p.x+Math.cos(a)*d,y=p.y+Math.sin(a)*d;if(!this._inside(x,y,85))continue;if(!lab.maze.open&&Math.hypot(x-lab.rooms[lab.boss].center.x,y-lab.rooms[lab.boss].center.y)<780)continue;this._spawnLabEnemy(kinds[Math.floor(Math.random()*kinds.length)],x,y);break;}
+    for(let i=0;i<18;i++){const a=Math.random()*TAU,d=300+Math.random()*500,x=p.x+Math.cos(a)*d,y=p.y+Math.sin(a)*d;if(!this._inside(x,y,85)||!this._lineClear(p.x,p.y,x,y,20))continue;if(!lab.maze.open&&Math.hypot(x-lab.rooms[lab.boss].center.x,y-lab.rooms[lab.boss].center.y)<780)continue;this._spawnLabEnemy(kinds[Math.floor(Math.random()*kinds.length)],x,y);break;}
   }
   _spawnLabEnemy(kind,x,y,scale=1,parent=null){
     const e=this._mkCritter("hunter"),room=this._room(),d=this.labyrinth?.continuous?Math.min(11,localMazeRegion(this.labyrinth,{x,y}).depth):room.depth;
@@ -1097,7 +1097,7 @@ export class Game {
   _labyrinthTick(dt){
     const lab=this.labyrinth,p=this.player,room=exploreMaze(lab,p);
     if(lab.bossDefeated&&!lab.finished){lab.finished=true;this.won=true;this.endingShown=true;this.releaseSteering(true);this.releaseAim();this.music.setBoss(false);this.music.chime("win");this.ui.labyrinthWin?.({rooms:lab.cleared,discoveries:lab.discovered,superDNA:this.runSuperDNA});return true;}
-    const active=this.critters.filter(e=>e.boss&&e.mass>0&&(!e.architect||lab.maze.open)&&Math.hypot(e.x-p.x,e.y-p.y)<950).sort((a,b)=>dist2(a.x,a.y,p.x,p.y)-dist2(b.x,b.y,p.x,p.y))[0]||null;
+    const active=this.critters.filter(e=>e.boss&&e.mass>0&&(!e.architect||lab.maze.open&&room.id===lab.boss)&&Math.hypot(e.x-p.x,e.y-p.y)<950).sort((a,b)=>dist2(a.x,a.y,p.x,p.y)-dist2(b.x,b.y,p.x,p.y))[0]||null;
     if(active!==this.boss){this.boss=active;this.music.setBoss(!!active);this.music.setLabyrinth?.(0,active?.architect?3+active.labPhase:active?3:1);}
     this._mazePopulation(dt);
     // Sanctuary and hidden organ rewards are independent of passing enemies.
@@ -1430,7 +1430,7 @@ export class Game {
       s.x+=Math.cos(s.angle)*distance;s.y+=Math.sin(s.angle)*distance;s.remaining-=distance;
       const ray=this.labyrinth?roomRayEnd(this._room(),px,py,s.x,s.y,Math.min(8,s.r)):null;if(ray){s.x=ray.x;s.y=ray.y;}
       let dead=false;const dx=s.x-px,dy=s.y-py,dd=dx*dx+dy*dy||1;
-      const hits=this.critters.filter(e=>canHitEnemy(e,s.stats)&&!s.hit.has(e)&&this._lineClear(px,py,e.x,e.y,0)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
+      const hits=this.critters.filter(e=>canHitEnemy(e,s.stats)&&!s.hit.has(e)&&Math.abs(e.x-px)<Math.abs(dx)+e.r+s.r&&Math.abs(e.y-py)<Math.abs(dy)+e.r+s.r&&this._lineClear(px,py,e.x,e.y,0)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
       for(const {e,u} of hits){s.hit.add(e);if(s.organ==="mortar"||s.organ==="gravity"||s.organ==="echobud"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}const dealt=this._weaponHit(e,s.dmg,s.stats,s.angle);if(s.organ==="polyrhythm")polyImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(s.organ==="resonator"){if(s.mode==="hemorrhage")resonatorDrain(this,dealt);resonatorImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(["rupture","venom","hemorrhage"].includes(s.mode)){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
       const wall=!!ray?.wall||!this._inside(s.x,s.y,s.r);if(wall)Object.assign(s,this._point(s.x,s.y,s.r));dead=dead||s.remaining<=.01||wall;
       if(dead){if(s.organ==="resonator"&&!s.hit.size)resonatorImpact(this,s);if(s.organ==="echobud"){this._sporeBurst(s);this.hazards.push({kind:"echo",x:s.x,y:s.y,r:72+s.stats.reach*.10,dmg:s.dmg*.60,stats:s.stats,angle:s.angle,life:1.25,tick:.39,repeats:2});}if(s.organ==="mortar")this._sporeBurst(s);if(s.organ==="gravity")this.hazards.push({kind:"gravity",x:s.x,y:s.y,r:100+s.stats.reach*.08,dmg:s.dmg,stats:s.stats,angle:s.angle,life:1.15,tick:0});if(s.acid)this.hazards.push({kind:"acid",x:s.x,y:s.y,r:32+s.stats.reach*.12,dmg:s.dmg*.42,stats:s.stats,angle:s.angle,life:2.2,tick:0});this.shots.splice(j,1);}
@@ -1521,7 +1521,7 @@ export class Game {
   }
   _ai(e, dt) {
     const p = this.player;
-    if(this.labyrinth){if(this.labyrinth.continuous){const d=Math.hypot(p.x-e.x,p.y-e.y);if(d>1450||(e.architect&&!this.labyrinth.maze.open)){e.vx=e.vy=0;return;}if(e.labResident&&!e.architect&&Math.hypot(e.x-e.homeX,e.y-e.homeY)>530){const q=roomPathTarget(this._room(),e.x,e.y,e.homeX,e.homeY,e.r+10),a=Math.atan2(q.y-e.y,q.x-e.x);e.vx=Math.cos(a)*80;e.vy=Math.sin(a)*80;return;}if(e.tank){const q=roomPathTarget(this._room(),e.x,e.y,p.x,p.y,e.r+10);advancePressureTank(e,q,dt,this.zone);pressureTankAttack(this,e,dt);return;}}if(e.ancient)this._ancientAI(e,dt);else if(e.architect){for(const o of this.critters)if(o.labKind==="organ"&&o.mass>0)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*.0008*dt);this._architectAI(e,dt);}else this._labEnemyAI(e,dt);return;}
+    if(this.labyrinth){if(this.labyrinth.continuous){const d=Math.hypot(p.x-e.x,p.y-e.y);if(d>1450||(e.architect&&(!this.labyrinth.maze.open||localMazeRegion(this.labyrinth,p).id!==this.labyrinth.boss))){e.vx=e.vy=0;return;}if(e.labResident&&!e.architect&&Math.hypot(e.x-e.homeX,e.y-e.homeY)>530){const q=roomPathTarget(this._room(),e.x,e.y,e.homeX,e.homeY,e.r+10),a=Math.atan2(q.y-e.y,q.x-e.x);e.vx=Math.cos(a)*80;e.vy=Math.sin(a)*80;return;}if(e.tank){const q=roomPathTarget(this._room(),e.x,e.y,p.x,p.y,e.r+10);advancePressureTank(e,q,dt,this.zone);pressureTankAttack(this,e,dt);return;}}if(e.ancient)this._ancientAI(e,dt);else if(e.architect){for(const o of this.critters)if(o.labKind==="organ"&&o.mass>0)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*.0008*dt);this._architectAI(e,dt);}else this._labEnemyAI(e,dt);return;}
     if(e.training||e.practicePrey){e.vx=e.vy=0;return;}
     if(e.boss){this._bossAI(e,dt);return;}
     if(e.guardianBrood&&this.boss){const boss=this.boss;boss.hp=Math.min(boss.maxHp,boss.hp+boss.maxHp*.004*dt);const dx=boss.x-e.x,dy=boss.y-e.y,d=Math.hypot(dx,dy)||1,desired=135;e.vx+=(dx/d*(d-desired)*1.2-e.vx)*Math.min(1,dt*3);e.vy+=(dy/d*(d-desired)*1.2-e.vy)*Math.min(1,dt*3);return;}
