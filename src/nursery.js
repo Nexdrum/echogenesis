@@ -8,6 +8,11 @@ export const NURSERY_START=SANCTUARY_START;
 export const NURSERY_SANCTUARY=MUSIC_ROOM;
 export const NURSERY_VORTEX={x:C,y:2220,r:90,whirlpool:true,born:-2};
 export const NURSERY_RESIDENTS=INSTRUMENTS.map((w,i)=>({...w,x:ORGANISM_ROOM.x+(i%2===0?-108:108),y:ORGANISM_ROOM.y+(i<2?-74:74)}));
+// Sample position and velocity together to keep world-space tail rigs attached.
+export function residentIdlePose(r,t){
+ const phase=t*1.1+r.hue,other=t*1.35+r.hue*.7,face=r.x<C?0:Math.PI;
+ return {x:r.x+7*Math.sin(phase),y:r.y+5*Math.cos(other),vx:7*1.1*Math.cos(phase),vy:-5*1.35*Math.sin(other),face:face+.19*Math.sin(phase+.6)};
+}
 export const NURSERY_THEMES=THEMES.map((t,i)=>({...t,x:MUSIC_ROOM.x-162+i%4*108,y:MUSIC_ROOM.y-120+Math.floor(i/4)*53,w:100,h:43}));
 export const NURSERY_SEQUENCE={x:MUSIC_ROOM.x,y:MUSIC_ROOM.y+55,w:416,h:64};
 export const NURSERY_STORAGE="echogenesis.nursery-sequences.v1";

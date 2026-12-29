@@ -1,6 +1,6 @@
 import {Game} from "../src/game.js";
 import test from "node:test";import assert from "node:assert/strict";
-import {nurseryAction,NURSERY_RESIDENTS,NURSERY_THEMES,NURSERY_SEQUENCE,NURSERY_WORLD,NURSERY_VORTEX,NURSERY_START,captureNurseryDraft,restoreNurseryDraft,constrainNurserySanctuary,NURSERY_SANCTUARY} from "../src/nursery.js";
+import {nurseryAction,residentIdlePose,NURSERY_RESIDENTS,NURSERY_THEMES,NURSERY_SEQUENCE,NURSERY_WORLD,NURSERY_VORTEX,NURSERY_START,captureNurseryDraft,restoreNurseryDraft,constrainNurserySanctuary,NURSERY_SANCTUARY} from "../src/nursery.js";
 import {initializeSequence} from "../src/sequence.js";
 import {SANCTUARY_ROOMS,ORGANISM_ROOM,MUSIC_ROOM,activeSanctuaryRoom,sanctuaryCamera,constrainChamberWalls,drawSanctuaryChambers} from "../src/sanctuary.js";
 test("nursery touch targets are accessible only nearby and respect Vox unlock",()=>{
@@ -36,4 +36,18 @@ test("all organic chamber entrances and their activated renderers are valid",()=
  let depth=0,ops=0;const grad={addColorStop(){}};const c=new Proxy({save(){depth++},restore(){depth--},createRadialGradient(){return grad}},{get(o,k){return k in o?o[k]:(...args)=>{ops++;assert.ok(args.filter(v=>typeof v==="number").every(Number.isFinite));}}});
  for(const room of SANCTUARY_ROOMS){const p={x:room.x+Math.cos(room.entry)*room.rx*.75,y:room.y+Math.sin(room.entry)*room.ry*.75,r:18,vx:0,vy:0},initial={...p};constrainChamberWalls(p,room.x+Math.cos(room.entry)*room.rx*1.12,room.y+Math.sin(room.entry)*room.ry*1.12);assert.deepEqual(p,initial);drawSanctuaryChambers(c,room.id,{[room.id]:1},1,162,{x:room.x,y:room.y},700,700);}
  assert.equal(depth,0);assert.ok(ops>0);
+});
+
+test("resident idle pose stays inside the selection cell and supplies actual motion",()=>{
+ for(const r of NURSERY_RESIDENTS)for(let t=0;t<6;t+=.05){const p=residentIdlePose(r,t),q=residentIdlePose(r,t+.0001);assert.ok(Math.abs(p.x-r.x)<=7.000001&&Math.abs(p.y-r.y)<=5.000001);assert.ok(Math.abs((q.x-p.x)/.0001-p.vx)<.01);assert.ok(Math.abs((q.y-p.y)/.0001-p.vy)<.01);}
+});
+test("selection residents have independent primitive vitality and update their tail anchors each simulation step",()=>{
+ const before={window:globalThis.window,innerWidth:globalThis.innerWidth,innerHeight:globalThis.innerHeight,requestAnimationFrame:globalThis.requestAnimationFrame};
+ Object.assign(globalThis,{window:{devicePixelRatio:1},innerWidth:800,innerHeight:600,requestAnimationFrame:()=>1});
+ try{
+ const music=new Proxy({theme:{id:"original"}},{get:(o,k)=>k in o?o[k]:()=>{}}),g=new Game({getContext:()=>({})},music,{toast(){},hud(){}},{profile:{wins:1,achievements:[],unlocked:[]}});
+ g._hudState=()=>({});g.setVisualTheme({id:"original",visual:"original"});g.start(0,false,"cornu",false,false,true);g.player.hp=9;g.player.maxHp=240;g.player.dnaXP=70;
+ for(const p of Object.values(g.nurseryResidents)){assert.equal(p.hp,100);assert.equal(p.maxHp,100);assert.equal(p.dnaXP,0);assert.notEqual(p.sequence,g.player.sequence);assert.notEqual(p.bodyRig,g.player.bodyRig);}
+ const p=g.nurseryResidents.cornu,old={...p.bodyRig.nodes.at(-1)};for(let i=0;i<60;i++){g.motionTime+=.05;g._advanceNurseryResidents(.05);for(const q of Object.values(g.nurseryResidents)){assert.equal(q.bodyRig.x,q.x);assert.equal(q.bodyRig.y,q.y);if(q.vox){assert.equal(q.vox.tailRig.x,q.x);assert.equal(q.vox.tailRig.y,q.y);}}}assert.ok(Math.hypot(p.bodyRig.nodes.at(-1).x-old.x,p.bodyRig.nodes.at(-1).y-old.y)>1);
+ }finally{for(const [k,v] of Object.entries(before)){if(v===undefined)delete globalThis[k];else globalThis[k]=v;}}
 });

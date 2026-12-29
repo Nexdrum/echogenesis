@@ -4,7 +4,7 @@ import {restoreExpeditionPlayer} from "./expedition-save.js";
 import {biologicalState,drawPlayerVitalOrgans,drawGuardianVitalOrgans} from "./biological-hud.js";
 import {drawChamberInterface,chamberHit} from "./sanctuary-ui.js";
 import {SANCTUARY_ROOMS,activeSanctuaryRoom,sanctuaryCamera,sanctuaryRoomContains} from "./sanctuary.js";
-import {NURSERY_WORLD,NURSERY_START,NURSERY_VORTEX,NURSERY_RESIDENTS,nurseryAction,drawNurseryStations,constrainNurserySanctuary} from "./nursery.js";
+import {NURSERY_WORLD,NURSERY_START,NURSERY_VORTEX,NURSERY_RESIDENTS,residentIdlePose,nurseryAction,drawNurseryStations,constrainNurserySanctuary} from "./nursery.js";
 import {newThemeMorph,requestThemeMorph,advanceThemeMorph,themeLayers,mixThemeArt,mixHue,drawThemeLayers} from "./theme-morph.js";
 import {generateContinuousMaze,MAZE_WORLD,recordResident,openMazeGate,exploreMaze,localMazeRegion,mazeMap} from "./continuous-maze.js";
 import {makeBreach,beginMawRupture,ruptureShake,breachContact,drawBreach,drawMawRupture,drawPassage,BREACH_TRAVEL_SECONDS,ASCENT_SECONDS} from "./maw-breach.js";
@@ -325,9 +325,13 @@ export class Game {
   }
   _refreshNurseryResidents(){
     for(const r of NURSERY_RESIDENTS){if(!instrumentUnlocked(r.id,this.meta?.profile)||this.nurseryResidents[r.id])continue;
-      const p={...this.player,x:r.x,y:r.y,vx:0,vy:0,face:r.x<NURSERY_WORLD/2?0:Math.PI,weaponId:r.id,muts:[],forms:[],synergies:[],trail:[],vox:r.id==="vox"?newVoxState():null};
+      const p={kind:"player",...residentIdlePose(r,this.motionTime),mass:28,r:playerRadius(28),hp:100,maxHp:100,dnaXP:0,nodes:0,stage:1,muts:[],forms:[],synergies:[],trail:[],iframes:0,wob:r.hue,weaponId:r.id,vox:r.id==="vox"?newVoxState():null};
+      p.aimFace=p.face;initializeSequence(p,this.meta?.profile,this.theme?.id||"original");
       initWeaponVisual(p,true);resetBodyRig(p);if(p.vox)resetVoxTail(p);this.nurseryResidents[r.id]=p;
     }this.nurseryArco=newArcoState();
+  }
+  _advanceNurseryResidents(dt){
+    for(const r of NURSERY_RESIDENTS){const p=this.nurseryResidents?.[r.id];if(!p)continue;Object.assign(p,residentIdlePose(r,this.motionTime));p.aimFace=p.face;advanceBodyRig(p,dt);advanceWeaponVisual(p,dt);if(p.vox){advanceVoxTail(p,dt);advanceVoxFins(p,dt);}}
   }
   nurseryTouch(sx,sy){
     if(!this.nursery||this.channelTravel||this.hatch||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),room=activeSanctuaryRoom(this.player,this.sanctuaryActive);if(this.ui.sanctuaryModel&&room&&room.id!=="organisms"){const item=chamberHit(this.ui.sanctuaryModel(room),q.x,q.y);if(!item)return false;this.releaseSteering(true);this.releaseAim();this.ui.sanctuaryInteract?.(item,q);return true;}const a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile),this.sanctuaryActive);if(!a)return false;
@@ -352,7 +356,7 @@ export class Game {
   }
   _nurseryTick(dt){
     if(this.hatch){this._advanceHatchery(dt);return;}
-    this.motionTime+=dt;for(const q of this.particles){q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=Math.exp(-dt*2);q.vy*=Math.exp(-dt*2);}this.particles=this.particles.filter(q=>q.life>0);
+    this.motionTime+=dt;this._advanceNurseryResidents(dt);for(const q of this.particles){q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=Math.exp(-dt*2);q.vy*=Math.exp(-dt*2);}this.particles=this.particles.filter(q=>q.life>0);
     if(!this.nurseryEditing)this._movePlayer(dt);const p=this.player;
     if(this.nurseryEditing)return;
     const previous=this.sanctuaryActive;this.sanctuaryActive=activeSanctuaryRoom(p,previous)?.id||null;if(previous!==this.sanctuaryActive)this.ui.sanctuaryRoomChanged?.(this.sanctuaryActive,previous);
@@ -413,13 +417,13 @@ export class Game {
   }
   _drawNurseryResident(c,r){
     const p=this.nurseryResidents[r.id];if(!p)return;
-    p.x=r.x+Math.sin(this.motionTime*.65+r.hue)*5;p.y=r.y+Math.cos(this.motionTime*.57+r.hue)*4;
     const layers=this._visualLayers(),t=this.motionTime;drawThemeLayers(c,layers,(x,v)=>{
       if(r.id==="arco")drawArcoPlayer(x,p,this.nurseryArco,weaponStats(p),t,v);
       else if(r.id==="polyrhythm")drawPolyPlayer(x,p,weaponStats(p),t,t,this.beatPulse,v);
       else if(r.id==="vox")drawVoxPlayer(x,p,weaponStats(p),t,v);
       else{drawOrganism(x,p,t,this.beatPulse,v);drawCornuApertures(x,p,t,this.beatPulse,t,v);}
     });
+    drawPlayerVitalOrgans(c,p,biologicalState(p,{cost:dnaCost(p),stages:ROW_SIZE}),t,this.nurseryArco?.axis,this.beatPulse);
   }
 
   // A self-contained practice session uses the same collision, weapon, DNA,
