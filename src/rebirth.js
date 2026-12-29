@@ -13,7 +13,8 @@ export function hatchVisual(q){
  return {fade:1-smooth(t/.56),growth:.36+.64*smooth(t/1.82),crack,emerge,shell:1-smooth((t-2.1)/1.02),pulse:Math.sin(t*7)*.035*(1-emerge),done:u>=1};
 }
 export function readPendingHatch(storage){try{const v=JSON.parse(storage?.getItem(REBIRTH_KEY)||"null");return v?.version===1&&instruments.includes(v.id)?v.id:null;}catch{return null;}}
-export function writePendingHatch(storage,id){try{if(!storage||!instruments.includes(id))return false;storage.setItem(REBIRTH_KEY,JSON.stringify({version:1,id}));return true;}catch{return false;}}
+export function pendingHatchResetsSequence(storage){try{const v=JSON.parse(storage?.getItem(REBIRTH_KEY)||"null");return v?.version===1&&instruments.includes(v.id)&&v.resetSequence===true;}catch{return false;}}
+export function writePendingHatch(storage,id,resetSequence=false){try{if(!storage||!instruments.includes(id))return false;storage.setItem(REBIRTH_KEY,JSON.stringify({version:1,id,...(resetSequence?{resetSequence:true}:{})}));return true;}catch{return false;}}
 export function clearPendingHatch(storage){try{if(!storage)return false;storage.removeItem(REBIRTH_KEY);return true;}catch{return false;}}
 const oval=(c,x,y,rx,ry,a=0)=>{c.beginPath();c.ellipse(x,y,rx,ry,a,0,TAU);};
 export function drawHatch(c,p,q,hue,drawOrganism){

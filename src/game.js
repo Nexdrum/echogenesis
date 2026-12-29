@@ -277,7 +277,7 @@ export class Game {
     this.dpr = dpr;
   }
 
-  start(zone = 0, tutorial=false, initialWeapon=null, hard=false, debug=false, nursery=false, transit=null) {
+  start(zone = 0, tutorial=false, initialWeapon=null, hard=false, debug=false, nursery=false, transit=null, freshSequence=false) {
     this.deathTransition=null;this.hatch=null;this.channelTravel=null;this.nursery=!!nursery;this.expeditionReturn=null;this.formCredits=0;this.secretCredits={};this.nurseryEditing=false;this.nurseryResidents={};this.sanctuaryActive=null;this.sanctuaryLights={};
     this.visualMorph=newThemeMorph(this.theme?.visual||"original");this.ecosystemAtmosphere=true;this.descent=null;this.mawRupture=null;this.breach=null;this.debug=debug?debugSettings():null;
     this.instrumentRun=!!tutorial||["cornu","arco","polyrhythm","vox"].includes(initialWeapon);const instrument=this.instrumentRun&&instrumentUnlocked(initialWeapon,this.meta?.profile)?initialWeapon:"cornu";this.hard=!!(!this.instrumentRun&&!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.instrumentRun?instrument:this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.arcoRenderFaults=new Set();this.arcoLastError=null;this.ui.runtimeError?.(null);this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
@@ -306,7 +306,7 @@ export class Game {
     this._syncR(this.player);resetBodyRig(this.player);if(this.player.vox)resetVoxTail(this.player);
     this.cam.x = this.player.x; this.cam.y = this.player.y;
     this._buildWorld();
-    if(this.nursery){this._setupNursery(transit);this.ui.loadNurseryDraft?.(this.player);}else if(tutorial)this._startTutorial();
+    if(this.nursery){this._setupNursery(transit);if(!freshSequence)this.ui.loadNurseryDraft?.(this.player);}else if(tutorial)this._startTutorial();
     if(this.nursery){this.music.setPolyrhythmMode?.(false);this.music.setMenu();}else this.music.setZone(zone);this.music.setPressure(0);this.music.setBoss(false);
     if(this.debug){this.debugClearArena();this.bankedMutationCount=DEBUG_BANK;this.debugSoundtrack(0);}
     this.running = true; this.paused = false;
@@ -1984,6 +1984,16 @@ export class Game {
     this.particles=this.particles.filter(p=>p.life>0);
     if(advanceDeath(q,dt)){this.start(0,false,q.id,false,false,true);this.beginHatcheryRebirth();}
   }
+  restartSanctuaryRun(){
+    if(!this.nursery||!this.running||this.paused||this.over||this.descent||this.channelTravel||this.hatch||this.nurseryEditing||!this.sanctuaryEconomy()||activeSanctuaryRoom(this.player,this.sanctuaryActive)?.id!=="hatchery")return false;
+    const id=this.player.weaponId;
+    // Persist the reset intent before replacing the live run. A pending hatch
+    // takes priority over an old checkpoint even after an interrupted restart.
+    if(this.ui.prepareSanctuaryRebirth?.(this.player)===false)return false;
+    this.music.stopSequencePreview?.();this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();
+    this.start(0,false,id,false,false,true,null,true);
+    return this.beginHatcheryRebirth();
+  }
   beginHatcheryRebirth(){
     if(!this.nursery||this.over||this.descent||this.hatch)return false;
     const room=SANCTUARY_ROOMS.find(r=>r.id==="hatchery"),p=this.player;
@@ -2060,7 +2070,7 @@ export class Game {
 
     this.arcoRenderStage="habitat";drawThemeLayers(ctx,layers,(c,v)=>{drawDepthHabitat(c,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,v,this.zone,environment);if(environment==="labyrinth")drawBioluminescence(c,this.habitat||[],this.cam,w/zx,h/zx,this.motionTime,this.beatPulse,v,this.zone);});
     if(this.nursery)drawNurseryStations(ctx,this.player,this.motionTime,visualHue(162),id=>instrumentUnlocked(id,this.meta?.profile),(c,r)=>this._drawNurseryResident(c,r),this.theme?.id||"original",sequenceCapacity(this.meta?.profile),this.sanctuaryActive,this.sanctuaryLights,this.cam,w/zx,h/zx,!!this.ui.sanctuaryModel);
-    if(this.nursery&&this.ui.sanctuaryModel)for(const room of SANCTUARY_ROOMS){if(!["music","options","archive","evolution"].includes(room.id)||Math.abs(room.x-this.cam.x)>w/zx/2+room.rx||Math.abs(room.y-this.cam.y)>h/zx/2+room.ry)continue;drawChamberInterface(ctx,room,this.ui.sanctuaryModel(room),visualHue(room.hue),this.sanctuaryLights[room.id]||0);}
+    if(this.nursery&&this.ui.sanctuaryModel)for(const room of SANCTUARY_ROOMS){if(!["music","options","archive","evolution","hatchery"].includes(room.id)||Math.abs(room.x-this.cam.x)>w/zx/2+room.rx||Math.abs(room.y-this.cam.y)>h/zx/2+room.ry)continue;drawChamberInterface(ctx,room,this.ui.sanctuaryModel(room),visualHue(room.hue),this.sanctuaryLights[room.id]||0);}
     // gates
     for(const gt of this.gates)if(!gt.wallBreach)this._drawGate(ctx,gt);
     if(this.mawRupture)drawMawRupture(ctx,this.mawRupture,this.time,visualHue(290));

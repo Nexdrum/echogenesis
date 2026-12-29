@@ -67,3 +67,11 @@ test("long labels fit vertically and horizontally with no subtitle collision",()
   const q=fittedChamberText(c,label,w,h,size);assert.ok(q.lines.length*q.lineHeight<=h);assert.ok(q.lines.every(s=>c.measureText(s).width<=w));assert.equal(q.lines.join(" "),label);
  }
 });
+
+test("Hatchery rebirth requires confirmation and fits inside the organic chamber",()=>{
+ const p={weaponId:"cornu"};initializeSequence(p,profile);const r=room("hatchery"),s=newChamberState(),opts={...settings,expedition:{nextZone:3}};
+ let m=chamberInterface(r,p,profile,s,opts);assert.ok(m.items.some(q=>q.id==="rebirth-start"));assert.ok(!m.items.some(q=>q.id==="rebirth-confirm"));
+ s.rebirthConfirm=true;m=chamberInterface(r,p,profile,s,opts);assert.ok(m.items.some(q=>q.id==="rebirth-confirm"));assert.ok(m.items.some(q=>q.id==="rebirth-cancel"));
+ for(const q of [...m.items,...m.labels]){assert.ok(chamberSafeContains(r,q.x,q.y,q.w+2,q.h+2));assert.ok(Math.hypot(q.x-r.plate.x,q.y-r.plate.y)>=r.plate.r+Math.min(q.w,q.h)/2);}
+ assert.equal(chamberInterface(r,p,profile,s,{...opts,hatching:true}).items.length,0);
+});

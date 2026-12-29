@@ -3,7 +3,7 @@ import {THEMES} from "./themes.js";
 import {chamberSafeHalfWidth} from "./sanctuary.js";
 import {META_CATALOG,SLOT_ACHIEVEMENTS} from "./meta.js";
 import {sequenceCapacity,sequenceDegree,sequencePositions,describeComponent,canEnableSequenceNote,newComponent,fuseComponents} from "./sequence.js";
-export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:"",backupPending:null,evolutionTab:"passive",evolutionPage:0,evolutionItem:null,musicTab:"themes",attackPage:0,attackItem:null,finishConfirm:false};}
+export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:"",backupPending:null,evolutionTab:"passive",evolutionPage:0,evolutionItem:null,musicTab:"themes",attackPage:0,attackItem:null,finishConfirm:false,rebirthConfirm:false};}
 const cell=(id,label,x,y,w,h,extra={})=>({id,label,x,y,w,h,...extra});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function chamberInterface(room,p,profile,state,settings={}){
@@ -64,6 +64,14 @@ export function chamberInterface(room,p,profile,state,settings={}){
    ids.forEach((id,j)=>add("pad:"+id,id.toUpperCase(),115,-42+j*34,116,31,{selected:o.pad===id}));
    if(layout){add("size:-","− size",-145,64,85,35);text(String(layout.size),-89,64,15,24,28);add("size:+","+ size",-33,64,85,35);add("opacity:-","− alpha",65,64,92,35);add("opacity:+","+ "+Math.round(layout.opacity*100)+"%",161,64,92,35);}
    text("Select a pad, then tap its position",0,93,15,null,18);add("layout-reset","Reset layout",0,120,160,29);
+  }
+ }else if(room.id==="hatchery"){
+  if(!settings.hatching){
+   text(o.rebirthConfirm?"Abandon this expedition?":"Begin a new life",0,-99,21,null,26);
+   text(o.rebirthConfirm?"DNA, mutations and sequence edits will reset.":"Permanent unlocks and Super DNA are retained.",0,-66,16,null,30);
+   if(o.rebirthConfirm){add("rebirth-confirm","Rebirth",-76,101,142,42);add("rebirth-cancel","Cancel",76,101,142,42);}
+   else add("rebirth-start","Rebirth · New run",0,101,220,42);
+   if(o.status)text(o.status,0,137,14,null,19);
   }
  }else if(room.id==="evolution"){
   const stock=settings.evolutionStock||[],tab=o.evolutionTab==="form"?"form":"passive",page=clamp(o.evolutionPage,0,Math.max(0,Math.ceil(stock.length/6)-1)),chosen=stock.find(q=>q.id===o.evolutionItem);
