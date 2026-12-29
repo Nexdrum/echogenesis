@@ -7,7 +7,7 @@ import {SANCTUARY_ROOMS,activeSanctuaryRoom,sanctuaryCamera,sanctuaryRoomContain
 import {NURSERY_WORLD,NURSERY_START,NURSERY_VORTEX,NURSERY_RESIDENTS,residentIdlePose,nurseryAction,drawNurseryStations,constrainNurserySanctuary} from "./nursery.js";
 import {newThemeMorph,requestThemeMorph,advanceThemeMorph,themeLayers,mixThemeArt,mixHue,drawThemeLayers} from "./theme-morph.js";
 import {generateContinuousMaze,MAZE_WORLD,recordResident,openMazeGate,exploreMaze,localMazeRegion,mazeMap} from "./continuous-maze.js";
-import {makeBreach,beginMawRupture,ruptureShake,breachContact,drawBreach,drawMawRupture,drawPassage,BREACH_TRAVEL_SECONDS,ASCENT_SECONDS} from "./maw-breach.js";
+import {makeBreach,beginMawRupture,ruptureShake,breachContact,drawBreach,drawMawRupture,drawPassage,BREACH_TRAVEL_SECONDS,ASCENT_SECONDS,beginArchitectFinale,advanceArchitectFinale,architectFinaleShake,drawArchitectFinale,drawArchitectFinaleFade} from "./maw-breach.js";
 import {deathWhirlpool,vortexPull,pullVortexFood,newDescent,advanceDescent,descentVisual,drawWhirlpool,drawDescentShaft} from "./descent.js";
 import {environmentMode,drawDepthHabitat,drawGround,drawWellDepth,drawBioluminescence} from "./environment.js";
 import {createAmbientSwimmers,drawAmbientSwimmers,beginArrival,advanceArrival,arenaWallSite,roomWallSite,drawArrival,enemyArrivalMode,arrivalFallback} from "./ecosystem.js";
@@ -1005,6 +1005,25 @@ export class Game {
         });
       }
     }
+    if(e.architect&&this.labyrinth?.bossDefeated)this._beginArchitectFinale(e);
+  }
+
+  _beginArchitectFinale(e){
+    const lab=this.labyrinth;if(!lab||lab.finale||lab.finished)return false;
+    const p=this.player;lab.finale=beginArchitectFinale(e,this.cam,p,this.canvas.width/(this.dpr||1)||800,this.canvas.height/(this.dpr||1)||600);
+    this.won=true;this.endingShown=true;this.postAscension=false;this.pendingEvolve=false;this.pendingChoices=null;this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();this.music.clearPolyDrums?.();this.music.setBoss(false);this.music.setBossTell?.(0);this.music.setLabyrinth?.(0,1);this.ui.labyrinthVictoryCheckpoint?.();return true;
+  }
+  _advanceArchitectFinale(dt){
+    const lab=this.labyrinth,q=lab?.finale;if(!q||lab.finished)return;
+    // Clear residual combat effects outside their update loops.
+    this.critters=[];this.enemyShots=[];this.shots=[];this.hazards=[];this.rings=[];this.beams=[];this.swings=[];this.floaters=[];this.particles=[];if(this.arco){this.arco.waves=[];this.arco.field=null;}if(this.poly){this.poly.waves=[];this.poly.turrets=[];}if(this.player.vox){this.player.vox.waves=[];this.player.vox.prey=[];}
+    this.motionTime+=dt;const v=advanceArchitectFinale(q,dt);Object.assign(this.cam,v.camera);
+    if(v.burst){this.music.architectRupture?.();this.music.chime("win");}
+    if(v.done)this._finishLabyrinthVictory();
+  }
+  _finishLabyrinthVictory(){
+    const lab=this.labyrinth;if(!lab||lab.finished||!lab.bossDefeated)return false;
+    lab.finished=true;this.won=true;this.endingShown=true;this.releaseSteering(true);this.releaseAim();this.music.setBoss(false);if(!lab.finale)this.music.chime("win");this.ui.labyrinthWin?.({rooms:lab.cleared,discoveries:lab.discovered,superDNA:this.runSuperDNA,apex:ngPlusTier(this.ngPlus)===NG_PLUS_MAX&&apexUnlocked(this.player.weaponId,this.meta?.profile)});return true;
   }
 
   _beginEnemyArrival(e,mode=null,parent=null){
@@ -1224,7 +1243,7 @@ export class Game {
   }
   _labyrinthTick(dt){
     const lab=this.labyrinth,p=this.player,room=exploreMaze(lab,p);
-    if(lab.bossDefeated&&!lab.finished){lab.finished=true;this.won=true;this.endingShown=true;this.releaseSteering(true);this.releaseAim();this.music.setBoss(false);this.music.chime("win");this.ui.labyrinthWin?.({rooms:lab.cleared,discoveries:lab.discovered,superDNA:this.runSuperDNA,apex:ngPlusTier(this.ngPlus)===NG_PLUS_MAX&&apexUnlocked(this.player.weaponId,this.meta?.profile)});return true;}
+    if(lab.bossDefeated){if(!lab.finale)this._finishLabyrinthVictory();return true;}
     if(this.sanctuaryEconomy()){const mouth=mazeChannels(lab).find(m=>channelContact(m,p));if(mouth&&this._beginLabyrinthChannel(mouth,true))return true;}
     const active=this.critters.filter(e=>e.boss&&e.mass>0&&(!e.architect||lab.maze.open&&room.id===lab.boss)&&Math.hypot(e.x-p.x,e.y-p.y)<950).sort((a,b)=>dist2(a.x,a.y,p.x,p.y)-dist2(b.x,b.y,p.x,p.y))[0]||null;
     if(active!==this.boss){this.boss=active;this.music.setBoss(!!active);this.music.setLabyrinth?.(0,active?.architect?3+active.labPhase:active?3:1);}
@@ -1417,6 +1436,7 @@ export class Game {
   _step(dt) {
     if(this.deathTransition){this._advanceDeathTransition(dt);return;}
     if(this.channelTravel){this._advanceLabyrinthChannel(dt);return;}
+    if(this.labyrinth?.finale){this._advanceArchitectFinale(dt);return;}
     syncSequenceUnlocks(this.player,this.meta?.profile);
     this.time += dt;
     const p = this.player;
@@ -1463,11 +1483,11 @@ export class Game {
     const profile=difficultyPressure(this.pressure,this.zone,this.hard);
     if(!this.tutorial&&!this.labyrinth&&(!this.debug||this.debug.autoSpawn))this._maintainEnemyDensity(dt,profile);
     this.frenzy=profile.frenzy*(this.hard?1.18:1);
-    advanceWeaponVisual(p,dt);this._updateEffects(dt);if(p.weaponId==="polyrhythm"||this.poly?.turrets.length){this._playPolyDrums();}updatePolyWaves(this,moveDt);this._attackWeapon(dt);
+    advanceWeaponVisual(p,dt);this._updateEffects(dt);if(this.labyrinth?.finale)return;if(p.weaponId==="polyrhythm"||this.poly?.turrets.length){this._playPolyDrums();}updatePolyWaves(this,moveDt);if(this.labyrinth?.finale)return;this._attackWeapon(dt);if(this.labyrinth?.finale)return;
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // Touch target is active only while the primary finger is held.
-    this._movePlayer(dt);if(p.weaponId==="vox"){updateVoxWaves(this,moveDt);updateVoxPrey(this,dt,moveDt);}
+    this._movePlayer(dt);if(p.weaponId==="vox"){updateVoxWaves(this,moveDt);if(this.labyrinth?.finale)return;updateVoxPrey(this,dt,moveDt);}
 
     // lure: gentle attract
     if (p.lure > 0) {
@@ -1506,7 +1526,7 @@ export class Game {
       if (Math.hypot(e.vx, e.vy) > 20) e.face = Math.atan2(e.vy, e.vx);
     }
 
-    this._crownContact();
+    this._crownContact();if(this.labyrinth?.finale)return;
     // ---- eating: player eats food / smaller critters ----
     const maw = p.r * .85 * p.mawMul;
     const eatMul = .92*p.mawMul;
@@ -1566,9 +1586,10 @@ export class Game {
       const ray=this.labyrinth?roomRayEnd(this._room(),px,py,s.x,s.y,Math.min(8,s.r)):null;if(ray){s.x=ray.x;s.y=ray.y;}
       let dead=false;const dx=s.x-px,dy=s.y-py,dd=dx*dx+dy*dy||1;
       const hits=this.critters.filter(e=>canHitEnemy(e,s.stats)&&!s.hit.has(e)&&Math.abs(e.x-px)<Math.abs(dx)+e.r+s.r&&Math.abs(e.y-py)<Math.abs(dy)+e.r+s.r&&this._lineClear(px,py,e.x,e.y,0)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
-      for(const {e,u} of hits){s.hit.add(e);if(s.organ==="mortar"||s.organ==="gravity"||s.organ==="echobud"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}const dealt=this._weaponHit(e,s.dmg,s.stats,s.angle);if(s.organ==="polyrhythm")polyImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(s.organ==="resonator"){if(s.mode==="hemorrhage")resonatorDrain(this,dealt);resonatorImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(["rupture","venom","hemorrhage"].includes(s.mode)){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
+      for(const {e,u} of hits){s.hit.add(e);if(s.organ==="mortar"||s.organ==="gravity"||s.organ==="echobud"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}const dealt=this._weaponHit(e,s.dmg,s.stats,s.angle);if(this.labyrinth?.finale)return;if(s.organ==="polyrhythm")polyImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(s.organ==="resonator"){if(s.mode==="hemorrhage")resonatorDrain(this,dealt);resonatorImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(["rupture","venom","hemorrhage"].includes(s.mode)){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
       const wall=!!ray?.wall||!this._inside(s.x,s.y,s.r);if(wall)Object.assign(s,this._point(s.x,s.y,s.r));dead=dead||s.remaining<=.01||wall;
       if(dead){if(s.organ==="resonator"&&!s.hit.size)resonatorImpact(this,s);if(s.organ==="echobud"){this._sporeBurst(s);this.hazards.push({kind:"echo",x:s.x,y:s.y,r:72+s.stats.reach*.10,dmg:s.dmg*.60,stats:s.stats,angle:s.angle,life:1.25,tick:.39,repeats:2});}if(s.organ==="mortar")this._sporeBurst(s);if(s.organ==="gravity")this.hazards.push({kind:"gravity",x:s.x,y:s.y,r:100+s.stats.reach*.08,dmg:s.dmg,stats:s.stats,angle:s.angle,life:1.15,tick:0});if(s.acid)this.hazards.push({kind:"acid",x:s.x,y:s.y,r:32+s.stats.reach*.12,dmg:s.dmg*.42,stats:s.stats,angle:s.angle,life:2.2,tick:0});this.shots.splice(j,1);}
+      if(this.labyrinth?.finale)return;
     }
 
     // Boss reward takes precedence over other choices and the gate.
@@ -2029,7 +2050,7 @@ export class Game {
 
     const zx = this.cam.zoom;
     ctx.save();
-    const shake=ruptureShake(this.mawRupture);ctx.translate(w / 2+shake.x,h / 2+shake.y);ctx.scale(zx,zx);ctx.translate(-this.cam.x,-this.cam.y);
+    const finale=this.labyrinth?.finale,shake=finale?architectFinaleShake(finale):ruptureShake(this.mawRupture);ctx.translate(w / 2+shake.x,h / 2+shake.y);ctx.scale(zx,zx);ctx.translate(-this.cam.x,-this.cam.y);
 
     const environment=this.nursery?"surface":environmentMode(this.zone,!!this.labyrinth,this.debug?.environment);
     if(environment==="surface"&&!this.labyrinth)drawThemeLayers(ctx,layers,(c,v)=>drawGround(c,this.cam,w/zx,h/zx,"surface",this.zone,v),true);
@@ -2085,6 +2106,7 @@ export class Game {
     if(this.labyrinth)this._drawLabReward(ctx);
     // player trail + body
     this.arcoRenderStage="player";if(this.player&&!this.over&&!this.descent){if(this.hatch)drawHatch(ctx,this.player,this.hatch,visualHue(302),c=>this._drawPlayer(c,this.player));else if(this.mode==="arco"&&this.arcoRenderFaults?.has("player")){ctx.fillStyle="#8bf4d5";ctx.beginPath();ctx.arc(this.player.x,this.player.y,Math.max(1,this.player.r),0,TAU);ctx.fill();}else this._drawPlayer(ctx,this.player);}
+    if(finale)drawArchitectFinale(ctx,finale,visualHue(290),(c,e)=>drawThemeLayers(c,layers,(cc,v)=>drawOrganism(cc,e,this.motionTime,0,v)));
     // shockwave rings + rail beams
     this.arcoRenderStage="rings";for (const r of this.rings) {
       if(![r.x,r.y,r.r,r.life,r.max].every(Number.isFinite)||r.r<0||r.max<=0)continue;
@@ -2127,6 +2149,7 @@ export class Game {
     ctx.restore();
     if(this.labyrinth&&!this.channelTravel){const shade=ctx.createRadialGradient(w*.5,h*.5,Math.min(w,h)*.18,w*.5,h*.5,Math.hypot(w,h)*.58);shade.addColorStop(0,"rgba(2,5,11,0)");shade.addColorStop(.5,"rgba(2,5,11,.22)");shade.addColorStop(1,"rgba(2,5,11,.66)");ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);}
 
+    if(finale){const q=this._worldToScreen(finale.x,finale.y);drawArchitectFinaleFade(ctx,w,h,finale,q.x,q.y,visualHue(290));return;}
     if(this.channelTravel){drawChannelJourney(ctx,w,h,this.channelTravel,visualHue(177),c=>{c.scale(zx,zx);c.translate(-this.player.x,-this.player.y);this._drawPlayer(c,this.player);});return;}
     if(this.descent){const hues=[162,245,310,345,155,32,190,290],q=this.descent,from=q.fromZone,u=descentVisual(q).u,a=themedHue(hues[from],theme),b=themedHue(q.fromNursery?hues[q.resumeZone??0]:q.travelKind==='ascent'?hues[Math.max(0,Math.round(7*(1-u)))]:hues[Math.min(7,from+1)],theme),hue=a+((b-a+540)%360-180)*u;if(q.travelKind==='labyrinth')drawPassage(ctx,w,h,q,hue);else drawDescentShaft(ctx,w,h,q,hue,this.motionTime);ctx.save();ctx.translate(w/2,h/2);ctx.scale(zx,zx);ctx.translate(-this.player.x,-this.player.y);this._drawPlayer(ctx,this.player);ctx.restore();return;}
     this._drawDiveGuide(ctx,w,h);this._drawTutorialGuide(ctx,w,h);if(this.labyrinth)this._drawLabGuide(ctx,w,h);if(this.nursery&&this.expeditionReturn?.maze){const p=this.player,q=channelInside(SURFACE_CHANNEL,130),a=Math.atan2(q.y-p.y,q.x-p.x),s=this._worldToScreen(p.x,p.y),d=this._worldToScreen(q.x,q.y);if(d.x<20||d.x>w-20||d.y<20||d.y>h-20){ctx.save();ctx.translate(s.x+Math.cos(a)*55,s.y+Math.sin(a)*55);ctx.rotate(a);ctx.fillStyle="#9de3cf";ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-5,-5);ctx.lineTo(-5,5);ctx.closePath();ctx.fill();ctx.restore();}}

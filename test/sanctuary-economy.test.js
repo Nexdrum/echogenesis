@@ -40,3 +40,10 @@ test("Maw return preserves earned forms and reopens refuge without a second vict
 });
 
 test("completed Labyrinth returns an evolved lineage to Depth 1 without rebirth",()=>{const {g,p}=economyFixture();g.zone=7;g.labyrinth={finished:true,bossDefeated:true};g.won=true;g.endingShown=true;g.bankedMutationCount=6;g.formCredits=2;p.maxHp=320;p.hp=5;p.muts=[{id:"heart"}];p.forms=["carapace"];const seq=p.sequence;assert.ok(g.returnCompletedLabyrinth());assert.equal(g.player,p);assert.equal(g.ngPlus,1);assert.equal(g.expeditionReturn.nextZone,0);assert.equal(g.expeditionReturn.final,false);assert.equal(p.hp,320);assert.equal(p.sequence,seq);assert.equal(g.bankedMutationCount,6);assert.equal(g.formCredits,2);assert.equal(g.returnCompletedLabyrinth(),false);g._commitNurseryDescent();assert.equal(g.zone,0);assert.equal(g.player,p);assert.equal(p.muts.length,1);assert.equal(p.forms.length,1);assert.equal(g.won,false);});
+
+test("Architect victory freezes combat, checkpoints immediately and delays credits exactly once",()=>{
+ const {g,p}=economyFixture();g.nursery=false;g.zone=7;g.labyrinth={bossDefeated:true,finished:false,cleared:5,discovered:2};g.won=false;g.endingShown=false;
+ let credits=0,saves=0,bursts=0;g.ui.labyrinthWin=()=>credits++;g.ui.labyrinthVictoryCheckpoint=()=>saves++;g.music.architectRupture=()=>bursts++;
+ const e={x:p.x+120,y:p.y,r:124,mass:0,architect:true};assert.ok(g._beginArchitectFinale(e));assert.equal(g._beginArchitectFinale(e),false);assert.equal(saves,1);assert.equal(g.won,true);assert.equal(g._damagePlayer(999,p.x,p.y),false);
+ for(let i=0;i<80;i++)g._step(.05);assert.equal(credits,0);assert.equal(bursts,1);assert.equal(g.labyrinth.finished,false);for(let i=0;i<20;i++)g._step(.05);assert.equal(credits,1);assert.equal(g.labyrinth.finished,true);g._step(1);assert.equal(credits,1);
+});

@@ -47,3 +47,50 @@ export function drawPassage(c,w,h,q,hue){
  for(let i=0;i<9;i++){const z=((i/9-u*2.4)%1+1)%1,r=R*(.12+z*z);c.strokeStyle="hsla("+hue+" 24% 50% / "+(.14+.3*z)+")";c.lineWidth=4+z*18;c.beginPath();c.ellipse(0,0,r,r*.67,0,0,TAU);c.stroke();}
  for(let i=0;i<16;i++){const z=((i/16-u*3)%1+1)%1,a=i*2.4,r=R*(.15+z*z);c.fillStyle="hsla("+hue+" 67% 70% / .5)";c.beginPath();c.arc(Math.cos(a)*r,Math.sin(a)*r*.67,1+z*3,0,TAU);c.fill();}c.restore();
 }
+
+/* Architect finale: deterministic, bounded visual-only animation. */
+export const ARCHITECT_FINALE_SECONDS=4.6,ARCHITECT_BURST_AT=1.30;
+export function beginArchitectFinale(e,cam,p,w=800,h=600){
+ const r=Math.max(1,e.r||124),body={...e,mass:Math.max(1,e.mass||450),hp:0,vx:0,vy:0,flash:0,arrival:null,special:null,aimT:0};
+ const x=e.x,y=e.y,tx=x*.76+p.x*.24,ty=y*.76+p.y*.24,fit=Math.min(w/(Math.abs(x-p.x)*.76*2+r*3.6),h/(Math.abs(y-p.y)*.76*2+r*3.6));
+ return {x,y,r,body,age:0,duration:ARCHITECT_FINALE_SECONDS,burst:false,from:{...cam},target:{x:tx,y:ty,zoom:Math.max(.36,Math.min(cam.zoom||1,fit))}};
+}
+export function architectFinaleVisual(q){
+ const a=clamp(q.age,0,q.duration),charge=ease(a/ARCHITECT_BURST_AT),flight=Math.max(0,a-ARCHITECT_BURST_AT),camera=ease(a/.95),fade=ease((a-3.05)/(q.duration-3.05));
+ return {charge,flight,fade,bodyAlpha:a<ARCHITECT_BURST_AT?1-charge*.26:0,bodyScale:1-.31*charge,burstGlow:a<ARCHITECT_BURST_AT?.16+.28*charge:Math.exp(-flight*2.8),camera:{x:q.from.x+(q.target.x-q.from.x)*camera,y:q.from.y+(q.target.y-q.from.y)*camera,zoom:q.from.zoom+(q.target.zoom-q.from.zoom)*camera},done:a>=q.duration};
+}
+export function advanceArchitectFinale(q,dt){
+ q.age=Math.min(q.duration,q.age+Math.max(0,dt));const burst=!q.burst&&q.age>=ARCHITECT_BURST_AT;if(burst)q.burst=true;return {...architectFinaleVisual(q),burst};
+}
+export function architectFinaleShake(q){
+ if(!q?.burst)return {x:0,y:0};const a=Math.max(0,q.age-ARCHITECT_BURST_AT),k=10*Math.exp(-a*5.5);
+ return {x:Math.sin(a*55)*k,y:Math.sin(a*73)*k*.7};
+}
+export function drawArchitectFinale(c,q,hue,drawBody){
+ const v=architectFinaleVisual(q),r=q.r,a=q.age,ink=(h,l,alpha)=>"hsla("+((h%360+360)%360)+" 78% "+l+"% / "+clamp(alpha)+")";
+ c.save();c.translate(q.x,q.y);
+ if(v.bodyAlpha>0){c.save();c.scale(v.bodyScale,v.bodyScale);drawBody(c,{...q.body,x:0,y:0,arrivalAlpha:v.bodyAlpha,flash:v.charge*.55});c.restore();}
+ c.globalCompositeOperation="lighter";c.lineCap="round";c.lineJoin="round";
+ const glow=(x,y,radius,h,alpha)=>{if(radius<=0||alpha<=0)return;const gr=c.createRadialGradient(x,y,0,x,y,radius);gr.addColorStop(0,ink(h,88,alpha));gr.addColorStop(.35,ink(h,66,alpha*.55));gr.addColorStop(1,ink(h,46,0));c.fillStyle=gr;c.beginPath();c.arc(x,y,radius,0,TAU);c.fill();};
+ if(a<ARCHITECT_BURST_AT){
+  // Three phase organs dim from outside in, feeding a growing central core.
+  for(let i=0;i<3;i++){const ang=i*TAU/3+a*.7,dist=r*(.83-.65*v.charge),x=Math.cos(ang)*dist,y=Math.sin(ang)*dist,rr=r*(.20-.10*v.charge);glow(x,y,rr*2.1,hue+36*i,.30+.20*v.charge);c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(-y*.32,x*.32,0,0);c.strokeStyle=ink(hue+36*i,86,.20+.48*v.charge);c.lineWidth=2.5;c.stroke();}
+  glow(0,0,r*(.48+.5*v.charge),hue+24,.40+.35*v.charge);
+  for(let i=0;i<24;i++){const ang=i*TAU/24+a*.32,dist=r*(.42+hash(i+11)*.8)*(1-v.charge*.8);c.beginPath();c.arc(Math.cos(ang)*dist,Math.sin(ang)*dist,1.5+hash(i+48)*2.6,0,TAU);c.fillStyle=ink(hue+i*5,88,.35+.5*v.charge);c.fill();}
+ }else{
+  const t=v.flight,decay=Math.exp(-t*1.6);
+  glow(0,0,r*(1.6+t*2.4),hue+30,.76*Math.exp(-t*3.4));
+  // A few broad translucent waves and a fixed number of tissue fragments.
+  for(let i=0;i<3;i++){const age=t-i*.17;if(age<=0||age>2.2)continue;const rr=r*.45+age*(260-i*42),alpha=Math.exp(-age*2.3);c.beginPath();c.arc(0,0,rr,0,TAU);c.strokeStyle=ink(hue+22+i*45,84,alpha*.46);c.lineWidth=5+9*alpha;c.stroke();c.strokeStyle=ink(hue+35+i*45,94,alpha*.65);c.lineWidth=1.4;c.stroke();}
+  for(let i=0;i<64;i++){const ang=i*TAU/64+(hash(i+82)-.5)*.22,speed=110+hash(i+44)*370,dist=r*.28+speed*(1-Math.exp(-t*1.45))/1.45+t*18,x=Math.cos(ang)*dist,y=Math.sin(ang)*dist,sz=(2+hash(i+16)*8)*Math.max(.12,Math.exp(-t*.65));
+   c.save();c.translate(x,y);c.rotate(ang+t*(hash(i+7)-.5)*2);c.beginPath();c.ellipse(0,0,sz*1.8,sz*.60,0,0,TAU);c.fillStyle=ink(hue+i*9,76,Math.min(.78,decay*1.8));c.fill();c.strokeStyle=ink(hue+i*9+26,92,decay*.66);c.lineWidth=1;c.stroke();c.restore();}
+ }
+ c.restore();
+}
+export function drawArchitectFinaleFade(c,w,h,q,sx,sy,hue){
+ const v=architectFinaleVisual(q);c.save();c.globalCompositeOperation="source-over";
+ // Light reaches the chamber without a full-screen white flash.
+ if(v.burstGlow>0.006){const rr=Math.max(w,h)*.86,g=c.createRadialGradient(sx,sy,0,sx,sy,rr);g.addColorStop(0,"hsla("+hue+" 76% 77% / "+(.23*v.burstGlow)+")");g.addColorStop(1,"transparent");c.fillStyle=g;c.fillRect(0,0,w,h);}
+ if(v.fade>0){c.fillStyle="rgba(0,0,0,"+v.fade+")";c.fillRect(0,0,w,h);}
+ c.restore();
+}

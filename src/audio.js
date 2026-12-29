@@ -621,6 +621,10 @@ export class FluxMusic {
     g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(0.4,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+0.35);
     o.connect(g); g.connect(this.sfxOutput||this.master); o.start(t); o.stop(t + 0.4);
   }
+  architectRupture(){
+    if(!this.ctx||this.muted)return;const c=this.ctx,t=c.currentTime+.01,out=this.sfxOutput||this.master;
+    for(const [freq,vol,len,type] of [[87,.21,1.05,"sine"],[164,.095,.65,"triangle"]]){const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(freq*.38,t+len*.85);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(vol,t+.028);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g);g.connect(out);o.onended=()=>{o.disconnect();g.disconnect();};o.start(t);o.stop(t+len+.02);}
+  }
   chime(kind = "evolve") {
     if(!this.ctx||this.muted)return;
     const z=this.score(),t=this._nextGridTime(),step=60/(this.currentBpm||z.bpm)/4;

@@ -132,7 +132,8 @@ const ui = {
   nurseryEnteredDepth(){setNurseryUI(false);lastLoadout="";},
   nurseryTravelDone(){resetSteering();},
   nurseryArrived(){setNurseryUI(true);resetSteering();},
-  labyrinthWin(stats){/* Save the completed lineage even if the app closes during credits. */const next={...game,nursery:true,labyrinth:null,expeditionReturn:{nextZone:0,final:false},ngPlus:Math.min(6,(game.ngPlus||0)+1)};writeExpedition(storage,next);$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" residents defeated · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(stats.apex?" · Apex Form earned":"")+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
+  labyrinthVictoryCheckpoint(){const next={...game,nursery:true,labyrinth:null,expeditionReturn:{nextZone:0,final:false},ngPlus:Math.min(6,(game.ngPlus||0)+1)};return writeExpedition(storage,next);},
+  labyrinthWin(stats){/* Preserve the completed lineage during the finale and credits. */ui.labyrinthVictoryCheckpoint();$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" residents defeated · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(stats.apex?" · Apex Form earned":"")+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
 };
 
 const game = new Game(canvas, music, ui, meta);
