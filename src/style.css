@@ -684,3 +684,7 @@ html.nursery-editing #sequenceOverlay h1{font-size:24px}
 
 /* Stage 1: physical sanctuary stations replace the floating toolbar. */
 html.nursery-active #nurseryBar,html.nursery-active #musicStrip{display:none}
+
+/* Biological campaign: no screen-anchored meters, inventory or music strip. Debug/tutorial retain diagnostics and controls. */
+html.biological-active #hud,html.biological-active #musicStrip,html.biological-active #weaponSlots,html.biological-active #slotNotice{display:none!important}
+#pauseMap{display:block;max-width:85%;height:auto;margin:10px auto;background:#071a20;border:1px solid var(--line);border-radius:12px}#pauseMap[hidden]{display:none}

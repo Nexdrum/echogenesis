@@ -1,3 +1,4 @@
+import {biologicalState,drawPlayerVitalOrgans,drawGuardianVitalOrgans} from "./biological-hud.js";
 import {drawChamberInterface,chamberHit} from "./sanctuary-ui.js";
 import {SANCTUARY_ROOMS,activeSanctuaryRoom,sanctuaryCamera,sanctuaryRoomContains,TUTORIAL_CURRENT} from "./sanctuary.js";
 import {NURSERY_WORLD,NURSERY_START,NURSERY_VORTEX,NURSERY_RESIDENTS,nurseryAction,drawNurseryStations,constrainNurserySanctuary} from "./nursery.js";
@@ -1209,7 +1210,7 @@ export class Game {
     const e=this._mkCritter("leviathan");Object.assign(e,site,{architect:true,boss:true,name:"The Primordial Architect",mass:450,r:124,hue:.82,phaseHp:[240000,320000,440000],maxHp:240000,hp:240000,vx:0,vy:0,labPhase:0,labCd:2.6,labIndex:0,mechanic:"Architect · Phase I",special:null,recovery:0,shellT:0,aimT:0});
     e.labResident=true;e.homeX=site.x;e.homeY=site.y;this.critters.push(e);
   }
-  _nextArchitectPhase(e){e.labPhase++;e.maxHp=e.phaseHp[e.labPhase];e.hp=e.maxHp;e.labCd=1.7;e.labIndex=0;e.special=null;e.recovery=1.2;e.shellT=0;e.poisonT=0;e.poisonDps=0;this.enemyShots=[];for(const o of this.critters)if(o.labKind==='organ')o.mass=0;e.mechanic='Architect · Phase '+['I','II','III'][e.labPhase];this.music.setLabyrinth?.(this._room().theme,3+e.labPhase);this.music.chime('evolve');this._burst(e.x,e.y,'#d9aaff',60,380);this.ui.toast('<b>ARCHITECT PHASE '+['I','II','III'][e.labPhase]+'</b> · New life bar');}
+  _nextArchitectPhase(e){e.labPhase++;e.maxHp=e.phaseHp[e.labPhase];e.hp=e.maxHp;e.labCd=1.7;e.labIndex=0;e.special=null;e.recovery=1.2;e.shellT=0;e.poisonT=0;e.poisonDps=0;this.enemyShots=[];for(const o of this.critters)if(o.labKind==='organ')o.mass=0;e.mechanic='Architect · Phase '+['I','II','III'][e.labPhase];this.music.setLabyrinth?.(this._room().theme,3+e.labPhase);this.music.chime('evolve');this._burst(e.x,e.y,'#d9aaff',60,380);this.ui.toast('<b>ARCHITECT PHASE '+['I','II','III'][e.labPhase]+'</b> · New vital organ');}
   _architectAI(e,dt){
     const p=this.player,phase=e.labPhase;
     e.recovery=Math.max(0,(e.recovery||0)-dt);
@@ -2093,14 +2094,15 @@ export class Game {
     drawEnemyHitEffects(ctx,e,this.time);
     if(e.tank)drawPressureTankTell(ctx,e,this.player);
     // Keep combat information independent from anatomy, including the
-    // original directional tells, brood link and boss vitality bars.
+    // original directional tells, brood link and internal vitality organs.
     if(e.endemic&&e.tell>0){ctx.save();ctx.strokeStyle="#ffb58a";ctx.lineWidth=2;ctx.globalAlpha=.5;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.5,0,TAU);ctx.stroke();if(["sunskater","veilfin","ventwyrm","bloomspore","choralisk"].includes(e.kind)){ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(e.x+Math.cos(e.tellAngle)*190,e.y+Math.sin(e.tellAngle)*190);ctx.stroke();}ctx.restore();}
     if(e.labTell>0){ctx.save();ctx.strokeStyle="#ffb28a";ctx.lineWidth=2;ctx.globalAlpha=.50;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.5,0,TAU);ctx.stroke();if(e.labKind==="sniper"){ctx.globalAlpha=.36;ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(e.x+Math.cos(e.labAngle||0)*650,e.y+Math.sin(e.labAngle||0)*650);ctx.stroke();}ctx.restore();}
     if(e.guardianBrood){ctx.save();ctx.strokeStyle="#ffd479";ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.25,0,TAU);ctx.stroke();if(this.boss){ctx.strokeStyle="rgba(255,215,100,.35)";ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(this.boss.x,this.boss.y);ctx.stroke();}ctx.restore();}
-    if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}
+    if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.restore();}
+    if(e.boss||e.tank||e.labResident)drawGuardianVitalOrgans(ctx,e,this.motionTime);
   }
 
-  _drawPlayer(ctx,p){drawThemeLayers(ctx,this._visualLayers(),(c,v)=>this._drawPlayerTheme(c,p,v));}
+  _drawPlayer(ctx,p){drawThemeLayers(ctx,this._visualLayers(),(c,v)=>this._drawPlayerTheme(c,p,v));if(!this.nursery&&!this.descent){const lab=this.labyrinth;drawPlayerVitalOrgans(ctx,p,biologicalState(p,{cost:this._nextDnaCost(),nodes:this.depthNodes,stages:ROW_SIZE,pressure:lab?0:this.pressure,maxPressure:this.maxPressure,banked:this.bankedMutationCount,gate:lab?lab.maze.open:this._gateReady(),labyrinth:lab?{cleared:lab.defeated.size,total:lab.residents.length}:null}),this.motionTime,this.arco?.axis,this.beatPulse);}}
   _drawPlayerTheme(ctx,p,visual){
     const q=this.rhythm||{},fade=(at,d)=>Math.max(0,1-(this.time-(at??-100))/d);p.bioSignals={off:q.valid?Math.max(0,1-Math.abs((q.phase||0)-.5)*4):0,down:q.valid&&q.beat===0?this.beatPulse:0,back:q.valid&&(q.beat===1||q.beat===3)?this.beatPulse:0,hit:Math.max(fade(p.bioHitAt,.45),fade(p.lastHurt,.40)),heal:fade(p.bioHealAt,.55),phase:fade(p.bioPhaseAt,.8),dna:Math.max(fade(p.bioDnaAt,.45),this.combo>=5?Math.min(1,this.combo/10):0),choir:p.choirUntil>this.time?1:0};
     const visibleMode=p.weaponId==="resonator"?(p.resonatorMode?resonatorMode(p.resonatorMode):resonatorModeAt(resonatorRhythm(this.music,this.rhythm).step)):null;const outline=visibleMode?.color??null;

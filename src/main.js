@@ -26,6 +26,7 @@ const ui = {
   runtimeError(message){const el=$("runtimeError");el.hidden=!message;el.textContent=message?"Arco · "+message:"";},
   runtimePause(){$("pauseOverlay").hidden=false;$("pauseBtn").textContent="▶ resume";resetSteering();},
   hud(s) {
+    syncBiologicalUI();
     const now = performance.now();
     if (now - lastHud < 90) return;
     lastHud = now;
@@ -136,8 +137,10 @@ function applyOptions(){
 }
 mountMenuThemes(document,THEMES,id=>{const saved=options.update({theme:id});applyOptions();const status=$("menuThemeStatus");status.hidden=saved;status.textContent=saved?"":"Theme could not be saved on this device.";});
 applyOptions();
+function biologicalCampaign(){return !!(game.running&&!game.nursery&&!game.tutorial&&!game.debug&&game.instrumentRun);}
+function syncBiologicalUI(){document.documentElement.classList.toggle("biological-active",biologicalCampaign());}
 function renderWeaponSlots(slots){
- if(game.nursery||game.descent){$("weaponSlots").hidden=true;return;}
+ if(game.nursery||game.descent||biologicalCampaign()){$("weaponSlots").hidden=true;return;}
  if(game.instrumentRun){const strip=$("weaponSlots"),count=game.bankedMutationCount||0;strip.hidden=!game.running||game.over||game.won||game.pendingEvolve;const key="sequence:"+sequencePositions(meta.profile).length+":"+count;if(lastLoadout!==key){lastLoadout=key;strip.style.setProperty("--slot-columns",count?2:1);const btn=document.createElement("button");btn.className="weapon-slot";btn.textContent="♫";btn.title="Edit sequence";btn.setAttribute("aria-label","Edit sequence");bindChoiceButton(btn,()=>{if(canPlay())openSequence();});strip.replaceChildren(btn);
   if(count){const upgrade=document.createElement("button"),badge=document.createElement("span");upgrade.className="weapon-slot upgrade-slot";upgrade.textContent="✦";badge.className="upgrade-count";badge.textContent=String(count);upgrade.append(badge);upgrade.title=count+" saved upgrades";upgrade.setAttribute("aria-label","Open "+count+" saved upgrades");bindChoiceButton(upgrade,()=>{if(canPlay()){bankedUpgradeSession=true;if(!game.openBankedMutation())bankedUpgradeSession=false;}});strip.append(upgrade);}
  }return;}
@@ -204,9 +207,14 @@ function renderSticks(){
  requestAnimationFrame(renderSticks);
 }
 renderSticks();
-canvas.addEventListener("pointerdown",e=>{if(!canPlay())return;e.preventDefault();if(game.nursery&&game.nurseryTouch(e.clientX,e.clientY))return;controls.down(e.pointerId,e.clientX,e.clientY,e.timeStamp,game.nursery||["polyrhythm","arco"].includes(game.player?.weaponId));try{canvas.setPointerCapture(e.pointerId);}catch{}});
-canvas.addEventListener("pointermove",e=>{if(canPlay()||(game.pendingEvolve&&game.mutationAimSuspended&&controls.aimStick?.id===e.pointerId))controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
-for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId,event==="pointerup"&&canPlay()));
+let bodyTap=null,lastBodyTap=-1000,lastBodyRun=null;
+canvas.addEventListener("pointerdown",e=>{if(!canPlay())return;e.preventDefault();if(game.nursery&&game.nurseryTouch(e.clientX,e.clientY))return;
+ if(lastBodyRun!==game._runId){lastBodyRun=game._runId;lastBodyTap=-1000;bodyTap=null;}
+ const p=game.player,q=game._screenToWorld(e.clientX,e.clientY);
+ if(biologicalCampaign()&&!controls.moveStick&&!controls.aimStick&&Math.hypot(q.x-p.x,q.y-p.y)<Math.max(p.r,18))bodyTap={id:e.pointerId,x:e.clientX,y:e.clientY,at:e.timeStamp};else{bodyTap=null;lastBodyTap=-1000;}
+ controls.down(e.pointerId,e.clientX,e.clientY,e.timeStamp,game.nursery||["polyrhythm","arco"].includes(game.player?.weaponId));try{canvas.setPointerCapture(e.pointerId);}catch{}});
+canvas.addEventListener("pointermove",e=>{if(bodyTap?.id===e.pointerId&&Math.hypot(e.clientX-bodyTap.x,e.clientY-bodyTap.y)>12){bodyTap=null;lastBodyTap=-1000;}if(canPlay()||(game.pendingEvolve&&game.mutationAimSuspended&&controls.aimStick?.id===e.pointerId))controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
+for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>{const tap=bodyTap?.id===e.pointerId?bodyTap:null;if(tap)bodyTap=null;controls.up(e.pointerId,event==="pointerup"&&canPlay());if(!tap)return;if(event!=="pointerup"||!canPlay()||e.timeStamp-tap.at>230||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>12){lastBodyTap=-1000;return;}if(e.timeStamp-lastBodyTap<330){lastBodyTap=-1000;togglePause();}else lastBodyTap=e.timeStamp;});
 addEventListener("blur",()=>resetSteering());
 // Block multi-finger browser zoom while allowing normal one-finger menu scrolling.
 document.addEventListener("touchmove",e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault();},{passive:false});
@@ -227,12 +235,12 @@ function togglePause() {
   if(game.nursery){resetSteering();stopSequencePreview();return;}
   if (!game.running || game.over || (game.won&&!game.postAscension) || game.pendingEvolve) return;
   game.paused = !game.paused;resetSteering();music.setBossTell(0);
-  $("pauseOverlay").hidden = !game.paused;$("pauseSequence").hidden=!game.instrumentRun;
+  $("pauseOverlay").hidden = !game.paused;$("pauseSequence").hidden=!game.instrumentRun;$("pauseBanked").hidden=!game.bankedMutationCount;$("pauseBanked").textContent="Spend "+(game.bankedMutationCount||0)+" saved DNA upgrades";$("pauseMap").hidden=!game.labyrinth;if(game.paused&&game.labyrinth)renderLabMap(game._hudState().labyrinth.map,$("pauseMap"));
   $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";if(game.paused&&game.debug)syncDebugControls();
 }
 
-function renderLabMap(map){
- const cv=$("labMap"),ctx=cv.getContext("2d");ctx.clearRect(0,0,cv.width,cv.height);if(map.continuous){const s=Math.min((cv.width-8)/15,(cv.height-8)/12),x=4,y=4;for(const [i,j] of map.tiles){ctx.fillStyle="#548f89";ctx.fillRect(x+i*s,y+j*s,s+.2,s+.2);}for(const [i,j] of map.residents){ctx.fillStyle="#efb0da";ctx.fillRect(x+i*s+s*.25,y+j*s+s*.25,s*.5,s*.5);}if(map.gate){const [i,j]=map.gate;ctx.fillStyle=map.open?"#9aefc1":"#e9a366";ctx.fillRect(x+i*s,y+j*s,s,s);}const [i,j]=map.player;ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(x+(i+.5)*s,y+(j+.5)*s,Math.max(2,s*.28),0,Math.PI*2);ctx.fill();return;}if(!map.rooms.length)return;
+function renderLabMap(map,cv=$("labMap")){
+ const ctx=cv.getContext("2d");ctx.clearRect(0,0,cv.width,cv.height);if(map.continuous){const s=Math.min((cv.width-8)/15,(cv.height-8)/12),x=4,y=4;for(const [i,j] of map.tiles){ctx.fillStyle="#548f89";ctx.fillRect(x+i*s,y+j*s,s+.2,s+.2);}for(const [i,j] of map.residents){ctx.fillStyle="#efb0da";ctx.fillRect(x+i*s+s*.25,y+j*s+s*.25,s*.5,s*.5);}if(map.gate){const [i,j]=map.gate;ctx.fillStyle=map.open?"#9aefc1":"#e9a366";ctx.fillRect(x+i*s,y+j*s,s,s);}const [i,j]=map.player;ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(x+(i+.5)*s,y+(j+.5)*s,Math.max(2,s*.28),0,Math.PI*2);ctx.fill();return;}if(!map.rooms.length)return;
  const minX=Math.min(...map.rooms.map(r=>r.x)),maxX=Math.max(...map.rooms.map(r=>r.x)),minY=Math.min(...map.rooms.map(r=>r.y)),maxY=Math.max(...map.rooms.map(r=>r.y)),s=Math.min(34,(cv.width-8)/Math.max(1,maxX-minX+1),(cv.height-8)/Math.max(1,maxY-minY+1)),cell=s*.25;
  const center=r=>[cv.width/2+(r.x-(minX+maxX)/2)*s,cv.height/2+(r.y-(minY+maxY)/2)*s];
  const local=(r,x,y)=>{const [cx,cy]=center(r),xs=r.cells.map(c=>c[0]),ys=r.cells.map(c=>c[1]);return [cx+(x-(Math.min(...xs)+Math.max(...xs)+1)/2)*cell,cy+(y-(Math.min(...ys)+Math.max(...ys)+1)/2)*cell];};
@@ -292,7 +300,7 @@ function beginGame(tutorial=false,initialWeapon=null,confirmed=false,debug=false
   $("pauseOverlay").hidden = true;
   game.paused = false;
   replacement=null;$("replacementActions").hidden=true;$("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
-  bankedUpgradeSession=false;leaveDebugProfile();if(debug)restoreDebugProfile=enterDebugProfile(meta);game.start(0,tutorial,initialWeapon||selectedInstrument,false,debug);if(!tutorial&&!debug)ui.loadNurseryDraft(game.player);$("debugPauseControls").hidden=!debug;renderWeaponSlots(game._hudState().weaponSlots);
+  bankedUpgradeSession=false;leaveDebugProfile();if(debug)restoreDebugProfile=enterDebugProfile(meta);game.start(0,tutorial,initialWeapon||selectedInstrument,false,debug);if(!tutorial&&!debug)ui.loadNurseryDraft(game.player);syncBiologicalUI();$("debugPauseControls").hidden=!debug;renderWeaponSlots(game._hudState().weaponSlots);
   if(!tutorial)ui.toast(game.player.weaponId==="vox"?"Swim to aim · hold right stick to sing · up/down opens mouth · left/right shapes vowel":game.player.weaponId==="arco"?"Swim and hold to bow · tap at rest or when the bow runs out":game.player.weaponId==="polyrhythm"?"Swim anywhere · tap Kick and Snare to grow colonies":"Left stick: swim · Right stick: aim and attack");
 }
 
@@ -389,7 +397,7 @@ addEventListener("keydown",e=>{if(!e.repeat&&["1","2","3"].includes(e.key)&&canP
  $("sequencePlay").onclick=()=>{if(!sequenceEdit)return;if(music.sequencePreview){stopSequencePreview();return;}try{music.ensure();if(music.muted){ui.toast("Unmute audio to preview your sequence.");return;}if(music.startSequencePreview(game.player,meta.profile)){$("sequencePlay").textContent="■ Stop";$("sequencePlay").setAttribute("aria-pressed","true");}}catch(error){ui.toast("Unable to start audio preview.");}};
  $("sequencePatternToggle").onclick=()=>{if(!sequenceEdit)return;stopSequencePreview();if(selectSequencePattern(game.player,meta.profile,(game.player.sequencePattern||1)===1?2:1)){sequenceEdit.index=null;sequenceEdit.move=null;drawSequenceEditor();}};
  $("sequenceMeasureToggle").onclick=()=>{if(!sequenceEdit||!sequencePositions(meta.profile).some(i=>i>=16))return;game.player.secondMeasureEnabled=game.player.secondMeasureEnabled===false;drawSequenceEditor();};
- $("sequenceBack").onclick=closeSequence;$("pauseSequence").onclick=()=>openSequence();$("evolveSequence").onclick=()=>openSequence(null,game.pendingSecret?"secret":game.pendingChoices?.some(m=>m.form)?"form":"mutation");
+ $("sequenceBack").onclick=closeSequence;$("pauseSequence").onclick=()=>openSequence();$("pauseBanked").onclick=()=>{if(!game.paused||!game.bankedMutationCount)return;game.paused=false;$("pauseOverlay").hidden=true;bankedUpgradeSession=true;if(!game.openBankedMutation()){bankedUpgradeSession=false;game.paused=true;$("pauseOverlay").hidden=false;}};$("evolveSequence").onclick=()=>openSequence(null,game.pendingSecret?"secret":game.pendingChoices?.some(m=>m.form)?"form":"mutation");
 
 // Branch-only controls in the existing pause overlay.
 function debugOptions(id,items){$(id).replaceChildren(...items.map(([value,label])=>{const o=document.createElement("option");o.value=value;o.textContent=label;return o;}));}
@@ -471,7 +479,7 @@ function updateNurseryLabel(){
  $("nurseryInstrument").textContent=(INSTRUMENTS.find(w=>w.id===game.player?.weaponId)?.name||"Cornu")+" · "+resolveTheme(options.values.theme).name;
 }
 function setNurseryUI(active,travel=false){
- document.documentElement.classList.toggle("nursery-active",active);document.documentElement.classList.remove("nursery-editing");$("nurseryBar").hidden=true;
+ syncBiologicalUI();document.documentElement.classList.toggle("nursery-active",active);document.documentElement.classList.remove("nursery-editing");$("nurseryBar").hidden=true;
  if(active){$("menuOverlay").hidden=true;$("weaponSlots").hidden=true;$("labMap").hidden=true;updateNurseryLabel();}
 }
 function enterNursery(transit=null){
