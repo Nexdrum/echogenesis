@@ -1035,7 +1035,7 @@ export class Game {
     if(!q.swapped){const k=Math.min(1,u/.32),v=k*k*(3-2*k);p.x=q.fromX+(q.gate.x-q.fromX)*v;p.y=q.fromY+(q.gate.y-q.fromY)*v;p.vx=p.vy=0;advanceBodyRig(p,dt);if(p.vox){advanceVoxTail(p,dt);advanceVoxFins(p,dt);}}
     if(step.swap){q.swapped=true;if(q.fromNursery)this._commitNurseryDescent();else this._commitDescent();}
     this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=descentVisual(q).zoom;
-    if(step.done){this.descent=null;p.iframes=Math.max(p.iframes||0,1.3);this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();this.cam.zoom=1.05;this.ui.hud(this._hudState());}
+    if(step.done){this.descent=null;p.iframes=Math.max(p.iframes||0,1.3);if(q.fromNursery)this.ui.nurseryTravelDone?.();this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();this.cam.zoom=1.05;this.ui.hud(this._hudState());}
   }
   _commitDescent(){
     const from=this.zone;
@@ -1101,7 +1101,7 @@ export class Game {
     if(!q.swapped){const k=Math.min(1,u/.46),v=k*k*(3-2*k),targetX=q.travelKind==="labyrinth"?q.gate.wallX+q.gate.nx*120:q.gate.x,targetY=q.travelKind==="labyrinth"?q.gate.wallY+q.gate.ny*120:q.gate.y;p.x=q.fromX+(targetX-q.fromX)*v;p.y=q.fromY+(targetY-q.fromY)*v;p.vx=p.vy=0;advanceBodyRig(p,dt);if(p.vox){advanceVoxTail(p,dt);advanceVoxFins(p,dt);}}
     if(step.swap){q.swapped=true;if(q.travelKind==="ascent"&&this.ui.returnToNursery){this.ui.returnToNursery(q);return;}if(q.travelKind==="labyrinth"&&!this.enterLabyrinth()){this.descent=null;return;}}
     this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=descentVisual(q).zoom;
-    if(step.done){this.descent=null;this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();if(q.travelKind==="ascent"&&!this.nursery){this.postAscension=false;this.running=false;this.ui.exitDepths?.();return;}p.iframes=Math.max(p.iframes||0,1.3);this.cam.zoom=1.05;this.ui.hud(this._hudState());}
+    if(step.done){this.descent=null;this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();if(this.nursery){this.cam.zoom=.94;this.ui.nurseryArrived?.();return;}if(q.travelKind==="ascent"&&!this.nursery){this.postAscension=false;this.running=false;this.ui.exitDepths?.();return;}p.iframes=Math.max(p.iframes||0,1.3);this.cam.zoom=1.05;this.ui.hud(this._hudState());}
   }
   enterLabyrinth(seed=Date.now()){
     if(!this.won||!this.endingShown||!this.labyrinthEligible||this.tutorial||this.labyrinth||!this.player||!this.meta?.profile.wins)return false;
@@ -1267,15 +1267,16 @@ export class Game {
   // ---------- simulation ----------
   _reportArcoError(stage,error){const message=stage+": "+String(error?.message||error);this.arcoLastError=message;console.error("Arco "+stage,error);this.ui.runtimeError?.(message);}
   _frame(now) {
-    if (!this.running) return;
+    if (!this.running) return;const frameRun=this._runId;
     const dt=clamp((now-this.loopT)/1000,0,.05);this.loopT=now;if(this.visualMorph&&!(this.debug&&this.paused))advanceThemeMorph(this.visualMorph,dt);
     let stage="simulation";
     try{
       const rhythm=this.music.pulseState();this.rhythm=rhythm;this.beatPulse=rhythm.pulse;this.motionScale=rhythm.motion;
       if(!this.paused&&!this.pendingEvolve){
         const steps=dt>.02?2:1;
-        for(let i=0;i<steps&&!this.pendingEvolve;i++)this._step(dt/steps);
+        for(let i=0;i<steps&&!this.pendingEvolve&&frameRun===this._runId;i++)this._step(dt/steps);
       }
+      if(frameRun!==this._runId)return;
       if(this.player?.weaponId==="arco"&&(this.paused||this.pendingEvolve||this.over||this.won))this.releaseArcoStrings();
       stage="camera";
       if(this.player&&(!this.won||this.postAscension||this.descent)&&!this.over)this._followCamera(dt);

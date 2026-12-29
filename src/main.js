@@ -1,3 +1,4 @@
+import {NURSERY_STORAGE,nurseryDraftKey,captureNurseryDraft,restoreNurseryDraft} from "./nursery.js";
 import {DEBUG_BANK,DEBUG_ENEMIES,isolatedDebugStorage,enterDebugProfile} from "./debug-arena.js";
 import {normalizePadLayout} from "./polyrhythm.js";
 import {ARCO_PAD_IDS,normalizeArcoLayout,loadArcoLayout,saveArcoLayout} from "./arco.js";
@@ -17,7 +18,8 @@ const canvas = $("gameCanvas");
 const music = new FluxMusic();
 let storage=null;try{storage=isolatedDebugStorage(window.localStorage);}catch{}const meta=new MetaProgress(storage);const options=new GameOptions(storage);
 
-let selectedInstrument="cornu";let hardSelected=false;let arcoLayouts=loadArcoLayout(storage);let padLayouts;try{padLayouts=normalizePadLayout(JSON.parse(storage?.getItem("echogenesis.pads.v1")||"null"));}catch{padLayouts=normalizePadLayout(null);}let lastHud = 0, lastInventory="",lastLoadout="",replacement=null;
+let nurseryDrafts={};try{const v=JSON.parse(storage?.getItem(NURSERY_STORAGE)||"{}");if(v&&typeof v==="object"&&!Array.isArray(v))nurseryDrafts=v;}catch{}
+let selectedInstrument="cornu";try{const id=storage?.getItem("echogenesis.nursery-instrument.v1");if(instrumentUnlocked(id,meta.profile))selectedInstrument=id;}catch{}let hardSelected=false;let arcoLayouts=loadArcoLayout(storage);let padLayouts;try{padLayouts=normalizePadLayout(JSON.parse(storage?.getItem("echogenesis.pads.v1")||"null"));}catch{padLayouts=normalizePadLayout(null);}let lastHud = 0, lastInventory="",lastLoadout="",replacement=null;
 const ui = {
   runtimeError(message){const el=$("runtimeError");el.hidden=!message;el.textContent=message?"Arco · "+message:"";},
   runtimePause(){$("pauseOverlay").hidden=false;$("pauseBtn").textContent="▶ resume";resetSteering();},
@@ -103,6 +105,16 @@ const ui = {
     ui.toast("<b>ASCENSION COMPLETE</b> · "+(stats.labyrinthEligible?"Swim through the breached wall or ascend through the vortex.":"Ascend through the vortex · future victories open the Labyrinth."));
   },
   exitDepths(){returnToMenu();},
+  returnToNursery(transit){returnToMenu(transit);},
+  saveNurseryDraft(p){const d=captureNurseryDraft(p);if(!d)return;nurseryDrafts[nurseryDraftKey(p)]=d;try{storage?.setItem(NURSERY_STORAGE,JSON.stringify(nurseryDrafts));}catch{}},
+  loadNurseryDraft(p){restoreNurseryDraft(p,meta.profile,nurseryDrafts[nurseryDraftKey(p)]);},
+  nurserySelected(id){selectedInstrument=id;try{storage?.setItem("echogenesis.nursery-instrument.v1",id);}catch{}resetSteering();updateNurseryLabel();},
+  nurseryTheme(id){options.update({theme:id});applyOptions();game.nurseryChangeTheme(id);resetSteering();updateNurseryLabel();},
+  nurserySequence(index){openSequence();if(sequenceEdit){sequenceEdit.index=index;drawSequenceEditor();}},
+  nurseryDepart(){resetSteering();$("nurseryBar").hidden=true;},
+  nurseryEnteredDepth(){setNurseryUI(false);lastLoadout="";},
+  nurseryTravelDone(){resetSteering();},
+  nurseryArrived(){setNurseryUI(true);resetSteering();},
   labyrinthWin(stats){$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" residents defeated · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
 };
 
@@ -119,6 +131,7 @@ function applyOptions(){
 mountMenuThemes(document,THEMES,id=>{const saved=options.update({theme:id});applyOptions();const status=$("menuThemeStatus");status.hidden=saved;status.textContent=saved?"":"Theme could not be saved on this device.";});
 applyOptions();
 function renderWeaponSlots(slots){
+ if(game.nursery||game.descent){$("weaponSlots").hidden=true;return;}
  if(game.instrumentRun){const strip=$("weaponSlots"),count=game.bankedMutationCount||0;strip.hidden=!game.running||game.over||game.won||game.pendingEvolve;const key="sequence:"+sequencePositions(meta.profile).length+":"+count;if(lastLoadout!==key){lastLoadout=key;strip.style.setProperty("--slot-columns",count?2:1);const btn=document.createElement("button");btn.className="weapon-slot";btn.textContent="♫";btn.title="Edit sequence";btn.setAttribute("aria-label","Edit sequence");bindChoiceButton(btn,()=>{if(canPlay())openSequence();});strip.replaceChildren(btn);
   if(count){const upgrade=document.createElement("button"),badge=document.createElement("span");upgrade.className="weapon-slot upgrade-slot";upgrade.textContent="✦";badge.className="upgrade-count";badge.textContent=String(count);upgrade.append(badge);upgrade.title=count+" saved upgrades";upgrade.setAttribute("aria-label","Open "+count+" saved upgrades");bindChoiceButton(upgrade,()=>{if(canPlay()){bankedUpgradeSession=true;if(!game.openBankedMutation())bankedUpgradeSession=false;}});strip.append(upgrade);}
  }return;}
@@ -160,7 +173,7 @@ music.onPluck = (label) => {
 };
 
 // Floating sticks: left movement, right aim/fire, independent pointer capture.
-const canPlay=()=>game.running&&!game.paused&&!game.pendingEvolve&&!game.over&&(!game.won||game.postAscension);
+const canPlay=()=>game.running&&!game.nurseryEditing&&!game.descent&&!game.paused&&!game.pendingEvolve&&!game.over&&(!game.won||game.postAscension);
 const controls=new TwinStickControls({
  move(x,y){game.setMoveVector(x,y);music.setMoveMod(x,y,Math.hypot(x,y)>.01);},
  stopMove(){game.releaseSteering();music.setMoveMod(0,0,false);},
@@ -177,15 +190,15 @@ function resumeMutationControls(){
  resetSteering(false);
 }
 function renderSticks(){
- const arco=canPlay()&&game.player?.weaponId==="arco"&&!game.won; $("arcoPads").hidden=!arco;for(let i=0;i<3;i++){const b=$("arcoPad"+i),held=arco&&!!game.arco?.held[i];b.classList.toggle("held",held);b.classList.toggle("sounding",arco&&(held&&!!game.arco?.sounding[i]||game.arco?.pluckFlash[i]>0));b.setAttribute("aria-pressed",String(held));if(arco)positionPad(b,ARCO_PAD_IDS[i],arcoLayouts[innerWidth>innerHeight?"landscape":"portrait"],innerWidth,innerHeight);}
+ const arco=canPlay()&&!game.nursery&&game.player?.weaponId==="arco"&&!game.won; $("arcoPads").hidden=!arco;for(let i=0;i<3;i++){const b=$("arcoPad"+i),held=arco&&!!game.arco?.held[i];b.classList.toggle("held",held);b.classList.toggle("sounding",arco&&(held&&!!game.arco?.sounding[i]||game.arco?.pluckFlash[i]>0));b.setAttribute("aria-pressed",String(held));if(arco)positionPad(b,ARCO_PAD_IDS[i],arcoLayouts[innerWidth>innerHeight?"landscape":"portrait"],innerWidth,innerHeight);}
 
- const show=canPlay()&&game.player?.weaponId==="polyrhythm";for(const pad of ["kick","snare"]){const el=$(pad+"Pad");el.hidden=!show;if(show)positionPad(el,pad,padLayouts[innerWidth>innerHeight?"landscape":"portrait"],innerWidth,innerHeight);}
+ const show=canPlay()&&!game.nursery&&game.player?.weaponId==="polyrhythm";for(const pad of ["kick","snare"]){const el=$(pad+"Pad");el.hidden=!show;if(show)positionPad(el,pad,padLayouts[innerWidth>innerHeight?"landscape":"portrait"],innerWidth,innerHeight);}
  for(const [id,s] of [["moveStick",controls.moveStick],["aimStick",controls.aimStick]]){const el=$(id);el.hidden=!s||!game.running||game.paused||game.pendingEvolve||game.over||(game.won&&!game.postAscension);if(s){el.style.left=s.x+"px";el.style.top=s.y+"px";el.firstElementChild.style.transform="translate("+s.dx*38+"px,"+s.dy*38+"px)";}}
  if(!$("sequenceOverlay").hidden)updateSequencePlayhead();
  requestAnimationFrame(renderSticks);
 }
 renderSticks();
-canvas.addEventListener("pointerdown",e=>{if(!canPlay())return;e.preventDefault();controls.down(e.pointerId,e.clientX,e.clientY,e.timeStamp,["polyrhythm","arco"].includes(game.player?.weaponId));try{canvas.setPointerCapture(e.pointerId);}catch{}});
+canvas.addEventListener("pointerdown",e=>{if(!canPlay())return;e.preventDefault();if(game.nursery&&game.nurseryTouch(e.clientX,e.clientY))return;controls.down(e.pointerId,e.clientX,e.clientY,e.timeStamp,game.nursery||["polyrhythm","arco"].includes(game.player?.weaponId));try{canvas.setPointerCapture(e.pointerId);}catch{}});
 canvas.addEventListener("pointermove",e=>{if(canPlay()||(game.pendingEvolve&&game.mutationAimSuspended&&controls.aimStick?.id===e.pointerId))controls.move(e.pointerId,e.clientX,e.clientY);},{passive:true});
 for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,e=>controls.up(e.pointerId,event==="pointerup"&&canPlay()));
 addEventListener("blur",()=>resetSteering());
@@ -204,7 +217,8 @@ function toggleMute() {
   if (!m) ui.toast("Everyday-shooter rule: <b>eating = guitar</b>. Feast to build the track.");
 }
 function togglePause() {
-  if(!$("sequenceOverlay").hidden)return;
+  if(!$("sequenceOverlay").hidden||game.descent)return;
+  if(game.nursery){if(game.paused){game.paused=false;$("pauseOverlay").hidden=true;}else{$("optionsBtn").click();}return;}
   if (!game.running || game.over || (game.won&&!game.postAscension) || game.pendingEvolve) return;
   game.paused = !game.paused;resetSteering();music.setBossTell(0);
   $("pauseOverlay").hidden = !game.paused;$("pauseSequence").hidden=!game.instrumentRun;
@@ -228,7 +242,7 @@ function refreshMeta(){
  const box=$("metaCards");box.replaceChildren();
  for(const item of META_CATALOG){if(item.hardReward||item.retired)continue;const part=COMPONENTS.find(c=>c.id===item.id),unlocked=item.kind==="character"?instrumentUnlocked(item.id.slice(10),p):p.unlocked.includes(item.id),card=document.createElement("div");card.className="meta-card";const title=document.createElement("strong");title.textContent=part?part.name+" · component":item.name;if(item.id==="resonator"){const icon=document.createElement("span");icon.className="resonator-icon resonator-shop-icon";icon.textContent="✺";title.prepend(icon);}const desc=document.createElement("p");desc.textContent=part?.desc||item.desc;const btn=document.createElement("button");btn.className="ghost-btn";const prerequisite=item.requires&&!p.unlocked.includes(item.requires);btn.textContent=unlocked?"Unlocked":item.secret?"Hidden in Labyrinth":prerequisite?"20 Super DNA · Requires Sequencer Expansion":item.cost+" Super DNA";btn.disabled=unlocked||item.secret||prerequisite||p.superDNA<item.cost;btn.onclick=()=>{if(meta.purchase(item.id))refreshMeta();else{$("metaStatus").textContent="Unable to save this unlock. Your Super DNA was not spent.";}};card.append(title,desc,btn);box.append(card);}
 }
-function openMeta(){refreshMeta();$("menuOverlay").hidden=true;$("metaOverlay").hidden=false;}
+function openMeta(){if(game.nursery){game.paused=true;resetSteering();}refreshMeta();$("menuOverlay").hidden=true;$("metaOverlay").hidden=false;}
 function refreshOptions(){
  refreshPadEditor();refreshArcoEditor();
  const mod=MODULATION_LABELS[options.values.theme];$("themeModHint").textContent="Left stick ↕ "+mod.move+" · Right stick ↔ "+mod.aim;
@@ -240,12 +254,12 @@ for(const key of ["musicVolume","sfxVolume"]){
  $(key).addEventListener("input",()=>{const value=Number($(key).value);const saved=options.update({[key]:value/100});music.setVolumes(options.values.musicVolume,options.values.sfxVolume);$(key+"Value").textContent=value+"%";$("optionsStatus").textContent=saved?"":"Settings could not be saved on this device.";});
 }
 $("upgradeMode").onchange=()=>{const saved=options.update({upgradeMode:$("upgradeMode").value});game.deferMutations=options.values.upgradeMode==="passive";$("optionsStatus").textContent=saved?"":"Settings could not be saved on this device.";};
-$("optionsBtn").onclick=()=>{refreshOptions();$("saveStatus").textContent="";$("menuOverlay").hidden=true;$("optionsOverlay").hidden=false;$("optionsOverlay").querySelector(".panel").scrollTop=0;};
-$("optionsBack").onclick=()=>{$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();};
+$("optionsBtn").onclick=()=>{if(game.nursery){game.paused=true;resetSteering();}refreshOptions();$("saveStatus").textContent="";$("menuOverlay").hidden=true;$("optionsOverlay").hidden=false;$("optionsOverlay").querySelector(".panel").scrollTop=0;};
+$("optionsBack").onclick=()=>{$("optionsOverlay").hidden=true;if(game.nursery){game.paused=false;game._refreshNurseryResidents();updateNurseryLabel();}else $("menuOverlay").hidden=false;refreshMeta();};
 let practiceSelection=false;
 function showStartingWeapons(tutorial=false){
  practiceSelection=tutorial;const panel=$("startingWeaponOverlay");panel.querySelector("h1").textContent=tutorial?"Choose your tutorial":"Choose your instrument";panel.querySelector("p").textContent=tutorial?"Practice with a living instrument and learn its attacks, sequence, DNA adaptations and guardian battle. Practice does not earn permanent rewards.":"Choose a living instrument. Each evolves through attack components and guardian metamorphoses.";$("startingWeaponRandom").textContent=tutorial?"Practice Cornu":"Play Cornu";
- resetSteering();game.running=false;music.setMenu();
+ resetSteering();game.running=false;setNurseryUI(false);music.setMenu();
  for(const id of ["menuOverlay","overOverlay","tutorialCompleteOverlay","winOverlay","labWinOverlay","pauseOverlay","metaOverlay","optionsOverlay"])$(id).hidden=true;
  const box=$("startingWeaponChoices");box.replaceChildren();
  for(const w of INSTRUMENTS){
@@ -261,7 +275,7 @@ $("startingWeaponBack").onclick=()=>{$("startingWeaponOverlay").hidden=true;retu
 function beginGame(tutorial=false,initialWeapon=null,confirmed=false,debug=false) {
   tutorial=tutorial===true;
   if(!confirmed){showStartingWeapons(tutorial);return;}
-  $("startingWeaponOverlay").hidden=true;
+  $("startingWeaponOverlay").hidden=true;setNurseryUI(false);
   resetSteering();
   lastInventory="";lastLoadout="";$("slotNotice").hidden=true;$("mutationStrip").replaceChildren();$("mutationStrip").hidden=true;
   music.ensure();
@@ -272,7 +286,7 @@ function beginGame(tutorial=false,initialWeapon=null,confirmed=false,debug=false
   $("pauseOverlay").hidden = true;
   game.paused = false;
   replacement=null;$("replacementActions").hidden=true;$("evolveOverlay").hidden=true; $("pauseBtn").textContent="⏸ pause";
-  bankedUpgradeSession=false;leaveDebugProfile();if(debug)restoreDebugProfile=enterDebugProfile(meta);game.start(0,tutorial,initialWeapon||selectedInstrument,false,debug);$("debugPauseControls").hidden=!debug;renderWeaponSlots(game._hudState().weaponSlots);
+  bankedUpgradeSession=false;leaveDebugProfile();if(debug)restoreDebugProfile=enterDebugProfile(meta);game.start(0,tutorial,initialWeapon||selectedInstrument,false,debug);if(!tutorial&&!debug)ui.loadNurseryDraft(game.player);$("debugPauseControls").hidden=!debug;renderWeaponSlots(game._hudState().weaponSlots);
   if(!tutorial)ui.toast(game.player.weaponId==="vox"?"Swim to aim · hold right stick to sing · up/down opens mouth · left/right shapes vowel":game.player.weaponId==="arco"?"Swim and hold to bow · tap at rest or when the bow runs out":game.player.weaponId==="polyrhythm"?"Swim anywhere · tap Kick and Snare to grow colonies":"Left stick: swim · Right stick: aim and attack");
 }
 
@@ -290,12 +304,12 @@ $("tutorialAgainBtn").onclick=()=>showStartingWeapons(true);
 $("muteBtn").onclick = toggleMute;
 $("pauseBtn").onclick = togglePause;
 $("resumeBtn").onclick = togglePause;
-function returnToMenu(){leaveDebugProfile();$("debugPauseControls").hidden=true;stopStudioCue(music);bankedUpgradeSession=false;stopSequencePreview();sequenceEdit=null;$("startingWeaponOverlay").hidden=true;$("sequenceOverlay").hidden=true;$("tutorialBeat").hidden=true;replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=false;refreshMeta();}
+function returnToMenu(transit=null){if(transit?.travelKind!=="ascent")transit=null;if(game.nursery&&game.player)ui.saveNurseryDraft(game.player);leaveDebugProfile();$("debugPauseControls").hidden=true;stopStudioCue(music);bankedUpgradeSession=false;stopSequencePreview();sequenceEdit=null;$("startingWeaponOverlay").hidden=true;$("sequenceOverlay").hidden=true;$("tutorialBeat").hidden=true;replacement=null;$("replacementActions").hidden=true;$("weaponSlots").hidden=true;$("slotNotice").hidden=true;$("evolveOverlay").hidden=true;game.running=false;game.tutorial=null;game.labyrinth=null;game.postAscension=false;music.setMenu();resetSteering();music.setBoss(false);$("pauseOverlay").hidden=true;$("tutorialGuide").hidden=true;$("tutorialCompleteOverlay").hidden=true;$("winOverlay").hidden=true;$("labWinOverlay").hidden=true;$("labMap").hidden=true;$("overOverlay").hidden=true;$("metaOverlay").hidden=true;$("optionsOverlay").hidden=true;$("menuOverlay").hidden=true;refreshMeta();enterNursery(transit);}
 $("quitBtn").onclick=returnToMenu;
 $("labWinMenuBtn").onclick=returnToMenu;
 $("exportSave").onclick=()=>{const el=$("saveText");el.value=meta.exportBackup();el.focus();el.select();$("saveStatus").textContent="Copy this text and store it privately."};
 $("importSave").onclick=()=>{const value=$("saveText").value.trim();if(!value){$("saveStatus").textContent="Paste a save first.";return;}if(!window.confirm("Replace current Super DNA, unlocks and victory records with this backup?"))return;if(meta.importBackup(value)){refreshMeta();$("saveStatus").textContent="Progression restored and saved.";}else $("saveStatus").textContent="Invalid or unsupported backup, or storage unavailable. Current progression was not replaced.";};
-$("metaBtn").onclick=openMeta;$("metaBack").onclick=()=>{$("metaOverlay").hidden=true;returnToMenu();};$("overMenuBtn").onclick=returnToMenu;refreshMeta();
+$("metaBtn").onclick=openMeta;$("metaBack").onclick=()=>{$("metaOverlay").hidden=true;if(game.nursery&&game.running){game.paused=false;game._refreshNurseryResidents();if(!instrumentUnlocked(game.player.weaponId,meta.profile))game._selectNurseryInstrument("cornu");updateNurseryLabel();}else returnToMenu();};$("overMenuBtn").onclick=returnToMenu;refreshMeta();
 
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){resetSteering();stopSequencePreview();}
@@ -353,8 +367,8 @@ addEventListener("keydown",e=>{if(!e.repeat&&["1","2","3"].includes(e.key)&&canP
  addEventListener("resize",()=>{if(!$("optionsOverlay").hidden)refreshArcoEditor();});
 
  let sequenceEdit=null;
- function openSequence(component=null,type=null){if(!game.player?.sequence)return;stopSequencePreview();sequenceEdit={component,type,index:null,move:null,wasPaused:game.paused,wasEvolving:game.pendingEvolve};game.paused=true;resetSteering();$("pauseOverlay").hidden=true;$("evolveOverlay").hidden=true;$("sequenceOverlay").hidden=false;drawSequenceEditor();}
- function closeSequence(){const s=sequenceEdit;if(!s)return;stopSequencePreview();sequenceEdit=null;$("sequenceOverlay").hidden=true;game.paused=s.wasPaused;if(game.tutorial?.phase==="sequence")game.tutorial.sequenceVisited=true;if(s.wasEvolving){if(game.pendingEvolve)ui.evolve(game.pendingChoices,s.type||"mutation");else finishChoice();}else if(s.wasPaused)$("pauseOverlay").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}
+ function openSequence(component=null,type=null){if(!game.player?.sequence||game.descent)return;stopSequencePreview();const nursery=!!game.nursery;sequenceEdit={component,type,index:null,move:null,wasPaused:game.paused,wasEvolving:game.pendingEvolve,nursery};game.nurseryEditing=nursery;game.paused=!nursery;document.documentElement.classList.toggle("nursery-editing",nursery);resetSteering();$("pauseOverlay").hidden=true;$("evolveOverlay").hidden=true;$("sequenceOverlay").hidden=false;drawSequenceEditor();}
+ function closeSequence(){const s=sequenceEdit;if(!s)return;stopSequencePreview();sequenceEdit=null;$("sequenceOverlay").hidden=true;game.nurseryEditing=false;document.documentElement.classList.remove("nursery-editing");if(s.nursery)ui.saveNurseryDraft(game.player);game.paused=s.wasPaused;if(game.tutorial?.phase==="sequence")game.tutorial.sequenceVisited=true;if(s.wasEvolving){if(game.pendingEvolve)ui.evolve(game.pendingChoices,s.type||"mutation");else finishChoice();}else if(s.wasPaused)$("pauseOverlay").hidden=false;lastLoadout="";renderWeaponSlots(game._hudState().weaponSlots);}
  function drawSequenceEditor(){const s=sequenceEdit;if(!s)return;const seq=game.player.sequence,positions=sequencePositions(meta.profile),limit=sequenceCapacity(meta.profile),used=positions.filter(i=>seq[i]?.enabled).length,patternToggle=$("sequencePatternToggle"),grid=$("sequenceGrid");patternToggle.hidden=limit<16;patternToggle.textContent="Pattern "+(game.player.sequencePattern||1);patternToggle.setAttribute("aria-label","Switch sequence pattern");grid.replaceChildren();const scale=music.score().scale,pitched=["cornu","vox"].includes(game.player.weaponId),pitchSelect=$("sequencePitch");pitchSelect.replaceChildren();for(let i=0;i<SEQUENCE_PITCH_CHOICES;i++){const o=document.createElement("option");o.value=i;o.textContent=sequenceDegree(i,scale).label;pitchSelect.append(o);}const hasSecond=positions.some(i=>i>=16),secondOn=game.player.secondMeasureEnabled!==false,toggle=$("sequenceMeasureToggle");toggle.hidden=!hasSecond;toggle.textContent="Measure 2: "+(secondOn?"On":"Off");toggle.setAttribute("aria-pressed",String(secondOn));$("sequenceHint").textContent=s.component?"Place "+s.component.name+" on an unlocked note. Existing components fuse permanently.":s.move!==null?"Select a destination to swap complete notes.":["cornu","vox"].includes(game.player.weaponId)?"Tap a note to change pitch, rest or move it. + indicates the next octave.":game.player.weaponId==="polyrhythm"?(()=>{const [quarter,eighth,sixteenth]=music.polyPercussionLabels();return "Quarter notes: "+quarter+" · offbeat eighths: "+eighth+" · odd sixteenths: "+sixteenth+". Play the snare rhythm to relocate a persistent colony. The Amp mirrors your drum waves and relocates every measure.";})():"Low: quarters · middle: offbeat eighths · high: odd sixteenths. Enabled slots emit long-range bowed waves; the short vibration field continues while bowing.";
  for(let bar=0;bar<(positions.some(i=>i>=16)?2:1);bar++){const label=document.createElement("h3");label.textContent="Measure "+(bar+1)+(bar===1&&!secondOn?" · inactive":"");grid.append(label);const row=document.createElement("div");row.className="sequence-notes"+(bar===1&&!secondOn?" inactive-measure":"");for(let j=0;j<16;j++){const i=bar*16+j,n=seq[i],d=describeComponent(n.component),btn=document.createElement("button");btn.type="button";btn.disabled=!positions.includes(i);btn.className="sequence-note"+(i===s.index?" selected":"")+(n.enabled?"":" rest");btn.style.setProperty("--note-hue",d.hue);const timing=(j%4===0?String(j/4+1):["","e","&","a"][j%4]),glyph=btn.disabled?"🔒":n.enabled?d.glyph:"·",degree=sequenceDegree(n.pitch,scale).label;
  if(pitched){const beat=document.createElement("span"),value=document.createElement("strong"),symbol=document.createElement("span");beat.className="sequence-timing";beat.textContent=timing;value.className="sequence-degree";value.textContent=String(degree);symbol.className="sequence-symbol";symbol.textContent=glyph;btn.classList.add("pitched");btn.append(beat,value,symbol);}else btn.textContent=timing+" "+glyph;
@@ -396,5 +410,20 @@ $("debugRefill").onclick=()=>{if(!game.debug)return;game.bankedMutationCount=DEB
 $("debugReset").onclick=()=>{if(game.debug)beginGame(false,game.player.weaponId,true,true);};
 $("debugApplyComponent").onclick=()=>{if(!game.debug||game.pendingEvolve)return;game.paused=false;$("pauseOverlay").hidden=true;$("pauseBtn").textContent="⏸ pause";bankedUpgradeSession=false;if(game.debugComponent($("debugComponent").value)){openSequence(game.pendingChoices[0],"mutation");}else{game.paused=true;$("pauseOverlay").hidden=false;}};
 
-// Only reveal the initialized menu after the one-shot studio presentation.
-startStudioIntro(document,music);
+function updateNurseryLabel(){
+ $("nurseryInstrument").textContent=(INSTRUMENTS.find(w=>w.id===game.player?.weaponId)?.name||"Cornu")+" · "+resolveTheme(options.values.theme).name;
+}
+function setNurseryUI(active,travel=false){
+ document.documentElement.classList.toggle("nursery-active",active);document.documentElement.classList.remove("nursery-editing");$("nurseryBar").hidden=!active||travel;
+ if(active){$("menuOverlay").hidden=true;$("weaponSlots").hidden=true;$("labMap").hidden=true;updateNurseryLabel();}
+}
+function enterNursery(transit=null){
+ if(!instrumentUnlocked(selectedInstrument,meta.profile))selectedInstrument="cornu";
+ game.start(0,false,selectedInstrument,false,false,true,transit);setNurseryUI(true,!!transit);music.setMenu();
+}
+$("nurseryOptions").onclick=()=>$("optionsBtn").click();
+$("nurseryArchive").onclick=openMeta;
+$("nurseryTutorial").onclick=()=>{ui.saveNurseryDraft(game.player);beginGame(true,game.player.weaponId,true);};
+$("nurseryDebug").onclick=()=>{ui.saveNurseryDraft(game.player);beginGame(false,game.player.weaponId,true,true);};
+$("menuOverlay").hidden=true;
+startStudioIntro(document,music,()=>enterNursery());

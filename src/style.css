@@ -670,3 +670,14 @@ html,body,#stage{touch-action:pan-x pan-y;overscroll-behavior:none}
 #debugPauseControls .ghost-btn{margin:4px 0;width:100%}
 #pauseOverlay .panel{max-height:calc(100dvh - 24px);overflow:auto;touch-action:pan-y}
 #debugPlayBtn{border-color:#79e0cf;color:#baffed}
+
+/* Surface nursery: the world stays visible behind a floating editor. */
+#nurseryBar{position:absolute;z-index:9;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(94vw,540px);padding:8px 10px;border:1px solid var(--line);border-radius:16px;background:var(--glass);color:var(--ink);text-align:center;pointer-events:auto}
+#nurseryBar[hidden]{display:none}.nursery-title{display:flex;gap:8px;justify-content:space-between;align-items:center;font-size:12px;letter-spacing:.09em}.nursery-title span{font-size:11px;color:var(--accent2);letter-spacing:0}#nurseryBar p{font-size:11px;margin:5px 0;color:var(--dim)}.nursery-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.nursery-actions .ghost-btn{font-size:10px;min-height:30px;margin:0;padding:5px 2px}
+html.nursery-active #hud,html.nursery-active #weaponSlots,html.nursery-active #vignette{display:none}
+html.nursery-active #musicStrip{opacity:.88}
+html.nursery-editing #nurseryBar{display:none}
+html.nursery-editing #sequenceOverlay:not([hidden]){background:transparent;backdrop-filter:none;align-items:flex-start;padding-top:calc(12px + env(safe-area-inset-top));}
+html.nursery-editing #sequenceOverlay .panel{width:min(94vw,650px);max-height:calc(100dvh - 78px);background:color-mix(in srgb,var(--glass) 86%,transparent);border:1px solid var(--accent);box-shadow:0 0 38px color-mix(in srgb,var(--accent) 18%,transparent);border-radius:22px;}
+html.nursery-editing #sequenceOverlay h1{font-size:24px}
+@media(orientation:landscape){#nurseryBar{width:min(70vw,530px);padding:5px 8px}#nurseryBar p{margin:2px 0}.nursery-actions .ghost-btn{min-height:25px;padding:3px}html.nursery-editing #sequenceOverlay .panel{max-height:calc(100dvh - 18px)}}

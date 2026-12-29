@@ -1,6 +1,6 @@
 {
   "name": "echogenesis",
-  "version": "2.4.36-debug.1",
+  "version": "2.4.37-debug.1",
   "private": true,
   "type": "module",
   "scripts": {
