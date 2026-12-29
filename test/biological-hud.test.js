@@ -13,7 +13,7 @@ test("each instrument has distinct body-local tissue and bounded growth sites",(
  const ids=["cornu","polyrhythm","arco","vox"],geometry=ids.map(playerVitalGeometry);assert.equal(new Set(geometry.map(x=>JSON.stringify(x.health))).size,4);for(const g of geometry){assert.equal(g.buds.length,8);assert.equal(g.gills.length,6);assert.ok(g.health.every(x=>x.every(Number.isFinite)));assert.ok(g.buds.every(x=>Math.hypot(...x)<1.2));}
 });
 test("all vitality renderers draw finite geometry and balance canvas state at all health levels",()=>{
- let depth=0,ops=0;const c=new Proxy({save(){depth++},restore(){depth--}},{get(o,k){return k in o?o[k]:(...args)=>{ops++;assert.ok(args.filter(v=>typeof v==="number").every(Number.isFinite));};}});
+ let depth=0,ops=0;const c=new Proxy({createRadialGradient(){return {addColorStop(){}};},save(){depth++},restore(){depth--}},{get(o,k){return k in o?o[k]:(...args)=>{ops++;assert.ok(args.filter(v=>typeof v==="number").every(Number.isFinite));};}});
  for(const weaponId of ["cornu","polyrhythm","arco","vox"])for(const hp of [0,1,25,50,100]){const p={x:20,y:80,r:25,face:1,weaponId,hp,maxHp:100,dnaXP:hp};const before=JSON.stringify(p);drawPlayerVitalOrgans(c,p,biologicalState(p,{cost:100,nodes:3,pressure:6,banked:2,gate:true}),2,.4,.7);assert.equal(depth,0);assert.equal(JSON.stringify(p),before);}
  for(const labPhase of [0,1,2])for(const hp of [0,25,100])drawGuardianVitalOrgans(c,{x:0,y:0,r:100,face:.3,mass:100,architect:true,labPhase,hp,maxHp:100},1);
  drawGuardianVitalOrgans(c,{x:0,y:0,r:30,mass:10,hp:50,maxHp:100},1);assert.equal(depth,0);assert.ok(ops>0&&ops<10000);
@@ -21,7 +21,7 @@ test("all vitality renderers draw finite geometry and balance canvas state at al
 test("vital fluid fills longitudinally rather than across Cornu and Vox",()=>{
  assert.equal(vitalFillAxis("cornu"),Math.PI/2);assert.equal(vitalFillAxis("vox"),Math.PI/2);assert.equal(vitalFillAxis("arco"),0);assert.equal(vitalFillAxis("polyrhythm"),0);
  for(const weaponId of ["cornu","vox","arco","polyrhythm"]){
-  let angle=0;const stack=[],rects=[];const c=new Proxy({save(){stack.push(angle);},restore(){angle=stack.pop();},rotate(v){angle+=v;},fillRect(x,y,w,h){rects.push({angle,x,y,w,h});}},{get(o,k){return k in o?o[k]:(()=>{});}});
+  let angle=0;const stack=[],rects=[];const c=new Proxy({createRadialGradient(){return {addColorStop(){}};},save(){stack.push(angle);},restore(){angle=stack.pop();},rotate(v){angle+=v;},fillRect(x,y,w,h){rects.push({angle,x,y,w,h});}},{get(o,k){return k in o?o[k]:(()=>{});}});
   const p={x:0,y:0,r:20,face:0,weaponId,hp:50,maxHp:100,dnaXP:50};drawPlayerVitalOrgans(c,p,biologicalState(p,{cost:100}),0,0,0);
   const target=(weaponId==="arco"?Math.PI/2:0)+vitalFillAxis(weaponId);
   assert.equal(rects.length,playerVitalGeometry(weaponId).health.length+1);assert.ok(rects.every(q=>Math.abs(q.angle-target)<1e-8&&q.h>0&&Math.abs(q.y)<1e-8));

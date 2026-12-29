@@ -56,20 +56,21 @@ export function drawSanctuaryChambers(c,active,lights,t,hue,cam,w,height,embedde
  for(const r of SANCTUARY_ROOMS){
   if(cam&&(Math.abs(r.x-cam.x)>w*.5+r.rx+55||Math.abs(r.y-cam.y)>height*.5+r.ry+55))continue;
   const light=lights?.[r.id]||0,h=(hue+(r.hue-172)*.65+360)%360,ink=(l,a)=>"hsla("+h+" 45% "+l+"% / "+a+")";
-  const path=()=>{c.beginPath();for(let i=0;i<=96;i++){const p=outline(r,i*TAU/96);if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);}c.closePath();};
+  const pulseAt=a=>1+.012*Math.sin(t*1.8+a*3+r.hue)+.008*Math.sin(t*2.7-a*5);const livingOutline=a=>{const p=outline(r,a),k=pulseAt(a);return {x:r.x+(p.x-r.x)*k,y:r.y+(p.y-r.y)*k};};
+  const path=()=>{c.beginPath();for(let i=0;i<=96;i++){const p=livingOutline(i*TAU/96);if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);}c.closePath();};
   const gradient=c.createRadialGradient(r.x,r.y,12,r.x,r.y,Math.max(r.rx,r.ry));gradient.addColorStop(0,ink(13+light*12,.93));gradient.addColorStop(1,ink(8+light*5,.97));path();c.fillStyle=gradient;c.fill();
-  const wall=()=>{c.beginPath();for(const [i,[a,b]] of edges.get(r.id).entries()){if(i===0)c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);}};
+  const wall=()=>{c.beginPath();for(let i=0;i<=96;i++){const p=livingOutline(r.entry+.32+(TAU-.64)*i/96);if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);}};
   c.lineCap="round";c.lineJoin="round";wall();c.strokeStyle=ink(24+light*10,.86);c.lineWidth=24;c.stroke();c.strokeStyle=ink(47+light*18,.52);c.lineWidth=9;c.stroke();c.strokeStyle=ink(74,.16+light*.58);c.lineWidth=2;c.stroke();
   // Lobed membrane cells and branching vascular fibers illuminate from the pad.
   for(let i=0;i<32;i++){
    const a=i*TAU/32;if(Math.abs(angleDiff(a,r.entry))<.38)continue;
-   const q=outline(r,a),x=r.x+(q.x-r.x)*.84,y=r.y+(q.y-r.y)*.84,pulse=.88+.12*Math.sin(t*1.4+i*.7);
-   c.strokeStyle=ink(68,.09+light*.32*pulse);c.lineWidth=1.7;c.beginPath();c.moveTo(q.x,q.y);c.quadraticCurveTo(x+Math.sin(a)*15,y-Math.cos(a)*15,x,y);c.lineTo(x+(r.x-x)*.16,y+(r.y-y)*.16);c.stroke();
-   c.fillStyle=ink(43+light*20,.14+light*.25);c.strokeStyle=ink(73,.16+light*.43);c.beginPath();c.ellipse(q.x,q.y,12+3*Math.sin(i*2.2),7+2*Math.cos(i),a+Math.PI/2,0,TAU);c.fill();c.stroke();
+   const q=livingOutline(a),x=r.x+(q.x-r.x)*.84,y=r.y+(q.y-r.y)*.84,pulse=.80+.20*Math.sin(t*1.8+i*.55);
+   c.strokeStyle=ink(68,.09+light*.32*pulse);c.lineWidth=1.7;c.beginPath();c.moveTo(q.x,q.y);c.quadraticCurveTo(x+Math.sin(a)*15,y-Math.cos(a)*15,x,y);c.lineTo(x+(r.x-x)*.16,y+(r.y-y)*.16);c.stroke();const flow=(.5+.5*Math.sin(t*2.4-i*.52)),f=.12+.75*flow;c.fillStyle=ink(78,(.12+light*.48)*flow);c.beginPath();c.ellipse(q.x+(x-q.x)*f,q.y+(y-q.y)*f,2.2,2.2,0,0,TAU);c.fill();
+   c.fillStyle=ink(43+light*20,.14+light*.25);c.strokeStyle=ink(73,.16+light*.43);c.beginPath();c.ellipse(q.x,q.y,(12+3*Math.sin(i*2.2))*(.88+.18*pulse),(7+2*Math.cos(i))*(.88+.24*pulse),a+Math.PI/2,0,TAU);c.fill();c.stroke();
   }
   const p=r.plate;c.save();path();c.clip();const glow=c.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*1.8);glow.addColorStop(0,ink(73,.12+light*.45));glow.addColorStop(1,ink(40,0));c.fillStyle=glow;c.beginPath();c.arc(p.x,p.y,p.r*1.8,0,TAU);c.fill();
   c.strokeStyle=ink(78,.37+light*.55);c.fillStyle=ink(48,.12+light*.23);c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y,p.r,p.r*.88,0,0,TAU);c.fill();c.stroke();
-  for(let j=0;j<8;j++){const a=j*TAU/8;c.beginPath();c.ellipse(p.x+Math.cos(a)*p.r*.65,p.y+Math.sin(a)*p.r*.56,6,10,a,0,TAU);c.stroke();}
+  for(let j=0;j<8;j++){const a=j*TAU/8,k=.86+.14*Math.sin(t*2.6-j*.5);c.beginPath();c.ellipse(p.x+Math.cos(a)*p.r*.65,p.y+Math.sin(a)*p.r*.56,6*k,10*k,a,0,TAU);c.stroke();}
   c.restore();
   c.fillStyle=ink(85,.62+light*.38);c.font="600 21px system-ui";c.textAlign="center";c.textBaseline="middle";const titleY=r.y-r.ry+48;c.fillText(r.name,r.x,titleY,chamberSafeHalfWidth(r,titleY,12)*2);
   if(active!==r.id){c.fillStyle=ink(12,.88);c.beginPath();c.ellipse(p.x,p.y,p.r*.68,p.r*.44,0,0,TAU);c.fill();c.fillStyle=ink(92,.9);c.font="600 11px system-ui";c.fillText("Swim here",p.x,p.y,p.r*1.23);}

@@ -197,3 +197,5 @@ test("Vox throttles redundant live automation, updates only the active branch, a
  before=calls.length;m.ctx.currentTime=1.43;retargetVoxVoice(m,shape);assert.ok(calls.slice(before).every(x=>[v.mouth.frequency,...v.filters.map(f=>f.frequency)].includes(x[0])));
  stopVoxVoice(m);assert.equal(m.voxSustains.size,0);v.o.onended();n.source.onended();assert.ok(nodes.filter(x=>x!==m.weaponInstrumentBus).every(x=>x.disconnected));
 });
+
+test("tanks cannot be swallowed or converted into edible corpses",()=>{const p={x:0,y:0,r:25,mass:200,mawMul:2,face:0,vox:newVoxState()},e={x:28,y:0,r:12,mass:20,tank:true,kind:"pressuretank"};setVoxShape(p,0,1);assert.equal(voxCanSwallow(p,e),false);assert.equal(voxCanSwallow(p,{...e,defeated:true}),false);assert.equal(leaveVoxPrey({player:p},e),false);assert.equal(e.mass,20);assert.equal(p.vox.prey.length,0);});

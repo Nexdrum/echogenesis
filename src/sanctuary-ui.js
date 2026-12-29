@@ -52,7 +52,7 @@ export function chamberInterface(room,p,profile,state,settings={}){
    text("DNA evolves in the Sanctuary",65,49,15,175,40);
 
   }else if(o.optionPage==="save"){
-   text(settings.expedition?(settings.expedition.maze?"Labyrinth · passage saved":settings.expedition.final?"Maw defeated · expedition saved":"Next depth · "+(settings.expedition.nextZone+1)):"Sanctuary checkpoint",0,-63,18);
+   text(settings.expedition?(settings.expedition.maze?"Labyrinth · passage saved":settings.expedition.final?"Maw defeated · expedition saved":(settings.ngPlus?"New Game + · ":"Next depth · ")+(settings.expedition.nextZone+1)):"Sanctuary checkpoint",0,-63,18);
    add("checkpoint-save","Save",-99,-29,184,44);add("checkpoint-quit","Save & quit",99,-29,184,44);
    add("backup-export","Export backup",-99,24,184,42);add("backup-import","Restore backup",99,24,184,42,{disabled:!!settings.expedition});
    if(o.backupPending){add("backup-confirm","Replace progress",-99,82,184,42);add("backup-cancel","Cancel",99,82,184,42);}else if(settings.expedition?.final&&!settings.expedition.maze){if(o.finishConfirm){add("expedition-confirm","End expedition",-99,82,184,42);add("expedition-cancel","Keep exploring",99,82,184,42);}else add("expedition-finish","Complete expedition",0,82,210,42);}
