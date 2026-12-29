@@ -12,7 +12,7 @@ export function newVoxState(){return {breath:0,breathVisual:0,breathGrid:null,br
 export function voxShape(x=0,y=0,active=true){x=clamp(Number(x)||0,-1,1);y=clamp(Number(y)||0,-1,1);const open=active?.28+.72*(y+1)/2:0,front=-x;return {open,front,active,halfAngle:.52+open*.72,rangeMul:1.10-.47*open,damageMul:1.13-.23*open,formants:[190+open*720,1440+front*(930-210*open)+open*100,2750+front*520],cutoff:420+4800*Math.pow(open,1.65)};}
 export function setVoxShape(p,x,y,active=true){const s=p.vox||(p.vox=newVoxState());Object.assign(s,voxShape(x,y,active));if(!active)s.inhaling=false;return s;}
 export function voxCanSwallow(p,e,lineClear=()=>true){
- const s=p.vox;if(!s?.active||s.open<.32||!e||e.mass<=0||e.arrival||e.boss||e.ancient||e.training||e.guardianBrood||e.tank||e.labKind==="organ"||e.labKind==="mine"||e.labKind==="splitter"||(e.kind==="urchin"&&!e.defeated&&e.mass>=12))return false;
+ const s=p.vox;if(!s?.active||s.open<.32||!e||e.mass<=0||e.arrival||e.boss||e.ancient||e.training||e.guardianBrood||e.tank||e.labResident||e.labKind==="organ"||e.labKind==="mine"||e.labKind==="splitter"||(e.kind==="urchin"&&!e.defeated&&e.mass>=12))return false;
  const a=p.face||0,dx=e.x-p.x,dy=e.y-p.y,forward=dx*Math.cos(a)+dy*Math.sin(a),side=Math.abs(-dx*Math.sin(a)+dy*Math.cos(a)),maw=p.mawMul||1,opening=p.r*(.28+.70*s.open)*Math.sqrt(maw);
  return forward>p.r*.35&&forward<p.r*1.30+e.r*.48&&side+e.r*.45<=opening&&e.mass<=p.mass*(.48+1.24*s.open)*maw&&lineClear(p.x,p.y,e.x,e.y);
 }

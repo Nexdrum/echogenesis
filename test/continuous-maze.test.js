@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {generateContinuousMaze,mazeContains,mazeLine,mazePath,mazePoint,recordResident,openMazeGate,exploreMaze,mazeMap,drawMazePath,drawMazeWalls,MAZE_CELL,MAZE_ORIGIN} from "../src/continuous-maze.js";
+import {generateContinuousMaze,mazeContains,mazeLine,mazePath,mazePoint,recordResident,openMazeGate,exploreMaze,mazeMap,drawMazePath,drawMazeWalls,mazeWallContours,MAZE_CELL,MAZE_ORIGIN} from "../src/continuous-maze.js";
 const k=(x,y)=>x+","+y;
 function reachable(m){const [a,b]=[Math.floor((m.center.x-MAZE_ORIGIN)/MAZE_CELL),Math.floor((m.center.y-MAZE_ORIGIN)/MAZE_CELL)],q=[[a,b]],seen=new Set([k(a,b)]);for(let i=0;i<q.length;i++){const [x,y]=q[i];for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const u=x+dx,v=y+dy,z=k(u,v);if(m.set.has(z)&&!seen.has(z)){seen.add(z);q.push([u,v]);}}}return seen;}
 test("100 seeded mazes have connected public space and an isolated final lair",()=>{
@@ -12,3 +12,4 @@ test("physical passages use shared coordinates and navigation stays inside walls
 test("maze clip and visible walls draw finite geometry",()=>{
  const l=generateContinuousMaze(8);let d=0,ops=0;const c=new Proxy({save(){d++},restore(){d--}},{get(o,k){return k in o?o[k]:(...args)=>{ops++;assert.ok(args.filter(x=>typeof x==="number").every(Number.isFinite));};}});drawMazePath(c,l.maze);drawMazeWalls(c,l.maze,.2,l.maze.center,600,800,1,170);assert.equal(d,0);assert.ok(ops>0&&ops<5000);
 });
+test("continuous wall contours cover every edge, and living seals count remaining residents",()=>{for(let seed=0;seed<100;seed++){const l=generateContinuousMaze(seed),m=l.maze;const check=()=>{const p=mazeWallContours(m);assert.equal(p.reduce((n,q)=>n+q.length-1,0),m.edges.length);assert.ok(p.every(q=>q[0].x===q.at(-1).x&&q[0].y===q.at(-1).y));};check();for(let j=0;j<5;j++){recordResident(l,l.residents[j].id);assert.equal(m.remainingSeals,4-j);}assert.ok(openMazeGate(l));check();}});

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {Game} from "../src/game.js";
 import {generateContinuousMaze,recordResident,openMazeGate,mazeContains} from "../src/continuous-maze.js";
 import {captureExpedition,parseExpedition} from "../src/expedition-save.js";
-import {SURFACE_CHANNEL,mazeChannels,channelInside,channelContact,captureMaze,validateMazeCheckpoint,restoreMazeProgress,restoreMazeInhabitants,newChannelTravel,channelProgress,drawChannelMouth,drawChannelJourney} from "../src/labyrinth-channels.js";
+import {SURFACE_CHANNEL,mazeChannels,channelInside,channelContact,captureMaze,validateMazeCheckpoint,restoreMazeProgress,restoreMazeInhabitants,newChannelTravel,channelProgress,channelFlow,drawChannelMouth,drawChannelJourney} from "../src/labyrinth-channels.js";
 test("all three exits remain reachable and fixed when the final lair opens across 100 mazes",()=>{
  for(let seed=0;seed<100;seed++){
  const lab=generateContinuousMaze(seed),mouths=mazeChannels(lab);assert.equal(mouths.length,3);
@@ -41,3 +41,4 @@ test("actual round trip and checkpoint restoration preserve the player and retur
  for(const game of [g,fresh]){const player=game.player;Object.assign(player,channelInside(SURFACE_CHANNEL,50));assert.ok(game._beginLabyrinthChannel(SURFACE_CHANNEL,false));game._advanceLabyrinthChannel(1.4);game._advanceLabyrinthChannel(1.4);assert.ok(game.labyrinth&&!game.nursery&&!game.channelTravel);assert.equal(game.player,player);assert.equal(game.labyrinth.seed,23);assert.equal(game.bankedMutationCount,3);assert.ok(!game.critters.some(e=>e.residentId===0));assert.equal(game.critters.find(e=>e.residentId===1).hp,hp);assert.ok(game.labyrinth.rooms[lab.residents[0].region].claimed);assert.deepEqual({x:player.x,y:player.y},channelInside(m,180));}
  }finally{for(const [k,v] of Object.entries(before)){if(v===undefined)delete globalThis[k];else globalThis[k]=v;}}
 });
+test("Labyrinth ascent reverses channel flow without changing return travel",()=>{const m=SURFACE_CHANNEL,a=newChannelTravel(m,true,channelInside(m,50)),b=newChannelTravel(m,false,channelInside(m,50));a.age=b.age=a.duration*.4;assert.equal(channelFlow(a),-.4);assert.equal(channelFlow(b),.4);assert.equal(channelProgress(a).u,channelProgress(b).u);});

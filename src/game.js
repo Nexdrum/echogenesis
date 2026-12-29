@@ -371,7 +371,7 @@ export class Game {
   }
   returnCompletedLabyrinth(){
     if(!this.labyrinth?.finished||!this.labyrinth.bossDefeated||!this.won||!this.sanctuaryEconomy())return false;
-    this.labyrinth=null;this.ngPlus=(this.ngPlus||0)+1;this._returnExpeditionToSanctuary(null);this.expeditionReturn={nextZone:0,final:false};this.labyrinthEligible=true;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:true};this._configureExpeditionGate();this.ui.sanctuaryCheckpoint?.();return true;
+    this.labyrinth=null;this.ngPlus=(this.ngPlus||0)+1;this.shots=[];this.rings=[];this.beams=[];this._returnExpeditionToSanctuary(null);this.expeditionReturn={nextZone:0,final:false};this.labyrinthEligible=true;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:true};this._configureExpeditionGate();this.ui.sanctuaryCheckpoint?.();return true;
   }
   _configureExpeditionGate(){if(!this.expeditionReturn)return;if(this.expeditionReturn.maze){this.gates=[];return;}if(this.gates[0])this.gates[0].resumeLabel=this.expeditionReturn.final?"RETURN TO MAW":(this.ngPlus&&this.expeditionReturn.nextZone===0?"NEW GAME + · DEPTH 1":"DEPTH "+(this.expeditionReturn.nextZone+1));}
   restoreSanctuaryExpedition(v){
@@ -2005,7 +2005,7 @@ export class Game {
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, art.sky[0]); g.addColorStop(0.55, art.sky[1]); g.addColorStop(1, art.sky[2]);
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, w, h);if(this.labyrinth){ctx.fillStyle="rgba(2,5,11,.54)";ctx.fillRect(0,0,w,h);}
 
     const zx = this.cam.zoom;
     ctx.save();

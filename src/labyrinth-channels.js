@@ -55,8 +55,9 @@ export function drawChannelMouth(c,m,t,hue,label){
  for(let i=0;i<7;i++){const x=-130+i*55,k=1+.035*Math.sin(t*2-i);c.beginPath();c.ellipse(x,0,14,w*.81*k,0,0,Math.PI*2);c.strokeStyle="hsla("+hue+" 50% 65% / "+(.13+i*.025)+")";c.lineWidth=4;c.stroke();}
  c.restore();const p=channelInside(m,180);c.save();c.fillStyle="#b7e6d5";c.font="600 16px system-ui";c.textAlign="center";c.fillText(label,p.x,p.y+25);c.restore();
 }
+export function channelFlow(q){const u=channelProgress(q).u;return q.toSurface?-u:u;}
 export function drawChannelJourney(c,w,h,q,hue,drawBody){
- const v=channelProgress(q),u=q.toSurface?-v.u:v.u;if(v.cover<=0)return;
+ const v=channelProgress(q),u=channelFlow(q);if(v.cover<=0)return;
  c.save();c.globalAlpha=v.cover;c.globalCompositeOperation="source-over";c.fillStyle="#08171d";c.fillRect(0,0,w,h);
  c.translate(w*.5,h*.5);const length=Math.hypot(w,h),r=Math.min(w,h)*.28;
  for(const side of [-1,1]){
