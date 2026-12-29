@@ -180,7 +180,7 @@ export function markPolyPulse(p,entry,time){
  p.polyPulse[entry.pad]=true;p.polyPulse.at=time;
 }
 export function polyPlayerGeometry(p,st={},time=0,motionTime=time,beat=0){
- const forms=formLevels(p),tissue=instrumentMutationAnatomy(p),rig=p.bodyRig||{},speed=Math.hypot(pNum(p.vx),pNum(p.vy)),moving=pSat((speed-5)/100),angle=pNum(rig.angle,pNum(p.face)),
+ const forms=formLevels(p),tissue=instrumentMutationAnatomy(p),rig=p.bodyRig||{},speed=Math.hypot(pNum(p.vx),pNum(p.vy)),moving=pSat((speed-5)/100),
   burst=pSat(pNum(rig.swimBurst)),phase=pNum(rig.swimPhase),amplitude=pNum(rig.swimAmplitude),
   pulse=p.polyPulse,age=Math.max(0,time-pNum(pulse?.at,-100)),
   kick=pulse?.kick?pSat(1-age/.30):0,snare=pulse?.snare?pSat(1-age/.16):0,both=pulse?.kick&&pulse?.snare?pSat(1-age/.19):0,
@@ -198,7 +198,7 @@ export function polyPlayerGeometry(p,st={},time=0,motionTime=time,beat=0){
   colonySacs=Array.from({length:forms.colonial},(_,level)=>radial(6,body*(.84+.115*level),level*Math.PI/6)),
   percussionRidges=Array.from({length:forms.raptorial},(_,level)=>radial(8,body*(.43+.075*level),level*Math.PI/8));
  // Six evenly spaced roots. Mirror each pair across the swimmer's forward axis.
- // Smooth heading and propulsion phase come from the existing damped body rig.
+ // All geometry is body-local; the renderer rotates the entire animal once.
  for(const side of [-1,1])for(let j=0;j<3;j++){
   const a=side*(Math.PI/6+j*Math.PI/3),cx=Math.cos(a),cy=Math.sin(a),length=1.05+.55*fins+.20*moving+.22*forms.serpentine;
   const points=[];
@@ -208,7 +208,7 @@ export function polyPlayerGeometry(p,st={},time=0,motionTime=time,beat=0){
     swell=(kick*.12+snare*.08+both*.13)*Math.sin(Math.PI*u);
    const x=cx*(radial+swell)-1.18*moving*u*u,
     y=cy*(radial+swell)+wave;
-   points.push({x:x*Math.cos(angle)-y*Math.sin(angle),y:x*Math.sin(angle)+y*Math.cos(angle)});
+   points.push({x,y});
   }
   flagella.push(points);
  }
@@ -222,7 +222,7 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
   disk=(x,y,rr,fill)=>{c.beginPath();c.arc(x,y,rr,0,P_TAU);c.fillStyle=fill;c.fill();},
   ring=(rr,color,width)=>{c.beginPath();c.arc(0,0,rr,0,P_TAU);c.strokeStyle=color;c.lineWidth=width;c.stroke();},
   grad=(rr,stops)=>{const g=c.createRadialGradient(0,0,0,0,0,rr);for(const [pos,color] of stops)g.addColorStop(pos,color);return g;};
- c.save();c.translate(p.x,p.y);c.scale(r,r);c.globalAlpha=p.iframes>0?.75:1;c.lineCap="round";c.lineJoin="round";
+ c.save();c.translate(p.x,p.y);c.rotate(pNum(p.bodyRig?.angle,pNum(p.face)));c.scale(r,r);c.globalAlpha=p.iframes>0?.75:1;c.lineCap="round";c.lineJoin="round";
  // Delicate tapered swimming filaments behind the bell; no aiming or weapons.
  for(const points of flagella)for(let j=1;j<points.length;j++){
   const u=j/(points.length-1),a=points[j-1],b=points[j],h=violet+(cyan-violet)*u;

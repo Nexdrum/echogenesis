@@ -30,7 +30,7 @@ export function playerVitalGeometry(id,stages=8){
 export function drawPlayerVitalOrgans(c,p,state,time=0,axis=0,beat=0){
  if(!p||!state||![p.x,p.y,p.r].every(Number.isFinite)||p.r<=0)return;
  const g=playerVitalGeometry(p.weaponId,state.stages),health=state.health,hue=health>.5?48+104*(health-.5)*2:5+43*health*2,critical=health<.25,poly=p.weaponId==="polyrhythm",arco=p.weaponId==="arco";
- const a=poly?0:arco?num(axis)+Math.PI/2:p.weaponId==="vox"?num(p.face):num(p.bodyRig?.angle,num(p.face));
+ const a=arco?num(axis)+Math.PI/2:p.weaponId==="vox"?num(p.face):num(p.bodyRig?.angle,num(p.face));
  c.save();c.globalCompositeOperation="source-over";c.translate(p.x,p.y);c.rotate(a);const stretch=num(p.bodyRig?.stretch),breath=.025*Math.sin(time*3+num(p.wob)),recoil=Math.max(0,1-num(p.visual?.age,1)/Math.max(.06,num(p.visual?.duration,.24)));const cornu=!poly&&!arco&&p.weaponId!=="vox";c.scale(p.r*(cornu?(1+stretch+.04*beat+breath)*(1-.045*recoil):1),p.r*(cornu?(1-stretch*.46+.065*beat-breath)*(1+.035*recoil):1));c.lineCap="round";
  // Paired or radial vessels connect the vital tissue to the metabolism.
  for(let i=0;i<g.health.length;i++){const [x,y,rx,ry,rot]=g.health[i];vessel(c,g.dna[0],g.dna[1],x,y,hue,.29+health*.2);sac(c,x,y,rx,ry,health,hue,time,rot,critical,vitalFillAxis(p.weaponId));}

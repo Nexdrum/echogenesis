@@ -62,7 +62,7 @@ test("radial swimmer keeps six flagella and symmetric internal mutation chambers
  markPolyPulse(p,{id:3,pad:"snare"},2);assert.equal(polyPlayerGeometry(p,{},2).kick,0);
 });
 test("radial swimmer renders every theme with finite geometry and no directional weapon structure",()=>{
- const calls=[];const c={save(){},restore(){},translate(){},scale(){},beginPath(){},moveTo(...v){assert.ok(v.every(Number.isFinite));},lineTo(...v){assert.ok(v.every(Number.isFinite));},arc(...v){assert.ok(v.every(Number.isFinite));calls.push(v);},fill(){},stroke(){},createRadialGradient(){return {addColorStop(){}};}};
+ const calls=[];const c={save(){},restore(){},translate(){},rotate(){},scale(){},beginPath(){},moveTo(...v){assert.ok(v.every(Number.isFinite));},lineTo(...v){assert.ok(v.every(Number.isFinite));},arc(...v){assert.ok(v.every(Number.isFinite));calls.push(v);},fill(){},stroke(){},createRadialGradient(){return {addColorStop(){}};}};
  const p={x:30,y:20,r:18,vx:120,vy:40,bodyRig:{angle:.3,swimAmplitude:.2,swimPhase:1},forms:["serpentine","serpentine","carapace","medusoid","raptorial","colonial","colonial","carapace"],muts:[{id:"fins"}],bioSignals:{hit:.5,heal:.4,dna:.5}};
  markPolyPulse(p,{id:1,pad:"kick"},1);markPolyPulse(p,{id:1,pad:"snare"},1);
  for(const theme of ["original","metal","jazz","alternative","industrial"])drawPolyPlayer(c,p,{count:9,damage:400,reach:1500,effectRate:3,pierce:99,poison:.2,slow:.4,drain:.1,resonance:.2,crit:.5},1.02,1.02,.6,theme);
@@ -93,4 +93,11 @@ test("egg tendrils have fixed roots, short animated tips, and appear only on fer
  const state=newPolyState(),counts=[];state.amp={x:0,y:0};state.turrets=["heavy","hybrid","rapid"].map((style,i)=>({style,x:i*50+50,y:0,stats:{}}));
  const c={save(){},restore(){},translate(){counts.push(0);},beginPath(){},moveTo(){},bezierCurveTo(){counts[counts.length-1]++;},arc(){},fill(){},stroke(){}};
  drawPoly(c,state,1);assert.deepEqual(counts,[0,12,12,12]);
+});
+
+test("Pulsus turns its whole anatomy together without double-rotating its flagella",()=>{
+ const p={x:0,y:0,r:20,face:0,vx:100,vy:0,bodyRig:{angle:0,swimPhase:1,swimAmplitude:.2},muts:[],forms:[]},st={count:1};const before=polyPlayerGeometry(p,st,1);p.face=2;p.bodyRig.angle=.8;const after=polyPlayerGeometry(p,st,1);assert.deepEqual(after.flagella,before.flagella);assert.deepEqual(after.pods,before.pods);
+ let a=0;const stack=[],roots=[],pods=[];let first=true;
+ const c=new Proxy({save(){stack.push(a)},restore(){a=stack.pop()},rotate(v){a+=v},moveTo(x,y){if(first){roots.push(a);first=false;}},translate(x,y){if(x!==0||y!==0)pods.push(a)},createRadialGradient(){return {addColorStop(){}}}},{get(o,k){return k in o?o[k]:(()=>{});}});
+ drawPolyPlayer(c,p,st,1,1,0,"original");assert.equal(roots[0],.8);assert.equal(pods.length,6);assert.ok(pods.every(q=>q===.8));assert.equal(a,0);
 });

@@ -102,16 +102,7 @@ export function drawSanctuaryGarden(c,time,hue,cam,w,height){
  c.fillStyle=ink(warm,50,.085);c.fillRect(view.x-width/2,view.y-h/2,width,h);
  glow(C,1500,690,warm,.18);glow(1300,340,430,warm,.24);glow(1300,2150,340,warm,.105);
  for(const r of SANCTUARY_ROOMS)glow(r.x,r.y,Math.max(r.rx,r.ry)+115,r.id==="hatchery"?warm:gardenWarmHue(hue,r.hue,.32),.15);
- // Subtle branching vessels, visually beneath all chamber controls.
- for(const v of SANCTUARY_VASCULATURE){
-  const p=v.points;
-  if(!p.some((q,i)=>visible(q.x,q.y,480)||i&&visible((q.x+p[i-1].x)/2,(q.y+p[i-1].y)/2,480)))continue;
-  const trace=()=>{c.beginPath();c.moveTo(p[0].x,p[0].y);for(let i=1;i<p.length;i++)c.lineTo(p[i].x,p[i].y);};
-  trace();c.strokeStyle=ink(green,24,v.major?.32:.17);c.lineWidth=v.major?23:13;c.stroke();
-  c.strokeStyle=ink(warm,57,v.major?.26:.13);c.lineWidth=v.major?3.5:2;c.stroke();
-  for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),count=Math.max(1,Math.round(len/76));
-   for(let j=0;j<count;j++){const u=(j+.5)/count,x=a.x+dx*u,y=a.y+dy*u;if(!visible(x,y,28))continue;const pulse=.5+.5*Math.sin(time*2.1-j*.85-i);oval(x,y,3.7,2.6,Math.atan2(dy,dx),ink(warm,78,.14+pulse*(v.major?.27:.13)));}}
- }
+ // Travel lanes remain open water; reserved paths are used only for plant clearance.
  // Small living colonies hug the chamber exteriors and well rim.
  for(const p of SANCTUARY_GARDEN){
   if(!visible(p.x,p.y,p.size+20))continue;

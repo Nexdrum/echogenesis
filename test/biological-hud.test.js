@@ -29,3 +29,9 @@ test("vital fluid fills longitudinally rather than across Cornu and Vox",()=>{
 });
 
 test("Pulsus growth buds are evenly spaced around its full radial body at every stage count",()=>{for(let n=1;n<=8;n++){const buds=playerVitalGeometry("polyrhythm",n).buds;assert.equal(buds.length,n);for(let i=0;i<n;i++){const [x,y]=buds[i],[xx,yy]=buds[(i+1)%n];assert.ok(Math.abs(Math.hypot(x,y)-.69)<1e-9);assert.ok(Math.abs(Math.hypot(xx-x,yy-y)-2*.69*Math.sin(Math.PI/n))<1e-9);}if(n>1){assert.ok(Math.abs(buds.reduce((s,q)=>s+q[0],0))<1e-9);assert.ok(Math.abs(buds.reduce((s,q)=>s+q[1],0))<1e-9);}}});
+
+test("Pulsus vital organs rotate with the same damped body heading",()=>{
+ let angle=0;const stack=[],rects=[],buds=[];const c=new Proxy({save(){stack.push(angle)},restore(){angle=stack.pop()},rotate(v){angle+=v},fillRect(){rects.push(angle)},ellipse(x,y,rx,ry){if(rx===.065&&ry===.065)buds.push(angle)},createRadialGradient(){return {addColorStop(){}}}},{get(o,k){return k in o?o[k]:(()=>{});}});
+ const p={x:0,y:0,r:20,face:2,bodyRig:{angle:.8},weaponId:"polyrhythm",hp:50,maxHp:100,dnaXP:50};drawPlayerVitalOrgans(c,p,biologicalState(p,{cost:100}),0,0,0);
+ assert.equal(rects.length,5);assert.ok(rects.every(q=>Math.abs(q-.8)<1e-8));assert.equal(buds.length,4);assert.ok(buds.every(q=>Math.abs(q-.8)<1e-8));assert.equal(angle,0);
+});
