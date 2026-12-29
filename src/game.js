@@ -952,7 +952,7 @@ export class Game {
     const LAST = ZONE_SCORES.length - 1;
     if (this.zone >= LAST) { this._beginAscension(); return; }
     if(!gate?.whirlpool||!this.gates.includes(gate)||Math.hypot(this.player.x-gate.x,this.player.y-gate.y)>gate.r)return;
-    this.descent=newDescent(gate,this.player,this.cam);
+    this.descent=newDescent(gate,this.player,this.cam);this.descent.fromZone=this.zone;
     this.releaseAim();this.releaseArcoStrings();this.releaseSteering(true);this.music.clearPolyDrums?.();this.music.chime("dive");
     this.shots=[];this.enemyShots=[];this.hazards=[];this.swings=[];this.beams=[];this.rings=[];
     this.ui.hud(this._hudState());return true;
@@ -1924,7 +1924,7 @@ export class Game {
     ctx.restore();if(this.labyrinth)drawRoomWalls(ctx,this._room(),this.beatPulse,this.cam,w/zx,h/zx,this.motionTime,theme);else drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme,environment);
     ctx.restore();
 
-    if(this.descent){const hue=themedHue([162,245,310,345,155,32,190,290][this.zone],theme);drawDescentShaft(ctx,w,h,this.descent,hue,this.motionTime);ctx.save();ctx.translate(w/2,h/2);ctx.scale(zx,zx);ctx.translate(-this.player.x,-this.player.y);this._drawPlayer(ctx,this.player);ctx.restore();return;}
+    if(this.descent){const hues=[162,245,310,345,155,32,190,290],from=this.descent.fromZone,u=descentVisual(this.descent).u,a=themedHue(hues[from],theme),b=themedHue(hues[from+1],theme),hue=a+((b-a+540)%360-180)*u;drawDescentShaft(ctx,w,h,this.descent,hue,this.motionTime);ctx.save();ctx.translate(w/2,h/2);ctx.scale(zx,zx);ctx.translate(-this.player.x,-this.player.y);this._drawPlayer(ctx,this.player);ctx.restore();return;}
     this._drawDiveGuide(ctx,w,h);this._drawTutorialGuide(ctx,w,h);if(this.labyrinth)this._drawLabGuide(ctx,w,h);
     if(this.won&&!this.endingShown){ctx.fillStyle='rgba(235,255,235,'+Math.min(.93,this.ascendT/2.4)+')';ctx.fillRect(0,0,w,h);}
     // Soft beat-driven water illumination, not a hard screen flash.
