@@ -58,7 +58,7 @@ export function chamberInterface(room,p,profile,state,settings={}){
   }else{
    stock.slice(page*6,page*6+6).forEach((q,j)=>add("evolution-item:"+q.id,q.name,(j%2-.5)*205,-66+Math.floor(j/2)*54,196,48,{selected:o.evolutionItem===q.id,sub:q.super?"SUPER":q.level?"Level "+q.level:tab==="component"?"Attack tissue":"1 credit"}));
    add("evolution-prev","‹",-182,105,56,42);text((page+1)+"/"+Math.max(1,Math.ceil(stock.length/6)),-120,105,17);add("evolution-next","›",-60,105,56,42);
-   if(chosen)add("evolution-buy",chosen.disabled?"Not enough DNA":tab==="component"?"Place · "+(chosen.price||"Free"):"Evolve · 1",105,105,184,42,{disabled:chosen.disabled});
+   if(chosen)add("evolution-buy",chosen.disabled?(tab==="form"?"No form credit":"Not enough DNA"):tab==="component"?"Place · "+(chosen.price||"Free"):"Evolve · 1",105,105,184,42,{disabled:chosen.disabled});
    if(chosen)text(chosen.desc,0,156,16);else text("Select a tissue to inspect",0,156,16);
   }
  }

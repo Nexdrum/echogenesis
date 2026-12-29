@@ -438,7 +438,7 @@ function handleSanctuaryInteraction(item,point){
  if(id.startsWith("evolution-tab:")){s.evolutionTab=id.slice(14);s.evolutionPage=0;s.evolutionItem=null;s.evolutionPlacement=null;return;}
  if(id==="evolution-prev"||id==="evolution-next"){s.evolutionPage=Math.max(0,Math.min(Math.ceil(game.evolutionStock(s.evolutionTab).length/6)-1,s.evolutionPage+(id==="evolution-next"?1:-1)));s.evolutionItem=null;return;}
  if(id.startsWith("evolution-item:")){s.evolutionItem=id.slice(15);return;}
- if(id==="evolution-buy"){if(s.evolutionTab==="component"){s.evolutionPlacement=s.evolutionItem;s.evolutionNotePage=0;}else if(game.buySanctuaryMutation(s.evolutionTab,s.evolutionItem)){s.evolutionPlacement=null;}return;}
+ if(id==="evolution-buy"){if(item.disabled)return;if(s.evolutionTab==="component"){s.evolutionPlacement=s.evolutionItem;s.evolutionNotePage=0;}else if(game.buySanctuaryMutation(s.evolutionTab,s.evolutionItem)){s.evolutionPlacement=null;}return;}
  if(id==="evolution-measure"){s.evolutionNotePage=1-s.evolutionNotePage;return;}
  if(id==="evolution-cancel"){s.evolutionPlacement=null;return;}
  if(id.startsWith("evolution-note:")){if(game.buySanctuaryMutation("component",s.evolutionPlacement,Number(id.slice(15))))s.evolutionPlacement=null;return;}

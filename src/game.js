@@ -11,7 +11,7 @@ import {createAmbientSwimmers,drawAmbientSwimmers,beginArrival,advanceArrival,ar
 import {drawEnemyHitEffects,markEnemyHit,pressureTankHP,pressureTankLimit,advancePressureTank,PRESSURE_TANKS,pressureTankContact,pressureTankReach,pressureTankAttack,drawPressureTankTell,splitBroodmass,canHitEnemy} from "./enemy-effects.js";
 import {DEBUG_BANK,DEBUG_ENEMIES,DEBUG_CHARACTERS,debugSettings} from "./debug-arena.js";
 import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,advanceVoxTail,advanceVoxFins,resetVoxTail,advanceVoxBreath,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
-import {CORNU_WEAPON,COMPONENTS,initializeSequence,sequenceCapacity,sequencePositions,syncSequenceUnlocks,placeComponent,canEnableSequenceNote,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
+import {CORNU_WEAPON,COMPONENTS,initializeSequence,sequenceCapacity,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
 import {newPolyState,carryPolyState,recordPolyHit,polyStep,polyWave,updatePolyWaves,polyImpact,drawPoly,drawPolyPlayer,markPolyPulse} from "./polyrhythm.js";
 import {resonatorMode,resonatorModeAt,resonatorRhythm,lockResonator,releaseResonator,resonatorReady,resonatorVolleyMode,resonatorImpact,resonatorDrain,drawResonatorPool,updateResonatorField,resonatorInFlight,drawResonatorProjectile} from "./resonator.js";
@@ -814,7 +814,7 @@ export class Game {
     return [{id:"vitality",name:"Vitality adaptation",glyph:"♥",desc:"+10 maximum HP · restore 15 HP",price:1,disabled:!(this.bankedMutationCount>0)},...passivesFor(p).filter(q=>availableContent(q.id,profile)&&!mastery(p,q.id)).map(q=>{const level=mutationLevel(p,q.id);return {...q,...(level===10?{name:q.superName,desc:q.superDesc,apply:q.superApply,super:true,level:10}:{level:level+1}),price:1,disabled:!(this.bankedMutationCount>0)};})];
   }
   buySanctuaryMutation(category,id,index=null){
-    if(!this.nursery||this.descent||this.over||this.sanctuaryActive!=="evolution"||!this.sanctuaryEconomy())return false;
+    if(!this.nursery||this.descent||this.over||activeSanctuaryRoom(this.player,this.sanctuaryActive)?.id!=="evolution"||!this.sanctuaryEconomy()||!["passive","component","form"].includes(category))return false;
     const p=this.player,q=this.evolutionStock(category).find(x=>x.id===id);
     if(!q||q.disabled)return false;
     if(category==="form"){q.apply(p);p.forms.push(q.id);p.form=formSummary(p);p.stage++;this.formCredits--;}
