@@ -1,0 +1,74 @@
+// Diegetic interface cells: one geometry source for drawing and touch.
+import {THEMES} from "./themes.js";
+import {META_CATALOG,SLOT_ACHIEVEMENTS} from "./meta.js";
+import {sequenceCapacity,sequenceDegree,sequencePositions,describeComponent,SEQUENCE_PITCH_CHOICES} from "./sequence.js";
+export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:""};}
+const cell=(id,label,x,y,w,h,extra={})=>({id,label,x,y,w,h,...extra});
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+export function chamberInterface(room,p,profile,state,settings={}){
+ const x=room.x,y=room.y,o=state,items=[],labels=[],add=(id,label,dx,dy,w=110,h=40,extra={})=>items.push(cell(id,label,x+dx,y+dy,w,h,extra)),text=(label,dx,dy,size=20)=>labels.push({label,x:x+dx,y:y+dy,size});
+ if(room.id==="music"){
+  const limit=sequenceCapacity(profile),bar=limit===32?clamp(o.bar,0,1):0,seq=p.sequence||[],pitch=["cornu","vox"].includes(p.weaponId),i=bar*16+clamp(o.note%16,0,15),n=seq[i];
+  THEMES.forEach((t,j)=>add("theme:"+t.id,t.name,(j%4-1.5)*106,-153+Math.floor(j/4)*42,98,36,{selected:t.id===settings.theme}));
+  text("Sequence · "+sequencePositions(profile).filter(j=>seq[j]?.enabled).length+"/"+limit+" notes",0,-20,20);
+  for(let j=0;j<16;j++){const k=bar*16+j,q=seq[k],d=describeComponent(q?.component),timing=j%4===0?String(j/4+1):["","e","&","a"][j%4];add("note:"+k,timing+"  "+(pitch?sequenceDegree(q?.pitch||0,settings.scale).label:q?.enabled?d.glyph:"·"),(j%8-3.5)*53,15+Math.floor(j/8)*43,49,38,{selected:k===i,enabled:!!q?.enabled,sub:q?.component?d.name:"",playing:settings.playhead===k,moving:o.move===k});}
+  add("rest",n?.enabled?"Rest":"Enable",-142,111,90,42);
+  add("move",o.move!==null?"Cancel move":"Move", -45,111,98,42,{selected:o.move!==null});
+  if(pitch){add("pitch:-1","−",48,111,56,42);add("pitch:1","+",113,111,56,42);text(n?sequenceDegree(n.pitch,settings.scale).label:"",80,81,17);}
+  add("preview",settings.preview?"Stop":"Play",182,111,74,42,{selected:settings.preview});
+  if(limit>=16)add("pattern","Pattern "+(p.sequencePattern||1),-154,166,132,40);
+  if(limit===32){add("bar","Measure "+(bar+1),0,166,130,40);add("measure",p.secondMeasureEnabled===false?"M2 off":"M2 on",148,166,128,40);}
+ }else if(room.id==="archive"){
+  text((profile.superDNA||0)+" Super DNA · "+(profile.achievements?.length||0)+"/"+SLOT_ACHIEVEMENTS.length+" achievements",0,-119,18);
+  add("archive:unlocks","Unlocks",-103,-85,170,40,{selected:o.archiveTab==="unlocks"});add("archive:achievements","Achievements",103,-85,170,40,{selected:o.archiveTab==="achievements"});
+  const list=o.archiveTab==="unlocks"?META_CATALOG.filter(q=>!q.hardReward&&!q.retired):SLOT_ACHIEVEMENTS,page=clamp(o.archivePage,0,Math.max(0,Math.ceil(list.length/6)-1)),chosen=list.find(q=>q.id===o.archiveItem);
+  list.slice(page*6,page*6+6).forEach((q,j)=>{const owned=o.archiveTab==="unlocks"?profile.unlocked?.includes(q.id):profile.achievements?.includes(q.id);const locked=q.secret||q.requires&&!profile.unlocked?.includes(q.requires);add("archive-item:"+q.id,q.name.replace("Flawless · ",""),(j%2-.5)*192,-35+Math.floor(j/2)*49,182,43,{selected:o.archiveItem===q.id,enabled:owned,sub:owned?"Complete":o.archiveTab==="achievements"?"Unfulfilled":locked?"Locked":q.cost+" DNA"});});
+  add("archive-prev","‹",-165,113,62,37);text((page+1)+"/"+Math.ceil(list.length/6),-104,119,17);add("archive-next","›",-44,113,62,37);
+  if(chosen&&o.archiveTab==="unlocks"){const owned=profile.unlocked?.includes(chosen.id),locked=chosen.secret||chosen.requires&&!profile.unlocked?.includes(chosen.requires);add("purchase:"+chosen.id,owned?"Unlocked":locked?"Locked":"Buy · "+chosen.cost,110,113,170,37,{disabled:owned||locked||profile.superDNA<chosen.cost});}
+  if(chosen)text(chosen.desc,0,152,14);
+ }else if(room.id==="options"){
+  const tabs=[["audio","Audio"],["pads","Pulsus"],["arco","Arco"],["save","Save"]];
+  tabs.forEach(([id,name],j)=>add("options:"+id,name,(j-1.5)*97,-118,91,39,{selected:o.optionPage===id}));
+  if(o.optionPage==="audio"){
+   for(const [j,key,name] of [[0,"musicVolume","Music"],[1,"sfxVolume","Effects"]]){const yy=-63+j*53;text(name+" "+Math.round((settings[key]??1)*100)+"%",0,yy-15,18);add("volume:"+key,"",0,yy+12,328,25,{slider:settings[key]??1});}
+   add("mute",settings.muted?"Unmute":"Mute",-110,49,150,40);
+   add("upgrade-mode",settings.upgradeMode==="passive"?"Bank DNA":"Auto evolve",70,49,175,40);
+   add("debug","Debug arena",0,101,170,40);
+  }else if(o.optionPage==="save"){
+   text("Permanent progression",0,-56,20);add("backup-export","Export backup",-99,-8,184,50);add("backup-import","Restore backup",99,-8,184,50);text("Backup file · saved on this device",0,40,17);
+   if(o.status)text(o.status,0,100,16);
+  }else{
+   const kind=o.optionPage,layout=settings.layouts?.[kind]?.[o.orientation],ids=kind==="pads"?["kick","snare"]:["low","mid","high"],box={x:x-105,y:y-34,w:190,h:124};
+   add("orientation",o.orientation,115,-63,135,40);
+   items.push(cell("pad-area","",box.x,box.y,box.w,box.h,{padArea:true,layout,ids,pad:o.pad}));
+   ids.forEach((id,j)=>add("pad:"+id,id.toUpperCase(),115,-19+j*35,116,31,{selected:o.pad===id}));
+   if(layout){add("size:-","− size",-145,54,85,35);text(String(layout.size),-90,60,17);add("size:+","+ size",-33,54,85,35);add("opacity:-","− alpha",65,54,92,35);add("opacity:+","+ alpha",161,54,92,35);}
+   text("Select a pad, then tap its position",0,90,16);add("layout-reset","Reset layout",0,123,160,35);
+  }
+ }else if(room.id==="evolution"){text("Mutation tissue develops here",0,55,17);}
+ return {items,labels};
+}
+export function chamberHit(model,x,y){return model.items.find(q=>!q.disabled&&Math.abs(x-q.x)<=q.w/2&&Math.abs(y-q.y)<=q.h/2)||null;}
+function wrapped(c,label,x,y,max,size){
+ c.font="600 "+size+"px system-ui";const words=String(label).split(" "),lines=[];let line="";
+ for(const word of words){const next=line?line+" "+word:word;if(line&&c.measureText(next).width>max){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);
+ const show=lines.slice(0,3);show.forEach((s,i)=>c.fillText(s,x,y+(i-(show.length-1)/2)*size*1.08,max));
+}
+export function drawChamberInterface(c,room,model,hue,light){
+ if(!model)return;c.save();c.globalAlpha=.18+.82*light;c.textAlign="center";c.textBaseline="middle";const ink=(l,a=1)=>"hsla("+hue+" 52% "+l+"% / "+a+")";
+ for(const q of model.items){
+  const selected=q.selected||q.playing||q.moving;c.lineWidth=selected?2.8:1.3;c.strokeStyle=ink(selected?83:58,q.disabled?.3:.8);c.fillStyle=ink(q.enabled===false?12:selected?38:23,q.disabled?.3:.88);
+  if(q.padArea){
+   c.beginPath();c.roundRect(q.x-q.w/2,q.y-q.h/2,q.w,q.h,18);c.fill();c.stroke();
+   for(const id of q.ids){const a=q.layout?.[id];if(!a)continue;c.beginPath();c.ellipse(q.x+(a.x-.5)*q.w,q.y+(a.y-.5)*q.h,14,11,0,0,Math.PI*2);c.fillStyle=ink(q.pad===id?78:50,.8);c.fill();c.fillStyle=ink(93);wrapped(c,id,q.x+(a.x-.5)*q.w,q.y+(a.y-.5)*q.h,32,11);}continue;
+  }
+  // Rounded living cells with a luminous inner membrane, not screen panels.
+  c.beginPath();c.roundRect(q.x-q.w/2,q.y-q.h/2,q.w,q.h,Math.min(18,q.h*.38));c.fill();c.stroke();
+  if(q.slider!==undefined){const left=q.x-q.w/2+9;c.fillStyle=ink(65,.65);c.beginPath();c.roundRect(left,q.y-5,Math.max(1,(q.w-18)*q.slider),10,5);c.fill();c.fillStyle=ink(90);c.beginPath();c.arc(left+(q.w-18)*q.slider,q.y,9,0,Math.PI*2);c.fill();continue;}
+  c.fillStyle=ink(q.disabled?65:94,q.disabled?.55:1);
+  const size=q.id.startsWith("note:")?15:q.w<80?17:18;wrapped(c,q.label,q.x,q.y+(q.sub?-6:0),q.w-8,size);
+  if(q.sub){c.fillStyle=ink(74,.95);wrapped(c,q.sub,q.x,q.y+12,q.w-8,12);}
+ }
+ for(const l of model.labels){c.fillStyle=ink(88,.95);wrapped(c,l.label,l.x,l.y,room.w-90,l.size);}
+ c.restore();
+}
