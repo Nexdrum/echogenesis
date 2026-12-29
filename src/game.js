@@ -1207,7 +1207,7 @@ export class Game {
   _reportArcoError(stage,error){const message=stage+": "+String(error?.message||error);this.arcoLastError=message;console.error("Arco "+stage,error);this.ui.runtimeError?.(message);}
   _frame(now) {
     if (!this.running) return;
-    const dt=clamp((now-this.loopT)/1000,0,.05);this.loopT=now;if(this.visualMorph)advanceThemeMorph(this.visualMorph,dt);
+    const dt=clamp((now-this.loopT)/1000,0,.05);this.loopT=now;if(this.visualMorph&&!(this.debug&&this.paused))advanceThemeMorph(this.visualMorph,dt);
     let stage="simulation";
     try{
       const rhythm=this.music.pulseState();this.rhythm=rhythm;this.beatPulse=rhythm.pulse;this.motionScale=rhythm.motion;
