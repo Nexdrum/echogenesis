@@ -50,7 +50,7 @@ const integer=n=>Number.isSafeInteger(n)&&n>=0?n:0;
 export function normalizeProfile(raw){
  raw=raw&&typeof raw==="object"?raw:{};
  const achievements=[...new Set(Array.isArray(raw.achievements)?raw.achievements.filter(id=>SLOT_ACHIEVEMENTS.some(a=>a.id===id)):[])];if(integer(raw.labyrinthWins)>0&&!achievements.includes('labyrinth-victory'))achievements.push('labyrinth-victory');
- const apexForms=APEX_IDS.filter(id=>raw.apexForms?.includes?.(id)),equipped=Array.isArray(raw.apexEquipped)?raw.apexEquipped:apexForms;
+ const apexForms=APEX_IDS.filter(id=>Array.isArray(raw.apexForms)&&raw.apexForms.includes(id)),equipped=Array.isArray(raw.apexEquipped)?raw.apexEquipped:apexForms;
  return {version:1,apexForms,apexEquipped:apexForms.filter(id=>equipped.includes(id)),labyrinthVisited:raw.labyrinthVisited===true||integer(raw.labyrinthWins)>0||achievements.includes("labyrinth-victory")||!!raw.unlocked?.includes?.("prism")||!!raw.unlocked?.includes?.("gravity"),achievements,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
 }
 export const hardModeUnlocked=profile=>META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.kind!=="sequencer"&&x.id!=="hemorrhage").every(x=>profile?.unlocked?.includes(x.id));

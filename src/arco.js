@@ -202,12 +202,12 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
   c.strokeStyle="rgba(16,36,45,.38)";c.lineWidth=q.held?.17:.11;c.stroke();
   if(q.held){c.strokeStyle=col(palette.hue,74,.4,92);c.lineWidth=.18;c.stroke();}
   c.strokeStyle=q.held||q.pluck>0?palette.color:col(palette.hue,69,.88,85);c.lineWidth=q.held||q.pluck>0?.105:.065;c.stroke();
+  if(p.apexSkin){c.strokeStyle=signal(h+60+i*45,93,.8,80);c.lineWidth=.025;c.stroke();}
   if(q.held||q.pluck>0){c.strokeStyle=signal(palette.hue,96,1,85);c.lineWidth=.036;c.stroke();disk(0,q.y,q.sounding||q.pluck>0?.105:.065,signal(palette.hue,96,1,90));}
  }
  if(G("membrane")){c.beginPath();c.ellipse(0,0,.95-.12*G("membrane"),.99-.12*G("membrane"),0,0,TAU);c.strokeStyle=col(h+12,83,.28+.28*G("membrane"));c.lineWidth=.025;c.stroke();}
  if(st.pierce>0){for(const side of [-1,1])line(0,side*.57,0,side*.88,col(306,84,.65,85),.027);}
  if(st.poison>0||st.slow>0||st.drain>0){for(const sx of [-1,1])for(const sy of [-1,1])disk(sx*.58,sy*.45,.077,col(st.poison>0?115:st.slow>0?195:345,75,.65));}
- if(p.apexSkin)for(let i=0;i<strings.length;i++){const q=strings[i];if(Number.isFinite(q.y)&&Number.isFinite(q.x1)&&Number.isFinite(q.x2))line(q.x1,q.y,q.x2,q.y,signal(h+60+i*45,93,.8,80),.025);}
  if(p.bioSignals?.hit>0){c.beginPath();c.ellipse(0,0,1.02,1.07,0,0,TAU);c.strokeStyle=col(350,80,p.bioSignals.hit*.7,90);c.lineWidth=.05;c.stroke();}c.restore();
 }
 // Keep at most three persistent voices. Reversals, button releases and

@@ -20,7 +20,7 @@ export const NURSERY_STORAGE="echogenesis.nursery-sequences.v1";
 const near=(p,x,y,d)=>Math.hypot(p.x-x,p.y-y)<=d;
 export function nurseryAction(p,x,y,unlocked,capacity=8,roomId=null,hasApex=()=>false){
  const room=activeSanctuaryRoom(p,roomId);if(!room)return null;
- if(room.id==="organisms"){for(const r of NURSERY_RESIDENTS)if(unlocked(r.id)&&hasApex(r.id)&&Math.abs(x-r.x)<74&&Math.abs(y-r.y-70)<11)return {kind:"apex",id:r.id};for(const r of NURSERY_RESIDENTS)if(unlocked(r.id)&&r.id!==p.weaponId&&Math.hypot(x-r.x,y-r.y)<65)return {kind:"instrument",id:r.id};}
+ if(room.id==="organisms"){for(const r of NURSERY_RESIDENTS)if(unlocked(r.id)&&hasApex(r.id)&&Math.abs(x-r.x)<44&&Math.abs(y-r.y-70)<11)return {kind:"apex",id:r.id};for(const r of NURSERY_RESIDENTS)if(unlocked(r.id)&&r.id!==p.weaponId&&Math.hypot(x-r.x,y-r.y)<65)return {kind:"instrument",id:r.id};}
  if(room.id==="music"){
   for(const t of NURSERY_THEMES)if(Math.abs(x-t.x)<t.w/2&&Math.abs(y-t.y)<t.h/2)return {kind:"theme",id:t.id};
   const q=NURSERY_SEQUENCE;if(Math.abs(x-q.x)<q.w/2&&Math.abs(y-q.y)<q.h/2){const bar=capacity===32&&y>q.y?1:0,i=Math.max(0,Math.min(15,Math.floor((x-q.x+q.w/2)/(q.w/16))));return {kind:"sequence",index:bar*16+i};}
@@ -59,7 +59,7 @@ export function drawNurseryStations(c,p,time,hue,unlocked,drawResident,themeId,c
  if(!embedded){label("LIVING SEQUENCE",MUSIC_ROOM.x,MUSIC_ROOM.y+12,15);
  for(let bar=0;bar<bars;bar++)for(let j=0;j<16;j++){const n=seq[bar*16+j],x=s.x-s.w/2+j*cell+2,y=s.y-s.h/2+bar*s.h/bars+2,h=s.h/bars-5;c.fillStyle=ink(n?.enabled?55:22,n?.enabled?.85:.6);c.strokeStyle=ink(72,.55);c.lineWidth=1;c.beginPath();c.roundRect(x,y,cell-4,h,4);c.fill();c.stroke();if(n?.enabled&&["cornu","vox"].includes(p.weaponId))label(String((n.pitch||0)+1),x+(cell-4)/2,y+h/2+4,11);}
  }c.restore();c.save();c.globalAlpha=.3+.7*(lights.organisms||0);
- for(const r of NURSERY_RESIDENTS){if(!unlocked(r.id))continue;const active=r.id===p.weaponId;c.strokeStyle=ink(active?83:60,active?.63:.40);c.fillStyle=ink(38,.12);c.lineWidth=2;c.beginPath();c.ellipse(r.x,r.y,60,45,0,0,TAU);c.fill();c.stroke();if(!active)drawResident(c,r,time);label(r.name+(active?" · YOU":""),r.x,r.y+52,15);if(lights.organisms>.65){if(apexUnlocked(r.id,profile)){c.fillStyle=ink(48,.45);c.beginPath();c.roundRect(r.x-62,r.y+59,124,22,8);c.fill();label(apexEquipped(r.id,profile)?"Apex · ON":"Apex · OFF",r.x,r.y+74,12);}else if(!active)label("Tap to inhabit",r.x,r.y+66,11);}}
+ for(const r of NURSERY_RESIDENTS){if(!unlocked(r.id))continue;const active=r.id===p.weaponId;c.strokeStyle=ink(active?83:60,active?.63:.40);c.fillStyle=ink(38,.12);c.lineWidth=2;c.beginPath();c.ellipse(r.x,r.y,60,45,0,0,TAU);c.fill();c.stroke();if(!active)drawResident(c,r,time);label(r.name+(active?" · YOU":""),r.x,r.y+52,15);if(lights.organisms>.65){if(apexUnlocked(r.id,profile)){c.fillStyle=ink(48,.45);c.beginPath();c.roundRect(r.x-44,r.y+59,88,22,8);c.fill();label(apexEquipped(r.id,profile)?"Apex · ON":"Apex · OFF",r.x,r.y+74,12);}else if(!active)label("Tap to inhabit",r.x,r.y+66,11);}}
  c.restore();
 }
 
