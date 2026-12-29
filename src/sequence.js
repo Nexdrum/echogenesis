@@ -125,7 +125,7 @@ export function componentForEntry(g,st,entry){const p=g.player;if(!p?.sequence||
 // Effects are applied once per primary hit. Secondary impacts use a snapshot
 // with the component removed, preventing recursive proc storms.
 export function componentImpact(g,e,hit,st,angle){const c=st.component;if(!c)return;markEnemyHit(e,c,g.time||0,angle);const v=k=>strength(c[k]),x=e.x,y=e.y,clean={...st,component:null},dist=q=>Math.hypot(q.x-x,q.y-y);
- const near=(r)=>g.critters.filter(q=>q!==e&&q.mass>0&&q.kind!=="grazer"&&dist(q)<=r+q.r*.5&&g._lineClear(x,y,q.x,q.y)).sort((a,b)=>dist(a)-dist(b));
+ const near=(r)=>g.critters.filter(q=>q!==e&&q.mass>0&&!q.arrival&&q.kind!=="grazer"&&dist(q)<=r+q.r*.5&&g._lineClear(x,y,q.x,q.y)).sort((a,b)=>dist(a)-dist(b));
  const area=(radius,damage,color,visual)=>{for(const q of near(radius)){const a=Math.atan2(q.y-y,q.x-x);g._weaponHit(q,damage,clean,a);markEnemyHit(q,visual,g.time||0,a);}if(g.rings.length<100)g.rings.push({x,y,r:5,grow:radius*4,life:.25,max:.25,color});};
  if(c.inferno&&e.mass>0){e.burnDps=Math.max(e.burnDps||0,hit*.16*v("inferno"));e.burnT=2.2;if(c.venom)area(70+v("venom")*12,hit*.10*v("inferno"),"#b9d65b",{inferno:1,venom:1});}
  if(c.parasite&&e.mass>0){e.parasiteDps=Math.max(e.parasiteDps||0,hit*.13*v("parasite"));e.parasiteT=3.5;}

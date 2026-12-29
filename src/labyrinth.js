@@ -1,3 +1,4 @@
+import {mazeContains,mazePoint,mazeLine,mazePath,drawMazePath,drawMazeWalls} from "./continuous-maze.js";
 // Connected seeded chamber graph; each room is a union of square tiles.
 // Rooms use independent local coordinates, so all doors have paired destinations.
 const TAU=Math.PI*2;
@@ -72,12 +73,14 @@ export function generateLabyrinth(seed=Date.now()){
  return {seed:seed>>>0,rooms,current:0,boss:boss.id,cleared:0,discovered:0,transition:0,finished:false};
 }
 export function roomContains(room,x,y,margin=0){
+ if(room.continuous)return mazeContains(room,x,y,margin);
  const edges=room.boundary||room.edges;let inside=false;
  for(const e of edges){const {x1,y1,x2,y2}=e,dx=x2-x1,dy=y2-y1;if((y1>y)!==(y2>y)&&x<x1+(y-y1)*dx/dy)inside=!inside;
  if(margin>0){const u=Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(x-x1-u*dx,y-y1-u*dy)<margin-1e-6)return false;}}
  return inside;
 }
 export function roomPoint(room,x,y,margin=0){
+ if(room.continuous)return mazePoint(room,x,y,margin);
  if(roomContains(room,x,y,margin))return {x,y};
  // Nearest interior cell candidate, plus projections on shared seams.
  let best=room.center,dist=Infinity;
@@ -103,9 +106,11 @@ export function constrainRoom(room,e,margin=0,bounce=0){
 }
 // Continuous segment test through the union of cells, including concave walls.
 export function roomLineClear(room,x1,y1,x2,y2,margin=0){
+ if(room.continuous)return mazeLine(room,x1,y1,x2,y2,margin);
  const n=Math.max(1,Math.ceil(Math.hypot(x2-x1,y2-y1)/18));for(let i=0;i<=n;i++){const u=i/n;if(!roomContains(room,x1+(x2-x1)*u,y1+(y2-y1)*u,margin))return false;}return true;
 }
 export function roomPathTarget(room,x,y,tx,ty,margin=35){
+ if(room.continuous)return mazePath(room,x,y,tx,ty,margin);
  if(roomLineClear(room,x,y,tx,ty,margin))return {x:tx,y:ty};
  const cell=(a,b)=>[Math.floor((a-ORIGIN)/CELL),Math.floor((b-ORIGIN)/CELL)],start=cell(x,y),end=cell(tx,ty),queue=[{c:start,path:[]}],seen=new Set([key(...start)]);
  while(queue.length){const q=queue.shift();if(key(...q.c)===key(...end)){const next=q.path[0];if(!next)return {x:tx,y:ty};const target={x:ORIGIN+(next[0]+.5)*CELL,y:ORIGIN+(next[1]+.5)*CELL};if(roomLineClear(room,x,y,target.x,target.y,margin))return target;return {x:ORIGIN+(start[0]+.5)*CELL,y:ORIGIN+(start[1]+.5)*CELL};}
@@ -118,7 +123,7 @@ export function randomRoomPoint(room,rng=Math.random,margin=100){const [x,y]=pic
 export function revealPassage(lab,room,link){
  if(!link.secret||link.revealed)return false;link.revealed=true;const other=lab.rooms[link.to];other.revealed=true;const back=other.links.find(l=>l.to===room.id);if(back)back.revealed=true;lab.discovered++;return true;
 }
-export function drawRoomPath(ctx,room){ctx.beginPath();const p=room.rounded;ctx.moveTo(p[0].x,p[0].y);for(const q of p.slice(1))ctx.lineTo(q.x,q.y);ctx.closePath();}
+export function drawRoomPath(ctx,room){if(room.continuous){drawMazePath(ctx,room);return;}ctx.beginPath();const p=room.rounded;ctx.moveTo(p[0].x,p[0].y);for(const q of p.slice(1))ctx.lineTo(q.x,q.y);ctx.closePath();}
 export function drawOrganicPortal(ctx,x,y,r,t,hue,open,label="",chan=0,angle=0,theme){
  ctx.save();ctx.translate(x,y);ctx.rotate(angle);const rr=r*(1+.035*Math.sin(t*3));
  const grad=ctx.createRadialGradient(0,0,2,0,0,rr*1.3);grad.addColorStop(0,open?"#071326":"#21111e");grad.addColorStop(.58,"hsla("+hue+" 55% 23% / .85)");grad.addColorStop(.86,"hsla("+hue+" 65% 42% / .54)");grad.addColorStop(1,"transparent");
@@ -130,6 +135,7 @@ export function drawOrganicPortal(ctx,x,y,r,t,hue,open,label="",chan=0,angle=0,t
  if(label){ctx.save();ctx.font="700 12px system-ui";ctx.textAlign="center";ctx.lineWidth=3;ctx.strokeStyle="#07101b";ctx.fillStyle=open?"#d3ffe9":"#e4a2b5";ctx.strokeText(label,x,y+r+17);ctx.fillText(label,x,y+r+17);ctx.restore();}
 }
 export function drawRoomWalls(ctx,room,beat,cam,w,h,t=0,theme){
+ if(room.continuous){const hue=({metal:350,jazz:178,alternative:121,industrial:174,primordial:88,neoclassical:272,spectral:190,chiptune:265,dub:165,funk:320,flamenco:28})[theme]??287;drawMazeWalls(ctx,room,beat,cam,w,h,t,hue);return;}
  ctx.save();const hue=(theme==="metal"?[350,22,215]:theme==="jazz"?[44,178,222]:theme==="alternative"?[278,121,32]:theme==="industrial"?[42,174,208]:theme==="primordial"?[46,88,28]:theme==="neoclassical"?[272,43,230]:theme==="spectral"?[190,280,315]:theme==="chiptune"?[265,150,310]:theme==="dub"?[165,193,48]:theme==="funk"?[35,320,84]:theme==="flamenco"?[12,28,350]:[287,170,32])[room.theme];ctx.globalCompositeOperation="source-over";
  ctx.beginPath();ctx.rect(cam.x-w*.5-130,cam.y-h*.5-130,w+260,h+260);const p=room.rounded;ctx.moveTo(p[0].x,p[0].y);for(const q of p.slice(1))ctx.lineTo(q.x,q.y);ctx.closePath();ctx.fillStyle=theme==="metal"?"#10090b":theme==="jazz"?"#0b1720":theme==="alternative"?"#15131e":theme==="industrial"?"#111719":theme==="primordial"?"#13170d":theme==="neoclassical"?"#160f24":theme==="spectral"?"#0d142b":theme==="chiptune"?"#110d2a":theme==="dub"?"#071b22":theme==="funk"?"#190f25":theme==="flamenco"?"#1c090d":"#090715";ctx.fill("evenodd");
  drawRoomPath(ctx,room);ctx.lineJoin="round";ctx.strokeStyle="hsla("+hue+" 36% 12% / .96)";ctx.lineWidth=64;ctx.stroke();ctx.strokeStyle="hsla("+hue+" 48% 23% / .82)";ctx.lineWidth=30;ctx.stroke();ctx.strokeStyle="hsla("+hue+" 50% "+(32+beat*4)+"% / .52)";ctx.lineWidth=10;ctx.stroke();

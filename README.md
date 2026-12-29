@@ -1,5 +1,11 @@
 # Echogenesis — Songs of the Deep
 
+## Current release: 2.5.0 — Sanctuary
+
+An uninterrupted musical ecosystem by Solostinato Studios. Explore the organic Sanctuary, choose an organism and theme, prepare your living sequencer, descend through eight depths, and return to evolve. Attack mutations are purchased at the sequencer; passive adaptations and guardian forms are purchased in Evolution. The Hatchery supports rebirth, and Sanctuary checkpoints preserve expeditions. The Labyrinth connects through physical channels. The official Android build is produced by the permanently signed main-branch workflow. The separate debug branch is for development only.
+
+The following sections are historical development notes, not current gameplay instructions.
+
 Development build 1.4.1. Eating grants DNA energy, and every filled DNA bar unlocks a random mutation choice. The global DNA level (and its energy requirement) never resets on a dive. The first four mutation selections at each depth fill the local growth row and summon that depth's single guardian. Defeat the guardian to earn a body-plan metamorphosis choice; claim it to unlock the dive. Additional mutations remain available after victory, but the local row stays full and no further guardian spawns. Diving resets the local row, guardian and pressure; all mutations, forms, DNA level and leftover energy carry forward. The final depth's gate ascends.
 
 Passive pulse, auto-aimed rail and seeking needles operate independently. Dash and temporary shield are active. Vitality is independent of mass; zero HP ends the run.

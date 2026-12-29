@@ -64,13 +64,13 @@ export function studioParticle(i,t){
  const endR=.17+.48*Math.abs(Math.cos(a*4)),r=(1-travel)*(.78+seed*.58)+travel*endR;
  return {x:Math.cos(orbit)*r,y:Math.sin(orbit)*r,radius:.7+seed*1.45,alpha:(.22+seed*.65)*Math.min(1,t*7)*clamp((1-t)*8)};
 }
-export function startStudioIntro(doc,music){
+export function startStudioIntro(doc,music,onReady=null){
  const overlay=doc.getElementById("studioIntro"),canvas=doc.getElementById("studioParticles"),skip=doc.getElementById("studioSkip");
  doc.documentElement.classList.add("studio-ready"); // opaque cover remains above ready menu
- if(!overlay){music.setMenu();try{music.ensure();}catch{}return;}
+ if(!overlay){music.setMenu();try{music.ensure();}catch{}onReady?.();return;}
  const reduced=globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,duration=reduced?750:STUDIO_INTRO_MS;
  let done=false,raf=0,timer=0;const ctx=canvas?.getContext("2d"),start=performance.now();
- const finish=()=>{if(done)return;done=true;cancelAnimationFrame(raf);clearTimeout(timer);overlay.classList.add("studio-leaving");stopStudioCue(music);music.setMenu();setTimeout(()=>{overlay.hidden=true;},reduced?0:390);};
+ const finish=()=>{if(done)return;done=true;cancelAnimationFrame(raf);clearTimeout(timer);overlay.classList.add("studio-leaving");stopStudioCue(music);music.setMenu();onReady?.();setTimeout(()=>{overlay.hidden=true;},reduced?0:390);};
  skip.onclick=finish;
  playStudioCue(music,"intro");
  function draw(now){

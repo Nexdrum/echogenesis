@@ -1,3 +1,4 @@
+import {rehearsalScore,setRehearsal} from "./sanctuary-rehearsal.js";
 import {mutationFX,mutationVoice,mutationSlot,mutationDriveCurve,mutationEnvelope,mutationPitch,mutationRack,scheduleMutationRack,finishMutationRack,disposeMutationNodes,disposeMutationSpace} from "./mutation-audio.js";
 import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
 import {polyPercussionProfile,polyPercussionLabels,synthPolyPercussion} from "./poly-percussion.js";
@@ -247,6 +248,8 @@ export class FluxMusic {
   }
   _applyThemeMix(){if(!this.ctx)return;const mix=themeMix(this.theme.audio),t=this.ctx.currentTime;this.musicOutput?.gain.setTargetAtTime(this.presentationActive?0:this.musicVolume*mix.music,t,.025);this.sfxOutput?.gain.setTargetAtTime(this.sfxVolume*mix.effects,t,.025);this.polyPadBus?.gain.setTargetAtTime(mix.pad,t,.025);}
   score(){return this.menuMode?this.scorePack.menu:this.labTheme===null?this.scorePack.zones[this.zone]:this.scorePack.labyrinth[this.labTheme];}
+  sanctuaryScore(destination){return rehearsalScore(this.scorePack,destination);}
+  setSanctuaryRehearsal(destination){return setRehearsal(this,destination);}
   setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(active)this._warmPolyPercussion();if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
   updateArcoVoice(active,level,components){updateArcoAudio(this,active,level,components);}
   arcoPizzicato(i,component){playArcoPizzicato(this,i,component);}
