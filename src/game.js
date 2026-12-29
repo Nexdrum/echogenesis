@@ -1,3 +1,4 @@
+import {newThemeMorph,requestThemeMorph,advanceThemeMorph,themeLayers,mixThemeArt,mixHue,drawThemeLayers} from "./theme-morph.js";
 import {generateContinuousMaze,MAZE_WORLD,recordResident,openMazeGate,exploreMaze,localMazeRegion,mazeMap} from "./continuous-maze.js";
 import {makeBreach,beginMawRupture,ruptureShake,breachContact,drawBreach,drawMawRupture,drawPassage,BREACH_TRAVEL_SECONDS,ASCENT_SECONDS} from "./maw-breach.js";
 import {deathWhirlpool,vortexPull,pullVortexFood,newDescent,advanceDescent,descentVisual,drawWhirlpool,drawDescentShaft} from "./descent.js";
@@ -256,6 +257,12 @@ export class Game {
     this._smallToastCd = 0;
   }
 
+  setVisualTheme(theme){
+    const id=theme?.visual||"original";if(!this.visualMorph||!this.running)this.visualMorph=newThemeMorph(id);
+    else requestThemeMorph(this.visualMorph,id);
+    this.theme=theme;
+  }
+  _visualLayers(){return themeLayers(this.visualMorph,this.theme?.visual||"original");}
   resize() {
     const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     this.canvas.width = Math.floor(innerWidth * dpr);
@@ -264,7 +271,7 @@ export class Game {
   }
 
   start(zone = 0, tutorial=false, initialWeapon=null, hard=false, debug=false) {
-    this.ecosystemAtmosphere=true;this.descent=null;this.mawRupture=null;this.breach=null;this.debug=debug?debugSettings():null;
+    this.visualMorph=newThemeMorph(this.theme?.visual||"original");this.ecosystemAtmosphere=true;this.descent=null;this.mawRupture=null;this.breach=null;this.debug=debug?debugSettings():null;
     this.instrumentRun=!!tutorial||["cornu","arco","polyrhythm","vox"].includes(initialWeapon);const instrument=this.instrumentRun&&instrumentUnlocked(initialWeapon,this.meta?.profile)?initialWeapon:"cornu";this.hard=!!(!this.instrumentRun&&!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.instrumentRun?instrument:this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.arcoRenderFaults=new Set();this.arcoLastError=null;this.ui.runtimeError?.(null);this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
     this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.bankedMutationCount=0;this.bankedMutationChoices=null;this.bankedMutationOpen=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
     this.zone = zone;
@@ -1200,7 +1207,7 @@ export class Game {
   _reportArcoError(stage,error){const message=stage+": "+String(error?.message||error);this.arcoLastError=message;console.error("Arco "+stage,error);this.ui.runtimeError?.(message);}
   _frame(now) {
     if (!this.running) return;
-    const dt=clamp((now-this.loopT)/1000,0,.05);this.loopT=now;
+    const dt=clamp((now-this.loopT)/1000,0,.05);this.loopT=now;if(this.visualMorph)advanceThemeMorph(this.visualMorph,dt);
     let stage="simulation";
     try{
       const rhythm=this.music.pulseState();this.rhythm=rhythm;this.beatPulse=rhythm.pulse;this.motionScale=rhythm.motion;
@@ -1849,8 +1856,9 @@ export class Game {
     this.arcoRenderStage="background";const ctx = this.ctx, dpr = this.dpr;
     const w = this.canvas.width / dpr, h = this.canvas.height / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const metal=this.theme?.visual==="metal",theme=this.theme?.visual;
-    const art = metal?(this.labyrinth?METAL_LAB_ART:METAL_ART[this.zone]):theme==="jazz"?(this.labyrinth?JAZZ_LAB_ART:JAZZ_ART[this.zone]):theme==="alternative"?(this.labyrinth?ALT_LAB_ART:ALT_ART[this.zone]):theme==="industrial"?(this.labyrinth?IND_LAB_ART:IND_ART[this.zone]):theme==="primordial"?(this.labyrinth?PRIM_LAB_ART:PRIM_ART[this.zone]):theme==="neoclassical"?(this.labyrinth?NEO_LAB_ART:NEO_ART[this.zone]):theme==="spectral"?(this.labyrinth?SPEC_LAB_ART:SPEC_ART[this.zone]):theme==="chiptune"?(this.labyrinth?CHIP_LAB_ART:CHIP_ART[this.zone]):theme==="dub"?(this.labyrinth?DUB_LAB_ART:DUB_ART[this.zone]):theme==="funk"?(this.labyrinth?FUNK_LAB_ART:FUNK_ART[this.zone]):theme==="flamenco"?(this.labyrinth?FLAMENCO_LAB_ART:FLAMENCO_ART[this.zone]):this.labyrinth?{sky:["#21112e","#130d25","#080611"],mote:"#c397ff",gate:"#ce98f9"}:ZONE_ART[this.zone];
+    const layers=this._visualLayers(),theme=layers.mix<.5?layers.from:layers.to;
+    const artFor=theme=>theme==="metal"?(this.labyrinth?METAL_LAB_ART:METAL_ART[this.zone]):theme==="jazz"?(this.labyrinth?JAZZ_LAB_ART:JAZZ_ART[this.zone]):theme==="alternative"?(this.labyrinth?ALT_LAB_ART:ALT_ART[this.zone]):theme==="industrial"?(this.labyrinth?IND_LAB_ART:IND_ART[this.zone]):theme==="primordial"?(this.labyrinth?PRIM_LAB_ART:PRIM_ART[this.zone]):theme==="neoclassical"?(this.labyrinth?NEO_LAB_ART:NEO_ART[this.zone]):theme==="spectral"?(this.labyrinth?SPEC_LAB_ART:SPEC_ART[this.zone]):theme==="chiptune"?(this.labyrinth?CHIP_LAB_ART:CHIP_ART[this.zone]):theme==="dub"?(this.labyrinth?DUB_LAB_ART:DUB_ART[this.zone]):theme==="funk"?(this.labyrinth?FUNK_LAB_ART:FUNK_ART[this.zone]):theme==="flamenco"?(this.labyrinth?FLAMENCO_LAB_ART:FLAMENCO_ART[this.zone]):this.labyrinth?{sky:["#21112e","#130d25","#080611"],mote:"#c397ff",gate:"#ce98f9"}:ZONE_ART[this.zone];
+    const art=mixThemeArt(artFor(layers.from),artFor(layers.to),layers.mix),visualHue=h=>mixHue(themedHue(h,layers.from),themedHue(h,layers.to),layers.mix);
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, art.sky[0]); g.addColorStop(0.55, art.sky[1]); g.addColorStop(1, art.sky[2]);
     ctx.fillStyle = g;
@@ -1861,14 +1869,14 @@ export class Game {
     const shake=ruptureShake(this.mawRupture);ctx.translate(w / 2+shake.x,h / 2+shake.y);ctx.scale(zx,zx);ctx.translate(-this.cam.x,-this.cam.y);
 
     const environment=environmentMode(this.zone,!!this.labyrinth,this.debug?.environment);
-    if(environment==="surface"&&!this.labyrinth)drawGround(ctx,this.cam,w/zx,h/zx,"surface",this.zone,theme);
+    if(environment==="surface"&&!this.labyrinth)drawThemeLayers(ctx,layers,(c,v)=>drawGround(c,this.cam,w/zx,h/zx,"surface",this.zone,v),true);
     ctx.save();if(this.labyrinth)drawRoomPath(ctx,this._room());else{ctx.beginPath();ctx.arc(this.world*.5,this.world*.5,this.world*.5,0,TAU);}ctx.clip();
-    if(environment==="seabed"||environment==="labyrinth")drawGround(ctx,this.cam,w/zx,h/zx,environment,this.zone,theme);
+    if(environment==="seabed"||environment==="labyrinth")drawThemeLayers(ctx,layers,(c,v)=>drawGround(c,this.cam,w/zx,h/zx,environment,this.zone,v),true);
     else{
       if(environment==="surface"){ctx.fillStyle=art.sky[1];ctx.fillRect(this.cam.x-w/zx/2,this.cam.y-h/zx/2,w/zx,h/zx);}
-      drawWellDepth(ctx,this.world,this.cam,w/zx,h/zx,this.zone,theme,environment);
+      drawThemeLayers(ctx,layers,(c,v)=>drawWellDepth(c,this.world,this.cam,w/zx,h/zx,this.zone,v,environment));
     }
-    if(this.ecosystemAtmosphere){if(environment!=="seabed"&&environment!=="labyrinth")drawAmbientSwimmers(ctx,this.ambientSwimmers,this.cam,w/zx,h/zx,this.motionTime,this.pressure,theme,false);for(const e of this.critters)if(e.arrival?.mode==="depth"&&Math.abs(e.x-this.cam.x)<w/zx/2+e.r*4&&Math.abs(e.y-this.cam.y)<h/zx/2+e.r*4)drawArrival(ctx,e,this.motionTime,this.beatPulse,theme,true);}
+    if(this.ecosystemAtmosphere){if(environment!=="seabed"&&environment!=="labyrinth")drawThemeLayers(ctx,layers,(c,v)=>drawAmbientSwimmers(c,this.ambientSwimmers,this.cam,w/zx,h/zx,this.motionTime,this.pressure,v,false));for(const e of this.critters)if(e.arrival?.mode==="depth"&&Math.abs(e.x-this.cam.x)<w/zx/2+e.r*4&&Math.abs(e.y-this.cam.y)<h/zx/2+e.r*4)drawThemeLayers(ctx,layers,(c,v)=>drawArrival(c,e,this.motionTime,this.beatPulse,v,true));}
     // parallax motes
     ctx.fillStyle = art.mote;
     for (const m of this.motes) {
@@ -1879,23 +1887,23 @@ export class Game {
     }
     ctx.globalAlpha = 1;
 
-    this.arcoRenderStage="habitat";drawDepthHabitat(ctx,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme,this.zone,environment);if(environment==="labyrinth")drawBioluminescence(ctx,this.habitat||[],this.cam,w/zx,h/zx,this.motionTime,this.beatPulse,theme,this.zone);
+    this.arcoRenderStage="habitat";drawThemeLayers(ctx,layers,(c,v)=>{drawDepthHabitat(c,this.habitat||[],this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,v,this.zone,environment);if(environment==="labyrinth")drawBioluminescence(c,this.habitat||[],this.cam,w/zx,h/zx,this.motionTime,this.beatPulse,v,this.zone);});
     // gates
     for(const gt of this.gates)if(!gt.wallBreach)this._drawGate(ctx,gt);
-    if(this.mawRupture)drawMawRupture(ctx,this.mawRupture,this.time,themedHue(290,theme));
+    if(this.mawRupture)drawMawRupture(ctx,this.mawRupture,this.time,visualHue(290));
 
     // foods
     ctx.globalCompositeOperation = "lighter";
     this.arcoRenderStage="food";for (const f of this.foods) this._drawFood(ctx, f);
     this.arcoRenderStage="hazards";for(const h of this.hazards||[]){if(h.kind==="resonator"){if(h.mode==="venom"||h.mode==="hemorrhage"){drawResonatorPool(ctx,h);continue;}ctx.save();ctx.globalCompositeOperation="source-over";ctx.globalAlpha=.16*Math.min(1,h.life);ctx.strokeStyle=resonatorMode(h.mode).color;ctx.lineWidth=2;ctx.beginPath();ctx.arc(h.x,h.y,h.r||Math.max(8,(h.target?.r||15)*.8),0,TAU);ctx.stroke();ctx.restore();continue;}ctx.save();ctx.globalCompositeOperation="source-over";const acid=h.kind==="acid",r=acid?h.r:12,fade=Math.min(1,h.life*.8);const gr=ctx.createRadialGradient(h.x,h.y,0,h.x,h.y,r);gr.addColorStop(0,acid?"rgba(81,126,50,.15)":"rgba(147,93,210,.26)");gr.addColorStop(.7,acid?"rgba(73,112,45,.09)":"rgba(147,93,210,.14)");gr.addColorStop(1,"transparent");ctx.globalAlpha=fade;ctx.fillStyle=gr;ctx.beginPath();ctx.arc(h.x,h.y,r,0,TAU);ctx.fill();ctx.strokeStyle=acid?"rgba(135,175,86,.17)":"rgba(174,143,235,.35)";ctx.lineWidth=1;ctx.stroke();ctx.restore();}
-    this.arcoRenderStage="waves";drawPoly(ctx,this.poly,this.time,this.theme?.visual);if(this.player?.weaponId==="vox")drawVoxWaves(ctx,this.player,this.time,theme);if(this.mode==="arco"&&!this.arcoRenderFaults?.has("waves"))drawArcoWaves(ctx,this.arco,this.time);
+    this.arcoRenderStage="waves";drawPoly(ctx,this.poly,this.time,theme);if(this.player?.weaponId==="vox")drawVoxWaves(ctx,this.player,this.time,theme);if(this.mode==="arco"&&!this.arcoRenderFaults?.has("waves"))drawArcoWaves(ctx,this.arco,this.time);
     // Distinct organic projectile silhouettes, not generic luminous dots.
     this.arcoRenderStage="projectiles";for(const s of this.shots){
       if(![s.x,s.y,s.r,s.angle??0].every(Number.isFinite)||s.r<0)continue;
       if(s.organ==="resonator"){drawResonatorProjectile(ctx,s);continue;}
-      if(s.organ==="cornu"||s.organ==="polyrhythm"){drawDirectionalWave(ctx,s,themedHue(s.hue??45,theme),this.time);continue;}
+      if(s.organ==="cornu"||s.organ==="polyrhythm"){drawDirectionalWave(ctx,s,visualHue(s.hue??45),this.time);continue;}
       if(s.stats?.component)drawComponentEffect(ctx,s.stats.component,s.x,s.y,s.r+3,this.time,true);
-      const hue=themedHue(s.hue??45,theme),a=s.angle??0;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(a);
+      const hue=visualHue(s.hue??45),a=s.angle??0;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(a);
       const radius=s.acid?17:s.organ==="cornu"?22:13,grd=ctx.createRadialGradient(0,0,0,0,0,radius);
       grd.addColorStop(0,"hsla("+hue+" 80% 68% / .28)");grd.addColorStop(1,"hsla("+hue+" 76% 55% / 0)");ctx.fillStyle=grd;ctx.beginPath();ctx.arc(0,0,radius,0,TAU);ctx.fill();
       if(s.organ==="crown"||s.organ==="cornu"){ctx.beginPath();ctx.ellipse(0,0,5,s.r,0,-Math.PI*.5,Math.PI*.5);ctx.strokeStyle="hsla("+hue+" 76% 72% / .5)";ctx.lineWidth=2.4;ctx.stroke();}
@@ -1907,7 +1915,7 @@ export class Game {
     // hostile projectiles
     this.arcoRenderStage="enemy projectiles";for(const s of this.enemyShots||[]){if(![s.x,s.y,s.r].every(Number.isFinite)||s.r<0)continue;ctx.fillStyle=s.color||"#ff668b";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();ctx.strokeStyle="#ffd4e0";ctx.lineWidth=1.5;ctx.stroke();}
     // cull offscreen anatomy
-    this.arcoRenderStage="enemies";for(const e of this.player?.vox?.prey||[]){ctx.save();ctx.globalAlpha=Math.min(.58,.12+e.life*.2);drawOrganism(ctx,e,this.motionTime*.35,0,this.theme?.visual);ctx.restore();}for (const e of this.critters) if([e.x,e.y,e.r].every(Number.isFinite)&&e.r>0&&Math.abs(e.x-this.cam.x)<w/zx/2+e.r*5 && Math.abs(e.y-this.cam.y)<h/zx/2+e.r*5)this._drawCritter(ctx, e, false);
+    this.arcoRenderStage="enemies";for(const e of this.player?.vox?.prey||[]){ctx.save();ctx.globalAlpha=Math.min(.58,.12+e.life*.2);drawThemeLayers(ctx,layers,(c,v)=>drawOrganism(c,e,this.motionTime*.35,0,v));ctx.restore();}for (const e of this.critters) if([e.x,e.y,e.r].every(Number.isFinite)&&e.r>0&&Math.abs(e.x-this.cam.x)<w/zx/2+e.r*5 && Math.abs(e.y-this.cam.y)<h/zx/2+e.r*5)this._drawCritter(ctx, e, false);
     if(this.boss&&!this.boss.arrival){if(this.boss.architect)this._drawArchitectWarning(ctx,this.boss);else if(this.boss.ancient)this._drawAncientWarning(ctx,this.boss);else this._drawBossWarning(ctx,this.boss);}
     if(this.labyrinth)this._drawLabReward(ctx);
     // player trail + body
@@ -1949,7 +1957,7 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
-    ctx.restore();if(this.labyrinth)drawRoomWalls(ctx,this._room(),this.beatPulse,this.cam,w/zx,h/zx,this.motionTime,theme);else{drawHabitatBoundary(ctx,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,theme,environment,this.breach);if(this.breach)drawBreach(ctx,this.breach,this.motionTime,themedHue(290,theme));}
+    ctx.restore();drawThemeLayers(ctx,layers,(c,v)=>{if(this.labyrinth)drawRoomWalls(c,this._room(),this.beatPulse,this.cam,w/zx,h/zx,this.motionTime,v);else drawHabitatBoundary(c,this.zone,this.world,this.motionTime,this.cam,w/zx,h/zx,this.beatPulse,v,environment,this.breach);},true);if(!this.labyrinth&&this.breach)drawBreach(ctx,this.breach,this.motionTime,visualHue(290));
     ctx.restore();
 
     if(this.descent){const hues=[162,245,310,345,155,32,190,290],q=this.descent,from=q.fromZone,u=descentVisual(q).u,a=themedHue(hues[from],theme),b=themedHue(q.travelKind==='ascent'?hues[Math.max(0,Math.round(7*(1-u)))]:hues[Math.min(7,from+1)],theme),hue=a+((b-a+540)%360-180)*u;if(q.travelKind==='labyrinth')drawPassage(ctx,w,h,q,hue);else drawDescentShaft(ctx,w,h,q,hue,this.motionTime);ctx.save();ctx.translate(w/2,h/2);ctx.scale(zx,zx);ctx.translate(-this.player.x,-this.player.y);this._drawPlayer(ctx,this.player);ctx.restore();return;}
@@ -1966,7 +1974,7 @@ export class Game {
   _drawFood(ctx, f) {
     if(![f.x,f.y,f.r].every(Number.isFinite)||f.r<=0)return;
     const tw = (0.75 + 0.25 * Math.sin((Number.isFinite(f.pulse)?f.pulse:0)*2))*(1+.19*(Number.isFinite(this.beatPulse)?this.beatPulse:0));
-    const hue = themedHue(Math.floor((Number.isFinite(f.hue)?f.hue:.4)*360),this.theme?.visual);
+    const l=this._visualLayers(),h=Math.floor((Number.isFinite(f.hue)?f.hue:.4)*360),hue=mixHue(themedHue(h,l.from),themedHue(h,l.to),l.mix);
     const grd = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 2.2);
     grd.addColorStop(0, `hsla(${hue},95%,72%,0.95)`);
     grd.addColorStop(0.4, `hsla(${hue},90%,60%,0.5)`);
@@ -2008,8 +2016,8 @@ export class Game {
   }
   _drawCritter(ctx,e){
     if(e.mass<=0)return;
-    if(e.arrival){drawArrival(ctx,e,this.motionTime,this.beatPulse,this.theme?.visual);return;}
-    drawOrganism(ctx,e,this.motionTime,this.beatPulse,this.theme?.visual);
+    const layers=this._visualLayers();if(e.arrival){drawThemeLayers(ctx,layers,(c,v)=>drawArrival(c,e,this.motionTime,this.beatPulse,v));return;}
+    drawThemeLayers(ctx,layers,(c,v)=>drawOrganism(c,e,this.motionTime,this.beatPulse,v));
     drawEnemyHitEffects(ctx,e,this.time);
     if(e.tank)drawPressureTankTell(ctx,e,this.player);
     // Keep combat information independent from anatomy, including the
@@ -2020,22 +2028,23 @@ export class Game {
     if(e.boss){ctx.save();ctx.strokeStyle=e.aimT>0?"#fff2a0":"#ff668b";ctx.lineWidth=e.aimT>0?4:2;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.2,0,TAU);ctx.stroke();ctx.fillStyle="#321323";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2,5);ctx.fillStyle="#ff668b";ctx.fillRect(e.x-e.r,e.y-e.r-16,e.r*2*e.hp/e.maxHp,5);ctx.restore();}
   }
 
-  _drawPlayer(ctx,p){
+  _drawPlayer(ctx,p){drawThemeLayers(ctx,this._visualLayers(),(c,v)=>this._drawPlayerTheme(c,p,v));}
+  _drawPlayerTheme(ctx,p,visual){
     const q=this.rhythm||{},fade=(at,d)=>Math.max(0,1-(this.time-(at??-100))/d);p.bioSignals={off:q.valid?Math.max(0,1-Math.abs((q.phase||0)-.5)*4):0,down:q.valid&&q.beat===0?this.beatPulse:0,back:q.valid&&(q.beat===1||q.beat===3)?this.beatPulse:0,hit:Math.max(fade(p.bioHitAt,.45),fade(p.lastHurt,.40)),heal:fade(p.bioHealAt,.55),phase:fade(p.bioPhaseAt,.8),dna:Math.max(fade(p.bioDnaAt,.45),this.combo>=5?Math.min(1,this.combo/10):0),choir:p.choirUntil>this.time?1:0};
     const visibleMode=p.weaponId==="resonator"?(p.resonatorMode?resonatorMode(p.resonatorMode):resonatorModeAt(resonatorRhythm(this.music,this.rhythm).step)):null;const outline=visibleMode?.color??null;
-    if(p.weaponId==="vox"){drawVoxPlayer(ctx,p,weaponStats(p),this.time,this.theme?.visual);return;}
-    if(p.weaponId==="arco"){drawArcoPlayer(ctx,p,this.arco,weaponStats(p),this.time,this.theme?.visual);return;}
-    if(p.weaponId==="polyrhythm"){drawPolyPlayer(ctx,p,weaponStats(p),this.time,this.motionTime,this.beatPulse,this.theme?.visual);return;}
-    drawOrganism(ctx,p,this.motionTime,this.beatPulse,this.theme?.visual,outline);
-    if(p.weaponId==="cornu"){drawCornuApertures(ctx,p,this.motionTime,this.beatPulse,this.time,this.theme?.visual);return;}
-    drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active,this.theme?.visual,outline);
-    for(const s of this.swings)drawWeaponSweep(ctx,s,this.theme?.visual);
+    if(p.weaponId==="vox"){drawVoxPlayer(ctx,p,weaponStats(p),this.time,visual);return;}
+    if(p.weaponId==="arco"){drawArcoPlayer(ctx,p,this.arco,weaponStats(p),this.time,visual);return;}
+    if(p.weaponId==="polyrhythm"){drawPolyPlayer(ctx,p,weaponStats(p),this.time,this.motionTime,this.beatPulse,visual);return;}
+    drawOrganism(ctx,p,this.motionTime,this.beatPulse,visual,outline);
+    if(p.weaponId==="cornu"){drawCornuApertures(ctx,p,this.motionTime,this.beatPulse,this.time,visual);return;}
+    drawWeaponOrgan(ctx,p,this.motionTime,this.beatPulse,this.aim.active,visual,outline);
+    for(const s of this.swings)drawWeaponSweep(ctx,s,visual);
   }
 
   _drawGate(ctx,gt){
- const ready=this.postAscension||this._gateReady(),hue=gt.labyrinthPortal?275:gt.exitDepths?48:gt.ascension?48:[162,245,310,345,155,32,190,290][this.zone];
- if(gt.whirlpool){drawWhirlpool(ctx,gt,this.time,themedHue(hue,this.theme?.visual),gt.ascending?this.postAscension:ready,this.beatPulse);return;}
+ const l=this._visualLayers(),ready=this.postAscension||this._gateReady(),hue=gt.labyrinthPortal?275:gt.exitDepths?48:gt.ascension?48:[162,245,310,345,155,32,190,290][this.zone];
+ if(gt.whirlpool){drawWhirlpool(ctx,gt,this.time,mixHue(themedHue(hue,l.from),themedHue(hue,l.to),l.mix),gt.ascending?this.postAscension:ready,this.beatPulse);return;}
  const label=gt.labyrinthPortal?"CHALLENGE THE LABYRINTH":gt.exitDepths?"EXIT THE DEPTHS":!ready?"SEALED":gt.ascension?"ASCEND":"DIVE";
- drawOrganicPortal(ctx,gt.x,gt.y,gt.r,this.motionTime+gt.seed,themedHue(hue,this.theme?.visual),ready,label,gt.chan||0,0,this.theme?.visual);
+ drawThemeLayers(ctx,l,(c,v)=>drawOrganicPortal(c,gt.x,gt.y,gt.r,this.motionTime+gt.seed,themedHue(hue,v),ready,label,gt.chan||0,0,v));
   }
 }

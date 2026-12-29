@@ -112,7 +112,7 @@ function leaveDebugProfile(){if(restoreDebugProfile){restoreDebugProfile();resto
 function applyOptions(){
  const theme=resolveTheme(options.values.theme);
  document.documentElement.dataset.theme=theme.visual;
- game.theme=theme;game.deferMutations=options.values.upgradeMode==="passive";music.setTheme(theme.id);if(game.debug)game.debugSoundtrack();
+ game.setVisualTheme(theme);game.deferMutations=options.values.upgradeMode==="passive";music.setTheme(theme.id);if(game.debug)game.debugSoundtrack();
  music.setVolumes(options.values.musicVolume,options.values.sfxVolume);
  syncMenuTheme(document,theme);
 }
