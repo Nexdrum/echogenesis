@@ -1,8 +1,8 @@
 // Diegetic interface cells: one geometry source for drawing and touch.
 import {THEMES} from "./themes.js";
 import {META_CATALOG,SLOT_ACHIEVEMENTS} from "./meta.js";
-import {sequenceCapacity,sequenceDegree,sequencePositions,describeComponent,SEQUENCE_PITCH_CHOICES} from "./sequence.js";
-export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:"",backupPending:null};}
+import {sequenceCapacity,sequenceDegree,sequencePositions,describeComponent,canEnableSequenceNote,SEQUENCE_PITCH_CHOICES} from "./sequence.js";
+export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:"",backupPending:null,evolutionTab:"passive",evolutionPage:0,evolutionItem:null,evolutionNotePage:0,evolutionPlacement:null};}
 const cell=(id,label,x,y,w,h,extra={})=>({id,label,x,y,w,h,...extra});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function chamberInterface(room,p,profile,state,settings={}){
@@ -32,7 +32,7 @@ export function chamberInterface(room,p,profile,state,settings={}){
   if(o.optionPage==="audio"){
    for(const [j,key,name] of [[0,"musicVolume","Music"],[1,"sfxVolume","Effects"]]){const yy=-63+j*53;text(name+" "+Math.round((settings[key]??1)*100)+"%",0,yy-15,18);add("volume:"+key,"",0,yy+12,328,25,{slider:settings[key]??1});}
    add("mute",settings.muted?"Unmute":"Mute",-110,49,150,40);
-   add("upgrade-mode",settings.upgradeMode==="passive"?"Bank DNA":"Auto evolve",70,49,175,40);
+   text("DNA evolves in the Sanctuary",65,49,15);
    add("debug","Debug arena",0,101,170,40);
   }else if(o.optionPage==="save"){
    text("Permanent progression",0,-56,20);add("backup-export","Export backup",-99,-8,184,50);add("backup-import","Restore backup",99,-8,184,50);text("Backup file · saved on this device",0,40,17);
@@ -45,7 +45,23 @@ export function chamberInterface(room,p,profile,state,settings={}){
    if(layout){add("size:-","− size",-145,64,85,35);text(String(layout.size),-90,70,17);add("size:+","+ size",-33,64,85,35);add("opacity:-","− alpha",65,64,92,35);add("opacity:+","+ alpha",161,64,92,35);text(Math.round(layout.opacity*100)+"%",113,44,14);}
    text("Select a pad, then tap its position",0,96,16);add("layout-reset","Reset layout",0,123,160,35);
   }
- }else if(room.id==="evolution"){text("Mutation tissue develops here",0,55,17);}
+ }else if(room.id==="evolution"){
+  const stock=settings.evolutionStock||[],tab=o.evolutionTab,page=clamp(o.evolutionPage,0,Math.max(0,Math.ceil(stock.length/6)-1)),chosen=stock.find(q=>q.id===o.evolutionItem);
+  text((settings.mutationCredits||0)+" DNA credits · "+(settings.formCredits||0)+" metamorphoses",0,-162,20);
+  [["passive","Passive"],["component","Attack"],["form","Forms"]].forEach(([id,name],i)=>add("evolution-tab:"+id,name,(i-1)*133,-123,125,40,{selected:tab===id}));
+  if(o.evolutionPlacement&&chosen&&tab==="component"){
+   const bar=o.evolutionNotePage&&sequenceCapacity(profile)===32?1:0,positions=sequencePositions(profile),limit=sequenceCapacity(profile),seq=p.sequence;
+   text("Place "+chosen.name+" · "+(chosen.price?"1 credit":"Free reward"),0,-65,18);
+   for(let j=0;j<16;j++){const k=bar*16+j,n=seq[k],d=describeComponent(n?.component);add("evolution-note:"+k,(j+1)+" "+(n?.component?d.glyph:n?.enabled?"♪":"·"),(j%8-3.5)*53,-17+Math.floor(j/8)*46,49,42,{disabled:!canEnableSequenceNote(seq,k,positions,limit),sub:n?.component?d.name:""});}
+   if(limit===32)add("evolution-measure","Measure "+(bar+1),-90,94,150,40);
+   add("evolution-cancel","Cancel",90,94,140,40);text("Tap a note to place or fuse",0,150,17);
+  }else{
+   stock.slice(page*6,page*6+6).forEach((q,j)=>add("evolution-item:"+q.id,q.name,(j%2-.5)*205,-66+Math.floor(j/2)*54,196,48,{selected:o.evolutionItem===q.id,sub:q.super?"SUPER":q.level?"Level "+q.level:tab==="component"?"Attack tissue":"1 credit"}));
+   add("evolution-prev","‹",-182,105,56,42);text((page+1)+"/"+Math.max(1,Math.ceil(stock.length/6)),-120,105,17);add("evolution-next","›",-60,105,56,42);
+   if(chosen)add("evolution-buy",chosen.disabled?"Not enough DNA":tab==="component"?"Place · "+(chosen.price||"Free"):"Evolve · 1",105,105,184,42,{disabled:chosen.disabled});
+   if(chosen)text(chosen.desc,0,156,16);else text("Select a tissue to inspect",0,156,16);
+  }
+ }
  return {items,labels};
 }
 export function chamberHit(model,x,y){return model.items.find(q=>!q.disabled&&Math.abs(x-q.x)<=q.w/2&&Math.abs(y-q.y)<=q.h/2)||null;}

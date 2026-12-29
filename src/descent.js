@@ -35,7 +35,7 @@ export function drawWhirlpool(c,g,time,hue,ready,beat=0){
   c.strokeStyle="hsla("+hue+" 65% "+(49+j%3*9)+"% / "+(.20*power)+")";c.lineWidth=4+beat*2;c.stroke();c.lineWidth=1.2;c.strokeStyle="hsla("+hue+" 78% 75% / "+(.48*power)+")";c.stroke();
  }
  for(let i=0;i<24;i++){const u=((time*.36+i/24)%1+1)%1,rr=r*(1.62*(g.ascending?u:1-u)**1.3+.02),z=a+i*2.39996+u*TAU*1.4;c.globalAlpha=power*Math.sin(Math.PI*u)*.72;c.fillStyle="hsl("+hue+" 75% 76%)";c.beginPath();c.arc(Math.cos(z)*rr,Math.sin(z)*rr,1.2+1.6*(1-u),0,TAU);c.fill();}
- c.globalAlpha=power*.85;c.fillStyle="hsl("+hue+" 60% 85%)";c.textAlign="center";c.font="700 11px system-ui";c.fillText(ready?(g.ascending?"ASCEND TO SURFACE":g.tutorialCurrent?"TUTORIAL":"DESCEND"):"METAMORPHOSIS",0,r*1.64+15);c.restore();
+ c.globalAlpha=power*.85;c.fillStyle="hsl("+hue+" 60% 85%)";c.textAlign="center";c.font="700 11px system-ui";c.fillText(ready?(g.sanctuaryReturn?"SANCTUARY":g.ascending?"ASCEND TO SURFACE":g.tutorialCurrent?"TUTORIAL":"DESCEND"):"METAMORPHOSIS",0,r*1.64+15);c.restore();
 }
 // The shaft is a visible, moving environment, not a fade to black. Its
 // opaque central interval conceals the one world rebuild at mid-descent.

@@ -109,13 +109,13 @@ const ui = {
   },
   exitDepths(){returnToMenu();},
   returnToNursery(transit){returnToMenu(transit);},
-  saveNurseryDraft(p){const d=captureNurseryDraft(p);if(!d)return;nurseryDrafts[nurseryDraftKey(p)]=d;try{storage?.setItem(NURSERY_STORAGE,JSON.stringify(nurseryDrafts));}catch{}},
+  saveNurseryDraft(p){if(game.expeditionReturn)return;const d=captureNurseryDraft(p);if(!d)return;nurseryDrafts[nurseryDraftKey(p)]=d;try{storage?.setItem(NURSERY_STORAGE,JSON.stringify(nurseryDrafts));}catch{}},
   loadNurseryDraft(p){restoreNurseryDraft(p,meta.profile,nurseryDrafts[nurseryDraftKey(p)]);},
   nurserySelected(id){selectedInstrument=id;try{storage?.setItem("echogenesis.nursery-instrument.v1",id);}catch{}resetSteering();updateNurseryLabel();},
   nurseryTheme(id){stopSequencePreview();options.update({theme:id});applyOptions();game.nurseryChangeTheme(id);resetSteering();updateNurseryLabel();},
   nurserySequence(index){openSequence();if(sequenceEdit){sequenceEdit.index=index;drawSequenceEditor();}},
-  sanctuaryModel(room){return chamberInterface(room,game.player,meta.profile,chamberState,{...options.values,muted:music.muted,scale:music.score()?.scale,preview:!!music.sequencePreview,playhead:music.sequencePreview?music.sequencePreviewIndex():null,layouts:{pads:padLayouts,arco:arcoLayouts}});},
-  sanctuaryRoomChanged(id,previous){if(previous==="music"){stopSequencePreview();chamberState.move=null;ui.saveNurseryDraft(game.player);}if(id==="music"){chamberState.note=0;chamberState.bar=0;}chamberState.status="";chamberState.backupPending=null;},
+  sanctuaryModel(room){return chamberInterface(room,game.player,meta.profile,chamberState,{...options.values,muted:music.muted,scale:music.score()?.scale,preview:!!music.sequencePreview,playhead:music.sequencePreview?music.sequencePreviewIndex():null,layouts:{pads:padLayouts,arco:arcoLayouts},evolutionStock:room.id==="evolution"?game.evolutionStock(chamberState.evolutionTab):[],mutationCredits:game.bankedMutationCount,formCredits:game.formCredits});},
+  sanctuaryRoomChanged(id,previous){if(previous==="music"){stopSequencePreview();chamberState.move=null;ui.saveNurseryDraft(game.player);}if(id==="music"){chamberState.note=0;chamberState.bar=0;}chamberState.status="";chamberState.backupPending=null;chamberState.evolutionPlacement=null;},
   sanctuaryInteract(item,point){handleSanctuaryInteraction(item,point);},
   nurseryTutorial(){$("nurseryTutorial").click();},
   nurseryDepart(){stopSequencePreview();resetSteering();$("nurseryBar").hidden=true;},
@@ -235,7 +235,7 @@ function togglePause() {
   if(game.nursery){resetSteering();stopSequencePreview();return;}
   if (!game.running || game.over || (game.won&&!game.postAscension) || game.pendingEvolve) return;
   game.paused = !game.paused;resetSteering();music.setBossTell(0);
-  $("pauseOverlay").hidden = !game.paused;$("pauseSequence").hidden=!game.instrumentRun;$("pauseBanked").hidden=!game.bankedMutationCount;$("pauseBanked").textContent="Spend "+(game.bankedMutationCount||0)+" saved DNA upgrades";$("pauseMap").hidden=!game.labyrinth;if(game.paused&&game.labyrinth)renderLabMap(game._hudState().labyrinth.map,$("pauseMap"));
+  $("pauseOverlay").hidden = !game.paused;$("pauseSequence").hidden=!game.instrumentRun||biologicalCampaign();$("pauseBanked").hidden=!game.bankedMutationCount||biologicalCampaign();$("pauseBanked").textContent="Spend "+(game.bankedMutationCount||0)+" saved DNA upgrades";$("pauseMap").hidden=!game.labyrinth;if(game.paused&&game.labyrinth)renderLabMap(game._hudState().labyrinth.map,$("pauseMap"));
   $("pauseBtn").textContent = game.paused ? "▶ resume" : "⏸ pause";if(game.paused&&game.debug)syncDebugControls();
 }
 
@@ -435,6 +435,13 @@ function handleSanctuaryInteraction(item,point){
  resetSteering();
  const save=()=>ui.saveNurseryDraft(p);
  const refreshPreview=()=>{if(music.sequencePreview){music.stopSequencePreview();music.startSequencePreview(p,profile);}};
+ if(id.startsWith("evolution-tab:")){s.evolutionTab=id.slice(14);s.evolutionPage=0;s.evolutionItem=null;s.evolutionPlacement=null;return;}
+ if(id==="evolution-prev"||id==="evolution-next"){s.evolutionPage=Math.max(0,Math.min(Math.ceil(game.evolutionStock(s.evolutionTab).length/6)-1,s.evolutionPage+(id==="evolution-next"?1:-1)));s.evolutionItem=null;return;}
+ if(id.startsWith("evolution-item:")){s.evolutionItem=id.slice(15);return;}
+ if(id==="evolution-buy"){if(s.evolutionTab==="component"){s.evolutionPlacement=s.evolutionItem;s.evolutionNotePage=0;}else if(game.buySanctuaryMutation(s.evolutionTab,s.evolutionItem)){s.evolutionPlacement=null;}return;}
+ if(id==="evolution-measure"){s.evolutionNotePage=1-s.evolutionNotePage;return;}
+ if(id==="evolution-cancel"){s.evolutionPlacement=null;return;}
+ if(id.startsWith("evolution-note:")){if(game.buySanctuaryMutation("component",s.evolutionPlacement,Number(id.slice(15))))s.evolutionPlacement=null;return;}
  if(id.startsWith("theme:")){save();ui.nurseryTheme(id.slice(6));s.note=0;s.bar=0;s.move=null;return;}
  if(id.startsWith("note:")){const k=Number(id.slice(5));if(!positions.includes(k))return;if(s.move!==null){swapNotes(p.sequence,s.move,k,positions);s.move=null;save();refreshPreview();}s.note=k;s.bar=Math.floor(k/16);return;}
  if(id==="rest"){if(toggleSequenceNote(p.sequence,index,positions,limit)){save();refreshPreview();}return;}
@@ -465,7 +472,7 @@ function handleSanctuaryInteraction(item,point){
   input.addEventListener("cancel",()=>input.remove(),{once:true});input.click();return;
  }
  if(id==="backup-cancel"){s.backupPending=null;s.status="Restore canceled";return;}
- if(id==="backup-confirm"){const backup=s.backupPending;s.backupPending=null;if(backup&&meta.importBackup(backup)){s.status="Progression restored";refreshMeta();if(!instrumentUnlocked(p.weaponId,meta.profile))game._selectNurseryInstrument("cornu");else{const draft=captureNurseryDraft(p);initializeSequence(p,meta.profile,p.sequenceTheme);restoreNurseryDraft(p,meta.profile,draft);}game.nurseryResidents={};game._refreshNurseryResidents();save();}else s.status="Restore failed";return;}
+ if(id==="backup-confirm"){if(game.expeditionReturn){s.status="Finish expedition before restoring";return;}const backup=s.backupPending;s.backupPending=null;if(backup&&meta.importBackup(backup)){s.status="Progression restored";refreshMeta();if(!instrumentUnlocked(p.weaponId,meta.profile))game._selectNurseryInstrument("cornu");else{const draft=captureNurseryDraft(p);initializeSequence(p,meta.profile,p.sequenceTheme);restoreNurseryDraft(p,meta.profile,draft);}game.nurseryResidents={};game._refreshNurseryResidents();save();}else s.status="Restore failed";return;}
  const kind=s.optionPage,layouts=kind==="pads"?padLayouts:arcoLayouts,layout=layouts[s.orientation],persist=()=>kind==="pads"?savePadLayout():persistArcoLayout();
  if(id==="orientation"){s.orientation=s.orientation==="portrait"?"landscape":"portrait";s.pad=null;return;}
  if(id.startsWith("pad:")){s.pad=id.slice(4);return;}
@@ -490,6 +497,6 @@ function enterNursery(transit=null){
 $("nurseryOptions").onclick=()=>$("optionsBtn").click();
 $("nurseryArchive").onclick=openMeta;
 $("nurseryTutorial").onclick=()=>{ui.saveNurseryDraft(game.player);beginGame(true,game.player.weaponId,true);};
-$("nurseryDebug").onclick=()=>{ui.saveNurseryDraft(game.player);beginGame(false,game.player.weaponId,true,true);};
+$("nurseryDebug").onclick=()=>{if(game.expeditionReturn)return;ui.saveNurseryDraft(game.player);beginGame(false,game.player.weaponId,true,true);};
 $("menuOverlay").hidden=true;
 startStudioIntro(document,music,()=>enterNursery());
