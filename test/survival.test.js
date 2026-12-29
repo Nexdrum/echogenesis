@@ -173,3 +173,15 @@ test("hard depth one starts with more hostiles, including nearby aggressive thre
 });
 
 test("Polyrhythm mode rejects all weapon changes and retains one slot",()=>{const g=fixture();g.hard=true;g.player.weaponId="polyrhythm";g.player.weaponSlots=["polyrhythm"];assert.equal(g.slotCapacity(),1);assert.equal(g.equipWeapon("needle"),false);assert.equal(g.acquireWeapon("scythe"),false);assert.equal(g.switchWeapon(0),false);assert.deepEqual(g.loadout(),["polyrhythm"]);});
+
+test("death-site whirlpool replaces preplaced gates and advances only after the form reward",()=>{
+ const g=fixture(),p=g.player;g.zone=0;p.weaponId="cornu";initializeSequence(p,null);g._buildWorld();assert.equal(g.gates.length,0);
+ g._spawnBoss();const e=g.boss,death={x:e.x,y:e.y};g._damageCritter(e,1e9,0,0);
+ assert.equal(g.gates.length,1);const gate=g.gates[0];assert.equal(gate.x,death.x);assert.equal(gate.y,death.y);assert.equal(gate.whirlpool,true);
+ assert.equal(g._gateReady(),false);Object.assign(p,death);g.dive(gate);assert.ok(!g.descent);
+ assert.ok(g._offerFormReward());g.chooseMutation(g.pendingChoices[0]);assert.equal(g._gateReady(),true);
+ p.hp=40;g.pressure=3;g.depthTime=150;const forms=p.forms,seq=p.sequence;
+ assert.equal(g.dive(gate),true);assert.equal(g.zone,0);assert.equal(g._gateReady(),false);
+ g._advanceDescent(.8);assert.equal(g.zone,0);g._advanceDescent(.9);assert.equal(g.zone,1);assert.equal(g.pressure,0);assert.equal(g.depthTime,0);assert.equal(p.hp,65);assert.equal(p.forms,forms);assert.equal(p.sequence,seq);assert.equal(g.gates.length,0);
+ g._advanceDescent(1.6);assert.equal(g.descent,null);assert.equal(g.zone,1);assert.equal(g.cam.zoom,1.05);
+});
