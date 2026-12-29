@@ -6,8 +6,8 @@ android {
         applicationId 'com.nexdrum.echogenesis.debug'
         minSdk 23
         targetSdk 35
-        versionCode 155
-        versionName '2.4.31-debug.1'
+        versionCode 156
+        versionName '2.4.32-debug.1'
     }
     // Never store signing credentials in source control.
     def keyPath = System.getenv('ECHOGENESIS_KEYSTORE')

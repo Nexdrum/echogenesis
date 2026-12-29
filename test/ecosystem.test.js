@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {createAmbientSwimmers,beginArrival,advanceArrival,arrivalProgress,arenaWallSite,roomWallSite,drawArrival,drawAmbientSwimmers} from "../src/ecosystem.js";
+import {createAmbientSwimmers,beginArrival,advanceArrival,arrivalProgress,arenaWallSite,roomWallSite,drawArrival,drawAmbientSwimmers,enemyArrivalMode,arrivalFallback} from "../src/ecosystem.js";
 import {canHitEnemy} from "../src/enemy-effects.js";
 import {Game} from "../src/game.js";
 import {voxCanSwallow} from "../src/vox.js";
@@ -16,5 +16,30 @@ test("wall sites originate on the boundary and end safely inside",()=>{
 test("all arrival modes and distant population render finite geometry",()=>{
  let depth=0,calls=0;const grad={addColorStop(){}};const c=new Proxy({save(){depth++;},restore(){depth--;},createRadialGradient(){return grad;},createLinearGradient(){return grad;}},{get(o,k){return k in o?o[k]:(...args)=>{calls++;assert.ok(args.filter(x=>typeof x==="number").every(Number.isFinite));};}});
  drawAmbientSwimmers(c,createAmbientSwimmers(),{x:500,y:500},400,700,3,6,"original");
- for(const mode of ["depth","wall","wall-brood","sac","brood"]){const e={kind:"hunter",x:120,y:80,r:20,mass:50,hue:.4,face:0};beginArrival(e,{mode,x:120,y:80,fromX:40,fromY:80,duration:2});for(const dt of [.4,.5,.5,.5]){advanceArrival(e,dt);drawArrival(c,e,3,.1,"original",true);drawArrival(c,e,3,.1,"original");}assert.equal(depth,0);}assert.ok(calls>0);
+ for(const mode of ["depth","wall","wall-brood","sac","brood","ground"]){const e={kind:"hunter",x:120,y:80,r:20,mass:50,hue:.4,face:0};beginArrival(e,{mode,x:120,y:80,fromX:40,fromY:80,duration:2});for(const dt of [.4,.5,.5,.5]){advanceArrival(e,dt);drawArrival(c,e,3,.1,"original",true);drawArrival(c,e,3,.1,"original");}assert.equal(depth,0);}assert.ok(calls>0);
+});
+
+test("arrival modes respect floor, open water, offspring and permanent residents",()=>{
+ const normal={kind:"hunter"},heavy={kind:"pressuretank",tank:true};
+ assert.equal(enemyArrivalMode(normal,"open"),"depth");
+ assert.equal(enemyArrivalMode(normal,"seabed"),"ground");
+ assert.equal(enemyArrivalMode(normal,"labyrinth"),"ground");
+ assert.equal(enemyArrivalMode({kind:"grazer"},"seabed","depth"),"ground");
+ assert.equal(enemyArrivalMode(heavy,"open"),"wall");
+ assert.equal(enemyArrivalMode(heavy,"seabed"),"wall");
+ assert.equal(enemyArrivalMode({kind:"broodmass",tank:true},"seabed"),"wall-brood");
+ assert.equal(arrivalFallback("wall","seabed"),"ground");
+ assert.equal(arrivalFallback("wall-brood","labyrinth"),"ground");
+ assert.equal(arrivalFallback("wall","open"),"depth");
+ assert.equal(enemyArrivalMode({boss:true},"open"),"sac");
+ assert.equal(enemyArrivalMode({ancient:true,boss:true},"labyrinth","sac"),null);
+ assert.equal(enemyArrivalMode({architect:true,boss:true},"labyrinth"),null);
+ assert.equal(enemyArrivalMode({labResident:true},"labyrinth"),null);
+ assert.equal(enemyArrivalMode(normal,"labyrinth","brood"),"brood");
+});
+test("ground emergence holds position and becomes active only at completion",()=>{
+ const e={kind:"hunter",mass:100,x:200,y:300,r:24,vx:0,vy:0};
+ beginArrival(e,{mode:"ground",duration:1.65});advanceArrival(e,.8);
+ assert.equal(e.x,200);assert.equal(e.y,300);assert.equal(canHitEnemy(e,{}),false);
+ advanceArrival(e,1);assert.equal(e.arrival,null);assert.equal(canHitEnemy(e,{}),true);
 });

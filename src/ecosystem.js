@@ -29,6 +29,22 @@ export function drawAmbientSwimmers(c,list,cam,w,h,time,pressure,theme,lab=false
   if(alpha>.005)silhouette(c,q,cam.x+x-w/2,cam.y+y-h/2,q.size*(.55+d*.65),a,alpha,theme);
  }
 }
+// Resident creatures have no arrival animation. Offspring and guardians
+// have their own origin, independent of the surrounding environment.
+export function enemyArrivalMode(e,environment,requested=null){
+ if(e.ancient||e.architect||e.labResident)return null;
+ if(requested==="brood"||requested==="sac")return requested;
+ if(e.boss)return "sac";
+ const floor=environment==="seabed"||environment==="labyrinth";
+ if(e.kind==="broodmass")return "wall-brood";
+ if(e.tank||requested==="wall"||requested==="wall-brood")return "wall";
+ if(floor)return "ground";
+ return "depth";
+}
+export function arrivalFallback(mode,environment){
+ const floor=environment==="seabed"||environment==="labyrinth";
+ return floor?"ground":mode==="wall-brood"?"sac":"depth";
+}
 export function arrivalProgress(e){return e.arrival?clamp((e.arrival.age-e.arrival.delay)/e.arrival.duration):1;}
 export function beginArrival(e,{mode="depth",x=e.x,y=e.y,fromX=x,fromY=y,wallX=fromX,wallY=fromY,angle=e.face||0,delay=0,duration=1.65}={}){
  if(e.arrival)return false;
@@ -60,6 +76,7 @@ export function drawArrival(c,e,time,beat,theme,background=false){
  const q=e.arrival;if(!q||q.age<q.delay)return;const p=arrivalProgress(e),depth=q.mode==="depth",u=ease(p),r=e.r;
  if(depth&&background){if(p<.76)silhouette(c,e,e.x,e.y,r*(.24+.64*u),q.angle,(.18+.66*u)*(1-ease((p-.43)/.33)),theme);return;}
  if(background||depth&&p<.43)return;
+ if(q.mode==="ground"){drawGroundEmergence(c,e,time,beat,theme,p);return;}
  const wall=q.mode==="wall"||q.mode==="wall-brood",sac=q.mode==="sac"||q.mode==="wall-brood",h=Math.round((e.hue||.5)*360);
  if(wall||sac){
   const x=wall?q.wallX+Math.cos(q.angle)*15:q.x,y=wall?q.wallY+Math.sin(q.angle)*15:q.y,open=Math.sin(Math.PI*p),rr=r*(.42+.75*open);
@@ -70,4 +87,24 @@ export function drawArrival(c,e,time,beat,theme,background=false){
  const growth=depth?.46+.54*u:wall?.55+.45*u:sac?.25+.75*u:.45+.55*u,opacity=depth?ease((p-.43)/.43):ease(p*1.6);
  if(opacity<=.005)return;
  c.save();c.translate(e.x,e.y);c.scale(growth,growth);c.translate(-e.x,-e.y);drawEnemyOrganism(c,{...e,arrivalAlpha:opacity},time,beat,theme);c.restore();
+}
+
+// Sediment disturbance -> splitting substrate -> organism squirming free.
+// All fragments are analytic, enemy-local geometry, not simulation objects.
+export function drawGroundEmergence(c,e,time,beat,theme,p){
+ const q=e.arrival,r=e.r,u=ease(p),opening=ease(p/.32)*(1-ease((p-.68)/.32)),rise=ease((p-.24)/.70),a=q.angle||0,h=Math.round((e.hue||.5)*360);
+ c.save();c.translate(q.x,q.y);c.rotate(a);c.globalCompositeOperation="source-over";
+ if(opening>.001){
+  const rr=r*(.60+.65*ease(p/.65));
+  c.globalAlpha=.68*opening;c.fillStyle="hsla("+h+" 18% 6% / .92)";c.strokeStyle="hsla("+h+" 27% 42% / .64)";c.lineWidth=Math.max(1,r*.045);
+  c.beginPath();c.ellipse(0,0,rr,rr*.65,0,0,TAU);c.fill();c.stroke();
+  for(let i=0;i<7;i++){const z=i*TAU/7+(e.seed||0)*.3,co=Math.cos(z),si=Math.sin(z),d=rr*(.82+.18*Math.sin(i*2.3));c.beginPath();c.moveTo(co*d,si*d*.65);c.lineTo(co*d*1.18-si*r*.12,si*d*.84+co*r*.08);c.lineTo(co*d*1.48,si*d*1.04);c.stroke();}
+  for(let i=0;i<8;i++){const z=i*TAU/8+(e.seed||0),d=r*(.58+u*.96),s=r*(.035+.035*(i%3));c.globalAlpha=.46*opening;c.fillStyle="hsla("+h+" 24% 46% / .8)";c.beginPath();c.ellipse(Math.cos(z)*d,Math.sin(z)*d*.72,s*1.9,s,z+p,0,TAU);c.fill();}
+ }
+ c.restore();
+ if(rise<=.001)return;
+ // A compressed, wriggling silhouette expands continuously to full size.
+ const flex=Math.sin(p*TAU*2)*(1-rise),sx=.42+.58*rise,sy=.22+.78*rise;
+ c.save();c.translate(e.x,e.y);c.rotate(a+flex*.22);c.scale(sx,sy);c.rotate(-a);c.translate(-e.x,-e.y);
+ drawEnemyOrganism(c,{...e,arrivalAlpha:rise},time,beat,theme);c.restore();
 }
