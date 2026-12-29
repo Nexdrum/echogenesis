@@ -218,7 +218,7 @@ function toggleMute() {
 }
 function togglePause() {
   if(!$("sequenceOverlay").hidden||game.descent)return;
-  if(game.nursery){if(game.paused){game.paused=false;$("pauseOverlay").hidden=true;}else{$("optionsBtn").click();}return;}
+  if(game.nursery){if(!$("optionsOverlay").hidden){$("optionsBack").click();return;}if(!$("metaOverlay").hidden){$("metaBack").click();return;}$("optionsBtn").click();return;}
   if (!game.running || game.over || (game.won&&!game.postAscension) || game.pendingEvolve) return;
   game.paused = !game.paused;resetSteering();music.setBossTell(0);
   $("pauseOverlay").hidden = !game.paused;$("pauseSequence").hidden=!game.instrumentRun;
@@ -255,7 +255,7 @@ for(const key of ["musicVolume","sfxVolume"]){
 }
 $("upgradeMode").onchange=()=>{const saved=options.update({upgradeMode:$("upgradeMode").value});game.deferMutations=options.values.upgradeMode==="passive";$("optionsStatus").textContent=saved?"":"Settings could not be saved on this device.";};
 $("optionsBtn").onclick=()=>{if(game.nursery){game.paused=true;resetSteering();}refreshOptions();$("saveStatus").textContent="";$("menuOverlay").hidden=true;$("optionsOverlay").hidden=false;$("optionsOverlay").querySelector(".panel").scrollTop=0;};
-$("optionsBack").onclick=()=>{$("optionsOverlay").hidden=true;if(game.nursery){game.paused=false;game._refreshNurseryResidents();updateNurseryLabel();}else $("menuOverlay").hidden=false;refreshMeta();};
+$("optionsBack").onclick=()=>{$("optionsOverlay").hidden=true;if(game.nursery){game.paused=false;game._refreshNurseryResidents();if(!instrumentUnlocked(game.player.weaponId,meta.profile))game._selectNurseryInstrument("cornu");updateNurseryLabel();}else $("menuOverlay").hidden=false;refreshMeta();};
 let practiceSelection=false;
 function showStartingWeapons(tutorial=false){
  practiceSelection=tutorial;const panel=$("startingWeaponOverlay");panel.querySelector("h1").textContent=tutorial?"Choose your tutorial":"Choose your instrument";panel.querySelector("p").textContent=tutorial?"Practice with a living instrument and learn its attacks, sequence, DNA adaptations and guardian battle. Practice does not earn permanent rewards.":"Choose a living instrument. Each evolves through attack components and guardian metamorphoses.";$("startingWeaponRandom").textContent=tutorial?"Practice Cornu":"Play Cornu";

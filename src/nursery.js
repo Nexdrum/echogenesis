@@ -1,6 +1,6 @@
 // Safe surface habitat and touchable in-world stations.
 import {THEMES} from "./themes.js";
-import {INSTRUMENTS,sequenceCapacity,sequencePositions,sequencePitchSlot,selectSequencePattern} from "./sequence.js";
+import {INSTRUMENTS,sequenceCapacity,sequencePositions,sequencePitchSlot} from "./sequence.js";
 export const NURSERY_WORLD=1320;
 const C=NURSERY_WORLD/2,TAU=Math.PI*2;
 export const NURSERY_START={x:C,y:765};
@@ -32,7 +32,7 @@ export function restoreNurseryDraft(p,profile,d){
   let used=0;
   for(const i of positions){
    if(i>=16&&oldLimit<32){if(seq[i].enabled&&used<limit)used++;else seq[i].enabled=false;continue;}
-   const q=saved[i];if(!q||typeof q.enabled!=="boolean"||!Number.isFinite(q.pitch))continue;
+   const q=saved[i];if(!q||typeof q.enabled!=="boolean"||!Number.isFinite(q.pitch)){seq[i].enabled=!!seq[i].enabled&&used<limit;if(seq[i].enabled)used++;continue;}
    seq[i].pitch=sequencePitchSlot(q.pitch);seq[i].enabled=q.enabled&&used<limit;seq[i].component=null;if(seq[i].enabled)used++;
   }
  }

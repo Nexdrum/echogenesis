@@ -520,6 +520,7 @@ export class Game {
     this.foods = []; this.critters = []; this.particles = []; this.floaters = [];
     this.ambientClock=0;this.habitat=buildHabitat(z,this.world);this.hazards=[];this.swings=[];this.motes = [];
     for (let i = 0; i < 130; i++) this.motes.push({ ...randomArenaPoint(this.world), s: rand(1, 3), p: rand(0, 9), z: rand(0.2, 0.6) });
+    if(this.nursery){this.gates=[];this.mawRupture=null;this.breach=null;return;}
     const foodN = ambientFoodTarget(z);
     for (let i = 0; i < foodN; i++) this.foods.push(this._mkFood(true));
     // starter cluster so the first seconds feel rewarding (flow-like)
