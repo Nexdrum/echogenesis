@@ -24,6 +24,9 @@ export function drawBreach(c,b,time,hue){
   c.fillStyle="hsl("+hue+" 14% "+(23+hash(i+11)*14)+"%)";c.strokeStyle="hsl("+hue+" 19% 47%)";c.lineWidth=2.2;c.beginPath();
   for(let j=0;j<7;j++){const t=j*TAU/7,rr=r*(.75+hash(i*9+j)*.42);if(!j)c.moveTo(Math.cos(t)*rr,Math.sin(t)*rr);else c.lineTo(Math.cos(t)*rr,Math.sin(t)*rr);}c.closePath();c.fill();c.stroke();c.restore();
  }
+ // On the first victory the rocks break, but the deeper passage remains
+ // sealed by a second membrane until the existing eligibility requirement.
+ if(b.opened&&!b.eligible){c.globalAlpha=open*.9;c.fillStyle="hsl("+hue+" 20% 14%)";c.strokeStyle="hsl("+hue+" 32% 44%)";c.lineWidth=3;c.beginPath();c.ellipse(125,0,24,W*.64,0,0,TAU);c.fill();c.stroke();for(let i=-2;i<=2;i++){c.beginPath();c.moveTo(120,i*W*.22);c.quadraticCurveTo(143,0,120,-i*W*.22);c.stroke();}}
  if(open>.01&&b.eligible){
   for(let i=0;i<12;i++){const u=((time*.32+i/12)%1+1)%1;c.globalAlpha=open*Math.sin(Math.PI*u)*.66;c.fillStyle="hsl("+hue+" 70% 72%)";c.beginPath();c.ellipse(-65+u*280,Math.sin(i*2.4+u*2)*W*.42,2.4+u*3,1.3,0,0,TAU);c.fill();}
  }
