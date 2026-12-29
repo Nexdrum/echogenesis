@@ -290,6 +290,7 @@ export function drawVoxPlayer(c,p,st,time,theme){
   const edge=edges[side];drawLivingThemeTissue(c,theme,(u,v)=>{const at=(.18+.34*patch+.23*u)*segments,i=Math.floor(at),t=at-i,a=points[i],b=points[i+1],e=edge[i],f=edge[i+1],k=.24+.60*v;
    const x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,ex=e.x+(f.x-e.x)*t,ey=e.y+(f.y-e.y)*t;return [x+(ex-x)*k,y+(ey-y)*k];},.013);
  }
+ if(p.apexSkin){for(const side of [-1,1]){for(let j=0;j<5;j++){const x=-.36+j*.19;jawCell(side,x,.79,.077,.14,tone(42+j*45,79,.6),tone(100+j*36,94,.95),.022);}jawCell(side,-.15,.48,.29+.06*inflation,.27+.14*inflation,tone(185,83,.25),tone(58,94,.9),.025);}for(const side of [0,1]){const edge=edges[side];for(let j=1;j<edge.length-1;j++){const q=edge[j],prev=edge[j-1];line(prev.x,prev.y,q.x,q.y,tone(48+j*24,88,.8),.018);}}}
  // Visible inner vocal chambers and gill rakers.
  for(const side of [-1,1]){
   jawCell(side,-.15,.48,.26+.055*inflation,.25+.13*inflation,col(60,.17+flash*.17+.10*inflation),col(80,.25+.15*inflation));

@@ -253,6 +253,7 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
   disk(0,0,rr*(.42+.19*G("multi")),col(cyan,87,.48+.38*snare+.22*G("multi")));
   c.restore();
  }
+ if(p.apexSkin){for(let j=0;j<6;j++){const a=j*P_TAU/6;for(let k=0;k<2;k++){c.beginPath();c.arc(0,0,body*(.87+k*.10),a-.23,a+.23);c.strokeStyle=signal(violet+50+j*30+k*60,87,.72,82);c.lineWidth=.027;c.stroke();}const x=Math.cos(a)*body*.79,y=Math.sin(a)*body*.79;disk(x,y,.046,signal(cyan+j*30,94,.88,84));}for(const points of flagella)for(let j=2;j<points.length;j+=2){const q=points[j],prev=points[j-1];c.beginPath();c.moveTo(prev.x,prev.y);c.lineTo(q.x,q.y);c.strokeStyle=signal(cyan+j*18,86,.66,80);c.lineWidth=.026;c.stroke();disk(q.x,q.y,.027,signal(violet+j*24,94,.8,82));}}
  // Six identical patches conform to the bell and pulse with its radius.
  // The filaments use their actual bending centerlines, not static spokes.
  if(theme!=="original"){

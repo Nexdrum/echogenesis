@@ -140,6 +140,7 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
   c.beginPath();c.moveTo(0,-1.16);for(const q of points)c.lineTo(q.x,q.y);c.lineTo(0,1.16);c.closePath();c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+28,.72);c.lineWidth=.037;c.stroke();
   if(tissue.membrane.growth){const g=tissue.membrane.growth;c.beginPath();for(let i=0;i<points.length;i++){const q=points[i],x=q.x*(.94-.14*g);if(i===0)c.moveTo(x,q.y);else c.lineTo(x,q.y);}for(let i=points.length-1;i>=0;i--){const q=points[i];c.lineTo(q.x*.96,q.y);}c.closePath();c.fillStyle=col(h,light+22,.14+.13*g);c.fill();c.strokeStyle=col(h,light+30,.30+.15*g);c.lineWidth=.018;c.stroke();}
  }
+ if(p.apexSkin)for(const points of wings){for(let j=1;j<points.length-1;j+=3){const q=points[j];c.beginPath();c.moveTo(q.x*.36,q.y*.75);c.quadraticCurveTo(q.x*.64,q.y*.84,q.x*.94,q.y);c.strokeStyle=signal(h+42+j*9,85,.65,78);c.lineWidth=.023;c.stroke();disk(q.x*.86,q.y,.041,signal(h+90+j*7,88,.76,82));}}
  // Theme ribs are attached to the moving wing mesh, mirrored over both
  // axes. The string anchors and bow stay exactly where they were.
  if(theme!=="original")for(const points of wings)for(const sy of [-1,1]){
@@ -206,6 +207,7 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  if(G("membrane")){c.beginPath();c.ellipse(0,0,.95-.12*G("membrane"),.99-.12*G("membrane"),0,0,TAU);c.strokeStyle=col(h+12,83,.28+.28*G("membrane"));c.lineWidth=.025;c.stroke();}
  if(st.pierce>0){for(const side of [-1,1])line(0,side*.57,0,side*.88,col(306,84,.65,85),.027);}
  if(st.poison>0||st.slow>0||st.drain>0){for(const sx of [-1,1])for(const sy of [-1,1])disk(sx*.58,sy*.45,.077,col(st.poison>0?115:st.slow>0?195:345,75,.65));}
+ if(p.apexSkin)for(let i=0;i<strings.length;i++){const q=strings[i];if(Number.isFinite(q.y)&&Number.isFinite(q.x1)&&Number.isFinite(q.x2))line(q.x1,q.y,q.x2,q.y,signal(h+60+i*45,93,.8,80),.025);}
  if(p.bioSignals?.hit>0){c.beginPath();c.ellipse(0,0,1.02,1.07,0,0,TAU);c.strokeStyle=col(350,80,p.bioSignals.hit*.7,90);c.lineWidth=.05;c.stroke();}c.restore();
 }
 // Keep at most three persistent voices. Reversals, button releases and

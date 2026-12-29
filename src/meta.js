@@ -40,11 +40,18 @@ export const SLOT_ACHIEVEMENTS=[
 ];
 export const MAX_WEAPON_SLOTS=1+SLOT_ACHIEVEMENTS.length;
 export function weaponSlotCapacity(profile){return Math.min(MAX_WEAPON_SLOTS,1+new Set((profile?.achievements||[]).filter(id=>SLOT_ACHIEVEMENTS.some(a=>a.id===id))).size);}
+export const APEX_IDS=["cornu","arco","polyrhythm","vox"];
+export const ABSOLUTE_ASCENSION={id:"absolute-ascension",name:"Absolute Ascension",desc:"Unlock all four Apex Forms by defeating the Architect at maximum starting pressure."};
+export const DISPLAY_ACHIEVEMENTS=[...SLOT_ACHIEVEMENTS,ABSOLUTE_ASCENSION];
+export const apexUnlocked=(id,profile)=>APEX_IDS.includes(id)&&!!profile?.apexForms?.includes(id);
+export const apexEquipped=(id,profile)=>apexUnlocked(id,profile)&&!!profile?.apexEquipped?.includes(id);
+export const achievementComplete=(id,profile)=>id===ABSOLUTE_ASCENSION.id?APEX_IDS.every(k=>apexUnlocked(k,profile)):!!profile?.achievements?.includes(id);
 const integer=n=>Number.isSafeInteger(n)&&n>=0?n:0;
 export function normalizeProfile(raw){
  raw=raw&&typeof raw==="object"?raw:{};
  const achievements=[...new Set(Array.isArray(raw.achievements)?raw.achievements.filter(id=>SLOT_ACHIEVEMENTS.some(a=>a.id===id)):[])];if(integer(raw.labyrinthWins)>0&&!achievements.includes('labyrinth-victory'))achievements.push('labyrinth-victory');
- return {version:1,labyrinthVisited:raw.labyrinthVisited===true||integer(raw.labyrinthWins)>0||achievements.includes("labyrinth-victory")||!!raw.unlocked?.includes?.("prism")||!!raw.unlocked?.includes?.("gravity"),achievements,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
+ const apexForms=APEX_IDS.filter(id=>raw.apexForms?.includes?.(id)),equipped=Array.isArray(raw.apexEquipped)?raw.apexEquipped:apexForms;
+ return {version:1,apexForms,apexEquipped:apexForms.filter(id=>equipped.includes(id)),labyrinthVisited:raw.labyrinthVisited===true||integer(raw.labyrinthWins)>0||achievements.includes("labyrinth-victory")||!!raw.unlocked?.includes?.("prism")||!!raw.unlocked?.includes?.("gravity"),achievements,superDNA:integer(raw.superDNA),wins:integer(raw.wins),guardians:integer(raw.guardians),labyrinthWins:integer(raw.labyrinthWins),unlocked:[...new Set(Array.isArray(raw.unlocked)?raw.unlocked.filter(id=>META_CATALOG.some(x=>x.id===id)):[])]};
 }
 export const hardModeUnlocked=profile=>META_CATALOG.filter(x=>!x.hardReward&&x.kind!=="character"&&x.kind!=="sequencer"&&x.id!=="hemorrhage").every(x=>profile?.unlocked?.includes(x.id));
 export function voxUnlocked(profile){return SLOT_ACHIEVEMENTS.every(a=>profile?.achievements?.includes(a.id));}
@@ -59,6 +66,7 @@ export function parseBackup(text){
  if(raw.unlocked.some(id=>!META_CATALOG.some(x=>x.id===id)))return null;
  if(raw.labyrinthVisited!==undefined&&typeof raw.labyrinthVisited!=="boolean")return null;
  if(raw.achievements!==undefined&&(!Array.isArray(raw.achievements)||raw.achievements.some(id=>!SLOT_ACHIEVEMENTS.some(a=>a.id===id))))return null;
+ for(const k of ["apexForms","apexEquipped"])if(raw[k]!==undefined&&(!Array.isArray(raw[k])||raw[k].some(id=>!APEX_IDS.includes(id))))return null;
  return normalizeProfile(raw);
 }
 export class MetaProgress{
@@ -70,6 +78,8 @@ export class MetaProgress{
  victory(){this.profile.wins++;this.save();}
  visitLabyrinth(){if(this.profile.labyrinthVisited)return false;this.profile.labyrinthVisited=true;this.save();return true;}
  labyrinthVictory(hard=false){this.profile.labyrinthVisited=true;this.profile.labyrinthWins++;if(hard&&hardModeUnlocked(this.profile)&&!this.profile.unlocked.includes("polyrhythm"))this.profile.unlocked.push("polyrhythm");this.achievement('labyrinth-victory');this.save();}
+ unlockApex(id,tier){if(tier<6||!APEX_IDS.includes(id)||apexUnlocked(id,this.profile))return false;this.profile.apexForms??=[];this.profile.apexEquipped??=[];this.profile.apexForms.push(id);this.profile.apexEquipped.push(id);this.save();return true;}
+ toggleApex(id){if(!apexUnlocked(id,this.profile))return false;const old=[...(this.profile.apexEquipped||[])];this.profile.apexEquipped=old.includes(id)?old.filter(k=>k!==id):[...old,id];if(!this.save()){this.profile.apexEquipped=old;return false;}return true;}
  achievement(id){if(!SLOT_ACHIEVEMENTS.some(a=>a.id===id)||this.profile.achievements.includes(id))return false;this.profile.achievements.push(id);if(id==="labyrinth-victory")this.profile.labyrinthVisited=true;this.save();return true;}
  purchase(id){const item=META_CATALOG.find(x=>x.id===id);if(!item||item.secret||item.retired||this.profile.unlocked.includes(id)||(item.requires&&!this.profile.unlocked.includes(item.requires))||this.profile.superDNA<item.cost)return false;
   const old=normalizeProfile(this.profile);this.profile.superDNA-=item.cost;this.profile.unlocked.push(id);if(!this.save()){this.profile=old;return false;}return true;}

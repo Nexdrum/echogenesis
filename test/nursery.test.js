@@ -65,3 +65,5 @@ test("garden colonies stay outside room, entrance and travel clearances; drawing
  for(const time of [0,.4,8,47])for(const hue of [28,172,320])drawSanctuaryGarden(c,time,hue,{x:1295,y:1600},700,900);
  assert.equal(depth,0);assert.ok(ops>0&&ops<50000);
 });
+
+test("unlocked Apex controls are separate from inhabiting a specimen",()=>{const r=NURSERY_RESIDENTS.find(q=>q.id==="cornu"),p={...ORGANISM_ROOM.plate,weaponId:"cornu"};assert.deepEqual(nurseryAction(p,r.x,r.y+70,()=>true,8,null,id=>id==="cornu"),{kind:"apex",id:"cornu"});assert.equal(nurseryAction(p,r.x,r.y+70,()=>true,8),null);});

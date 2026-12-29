@@ -9,7 +9,7 @@ import {ARCO_PAD_IDS,normalizeArcoLayout,loadArcoLayout,saveArcoLayout} from "./
 import { FluxMusic, ZONE_SCORES } from "./audio.js";
 import {INSTRUMENTS,COMPONENTS,sequenceCapacity,sequencePositions,selectSequencePattern,syncSequenceUnlocks,initializeSequence,canEnableSequenceNote,toggleSequenceNote,describeComponent,swapNotes,SEQUENCE_PITCH_CHOICES,sequencePitchSlot,sequenceDegree} from "./sequence.js";
 import { Game, WEAPONS, startingWeapons, DEPTH_SPECIES } from "./game.js";
-import { MetaProgress, hardModeUnlocked, instrumentUnlocked, META_CATALOG, SLOT_ACHIEVEMENTS, parseBackup, weaponSlotCapacity, MAX_WEAPON_SLOTS } from "./meta.js";
+import { MetaProgress, hardModeUnlocked, instrumentUnlocked, META_CATALOG, SLOT_ACHIEVEMENTS, parseBackup, weaponSlotCapacity, MAX_WEAPON_SLOTS, DISPLAY_ACHIEVEMENTS, achievementComplete } from "./meta.js";
 import { TwinStickControls, bindChoiceButton } from "./input.js";
 import { GameOptions, THEMES, resolveTheme } from "./themes.js";
 import { MODULATION_LABELS } from "./theme-modulation.js";
@@ -132,7 +132,7 @@ const ui = {
   nurseryEnteredDepth(){setNurseryUI(false);lastLoadout="";},
   nurseryTravelDone(){resetSteering();},
   nurseryArrived(){setNurseryUI(true);resetSteering();},
-  labyrinthWin(stats){/* Save the completed lineage even if the app closes during credits. */const next={...game,nursery:true,labyrinth:null,expeditionReturn:{nextZone:0,final:false},ngPlus:(game.ngPlus||0)+1};writeExpedition(storage,next);$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" residents defeated · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
+  labyrinthWin(stats){/* Save the completed lineage even if the app closes during credits. */const next={...game,nursery:true,labyrinth:null,expeditionReturn:{nextZone:0,final:false},ngPlus:Math.min(6,(game.ngPlus||0)+1)};writeExpedition(storage,next);$("weaponSlots").hidden=true;resetSteering();$("labWinStats").textContent=stats.rooms+" residents defeated · "+stats.discoveries+" hidden passages · "+stats.superDNA+" Super DNA this run"+(stats.apex?" · Apex Form earned":"")+(game.hard?(game.mode==="arco"?" · Arco conquered!":" · Pulsus conquered!"):"");$("labWinOverlay").hidden=false;$("labWinOverlay").querySelector(".panel").scrollTop=0;playStudioCue(music,"credits");},
 };
 
 const game = new Game(canvas, music, ui, meta);
@@ -434,7 +434,7 @@ function handleSanctuaryInteraction(item,point){
  if(id==="measure"){p.secondMeasureEnabled=p.secondMeasureEnabled===false;save();refreshPreview();return;}
  if(id==="preview"){if(music.sequencePreview)stopSequencePreview();else try{music.ensure();if(music.muted)toggleMute();music.startSequencePreview(p,profile);}catch{}return;}
  if(id.startsWith("archive:")){s.archiveTab=id.slice(8);s.archivePage=0;s.archiveItem=null;return;}
- if(id==="archive-prev"||id==="archive-next"){const list=s.archiveTab==="unlocks"?META_CATALOG.filter(x=>!x.hardReward&&!x.retired):SLOT_ACHIEVEMENTS;s.archivePage=Math.max(0,Math.min(Math.ceil(list.length/6)-1,s.archivePage+(id==="archive-next"?1:-1)));s.archiveItem=null;return;}
+ if(id==="archive-prev"||id==="archive-next"){const list=s.archiveTab==="unlocks"?META_CATALOG.filter(x=>!x.hardReward&&!x.retired):DISPLAY_ACHIEVEMENTS;s.archivePage=Math.max(0,Math.min(Math.ceil(list.length/6)-1,s.archivePage+(id==="archive-next"?1:-1)));s.archiveItem=null;return;}
  if(id.startsWith("archive-item:")){s.archiveItem=id.slice(13);return;}
  if(id.startsWith("purchase:")){const old=sequenceCapacity(profile);if(meta.purchase(id.slice(9))){syncSequenceUnlocks(p,meta.profile);if(old<16&&sequenceCapacity(meta.profile)>=16)selectSequencePattern(p,meta.profile,2);save();refreshMeta();game._refreshNurseryResidents();}return;}
  if(id.startsWith("options:")){s.optionPage=id.slice(8);s.pad=null;s.status="";s.backupPending=null;s.finishConfirm=false;return;}

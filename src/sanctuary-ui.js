@@ -1,7 +1,7 @@
 // Diegetic interface cells: one geometry source for drawing and touch.
 import {THEMES} from "./themes.js";
 import {chamberSafeHalfWidth} from "./sanctuary.js";
-import {META_CATALOG,SLOT_ACHIEVEMENTS} from "./meta.js";
+import {META_CATALOG,SLOT_ACHIEVEMENTS,DISPLAY_ACHIEVEMENTS,achievementComplete} from "./meta.js";
 import {sequenceCapacity,sequenceDegree,sequencePositions,describeComponent,canEnableSequenceNote,newComponent,fuseComponents} from "./sequence.js";
 export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:"",backupPending:null,evolutionTab:"passive",evolutionPage:0,evolutionItem:null,musicTab:"themes",attackPage:0,attackItem:null,finishConfirm:false,rebirthConfirm:false};}
 const cell=(id,label,x,y,w,h,extra={})=>({id,label,x,y,w,h,...extra});
@@ -36,10 +36,10 @@ export function chamberInterface(room,p,profile,state,settings={}){
   if(limit>=16)add("pattern","Pattern "+(p.sequencePattern||1),-154,150,132,34);
   if(limit===32){add("bar","Measure "+(bar+1),0,150,130,34);add("measure",p.secondMeasureEnabled===false?"M2 off":"M2 on",148,150,128,34);}
  }else if(room.id==="archive"){
-  text((profile.superDNA||0)+" Super DNA · "+(profile.achievements?.length||0)+"/"+SLOT_ACHIEVEMENTS.length+" achievements",0,-132,18,null,24);
+  text((profile.superDNA||0)+" Super DNA · "+DISPLAY_ACHIEVEMENTS.filter(q=>achievementComplete(q.id,profile)).length+"/"+DISPLAY_ACHIEVEMENTS.length+" achievements",0,-132,18,null,24);
   add("archive:unlocks","Unlocks",-103,-97,170,36,{selected:o.archiveTab==="unlocks"});add("archive:achievements","Achievements",103,-97,170,36,{selected:o.archiveTab==="achievements"});
-  const list=o.archiveTab==="unlocks"?META_CATALOG.filter(q=>!q.hardReward&&!q.retired):SLOT_ACHIEVEMENTS,page=clamp(o.archivePage,0,Math.max(0,Math.ceil(list.length/6)-1)),chosen=list.find(q=>q.id===o.archiveItem);
-  list.slice(page*6,page*6+6).forEach((q,j)=>{const owned=o.archiveTab==="unlocks"?profile.unlocked?.includes(q.id):profile.achievements?.includes(q.id);const locked=q.secret||q.requires&&!profile.unlocked?.includes(q.requires);add("archive-item:"+q.id,q.name.replace("Flawless · ",""),(j%2-.5)*192,-49+Math.floor(j/2)*48,182,44,{selected:o.archiveItem===q.id,enabled:owned,sub:owned?"Complete":o.archiveTab==="achievements"?"Unfulfilled":locked?"Locked":q.cost+" DNA"});});
+  const list=o.archiveTab==="unlocks"?META_CATALOG.filter(q=>!q.hardReward&&!q.retired):DISPLAY_ACHIEVEMENTS,page=clamp(o.archivePage,0,Math.max(0,Math.ceil(list.length/6)-1)),chosen=list.find(q=>q.id===o.archiveItem);
+  list.slice(page*6,page*6+6).forEach((q,j)=>{const owned=o.archiveTab==="unlocks"?profile.unlocked?.includes(q.id):achievementComplete(q.id,profile);const locked=q.secret||q.requires&&!profile.unlocked?.includes(q.requires);add("archive-item:"+q.id,q.name.replace("Flawless · ",""),(j%2-.5)*192,-49+Math.floor(j/2)*48,182,44,{selected:o.archiveItem===q.id,enabled:owned,sub:owned?"Complete":o.archiveTab==="achievements"?"Unfulfilled":locked?"Locked":q.cost+" DNA"});});
   add("archive-prev","‹",-165,96,62,34);text((page+1)+"/"+Math.ceil(list.length/6),-104,96,17,48,26);add("archive-next","›",-44,96,62,34);
   if(chosen&&o.archiveTab==="unlocks"){const owned=profile.unlocked?.includes(chosen.id),locked=chosen.secret||chosen.requires&&!profile.unlocked?.includes(chosen.requires);add("purchase:"+chosen.id,owned?"Unlocked":locked?"Locked":"Buy · "+chosen.cost,110,96,170,34,{disabled:owned||locked||profile.superDNA<chosen.cost});}
   if(chosen)text(chosen.desc,0,135,15,null,35);

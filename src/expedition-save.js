@@ -35,7 +35,7 @@ export function parseExpedition(raw){
  const synergies=Array.isArray(v.synergies)?v.synergies.filter(q=>typeof q==="string"&&q.length<100).slice(0,50):[];
  const history=Array.isArray(v.componentHistory)?[...new Set(v.componentHistory.filter(q=>componentIds.has(q)))]:[];
  const secretCredits={};for(const id of componentIds){const n=integer(v.secretCredits?.[id]);if(n)secretCredits[id]=n;}
- return {...v,ngPlus:integer(v.ngPlus),maze,stats,patterns,synergies,componentHistory:history,secretCredits,measure:[v.measure?.[0]!==false,v.measure?.[1]!==false],credits:integer(v.credits),formCredits:integer(v.formCredits),runSuperDNA:integer(v.runSuperDNA),eatenMass:finite(v.eatenMass),maxCombo:integer(v.maxCombo),time:finite(v.time),runRecord:{peakPressure:Math.min(6,finite(v.runRecord?.peakPressure)),maxPressureSeconds:finite(v.runRecord?.maxPressureSeconds),startedAtZero:v.runRecord?.startedAtZero===true}};
+ return {...v,ngPlus:Math.min(6,integer(v.ngPlus)),maze,stats,patterns,synergies,componentHistory:history,secretCredits,measure:[v.measure?.[0]!==false,v.measure?.[1]!==false],credits:integer(v.credits),formCredits:integer(v.formCredits),runSuperDNA:integer(v.runSuperDNA),eatenMass:finite(v.eatenMass),maxCombo:integer(v.maxCombo),time:finite(v.time),runRecord:{peakPressure:Math.min(6,finite(v.runRecord?.peakPressure)),maxPressureSeconds:finite(v.runRecord?.maxPressureSeconds),startedAtZero:v.runRecord?.startedAtZero===true}};
 }
 export function restoreExpeditionPlayer(p,v,profile,passives){
  const byId=new Map(passives.map(q=>[q.id,q])),levels={},mastered=new Set(),mutations=[];
