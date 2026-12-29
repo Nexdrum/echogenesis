@@ -188,7 +188,7 @@ music.onPluck = (label) => {
 };
 
 // Floating sticks: left movement, right aim/fire, independent pointer capture.
-const canPlay=()=>game.running&&!game.hatch&&!game.deathTransition&&!game.nurseryEditing&&!game.descent&&!game.paused&&!game.pendingEvolve&&!game.over&&(!game.won||game.postAscension);
+const canPlay=()=>game.running&&!game.channelTravel&&!game.hatch&&!game.deathTransition&&!game.nurseryEditing&&!game.descent&&!game.paused&&!game.pendingEvolve&&!game.over&&(!game.won||game.postAscension);
 const controls=new TwinStickControls({
  move(x,y){game.setMoveVector(x,y);music.setMoveMod(x,y,Math.hypot(x,y)>.01);},
  stopMove(){game.releaseSteering();music.setMoveMod(0,0,false);},
@@ -237,7 +237,7 @@ function toggleMute() {
   if (!m) ui.toast("Everyday-shooter rule: <b>eating = guitar</b>. Feast to build the track.");
 }
 function togglePause() {
-  if(!$("sequenceOverlay").hidden||game.descent)return;
+  if(!$("sequenceOverlay").hidden||game.descent||game.channelTravel)return;
   if(game.nursery){resetSteering();stopSequencePreview();return;}
   if (!game.running || game.over || (game.won&&!game.postAscension) || game.pendingEvolve) return;
   game.paused = !game.paused;resetSteering();music.setBossTell(0);
@@ -499,7 +499,7 @@ function setNurseryUI(active,travel=false){
  syncBiologicalUI();document.documentElement.classList.toggle("nursery-active",active);document.documentElement.classList.remove("nursery-editing");$("nurseryBar").hidden=true;
  if(active){$("menuOverlay").hidden=true;$("weaponSlots").hidden=true;$("labMap").hidden=true;updateNurseryLabel();}
 }
-function saveSanctuaryCheckpoint(){if(!game.nursery||game.hatch||game.descent||game.over||game.debug||game.tutorial)return false;if(!game.expeditionReturn)return ui.saveNurseryDraft(game.player);return writeExpedition(storage,game);}
+function saveSanctuaryCheckpoint(){if(!game.nursery||game.channelTravel||game.hatch||game.descent||game.over||game.debug||game.tutorial)return false;if(!game.expeditionReturn)return ui.saveNurseryDraft(game.player);return writeExpedition(storage,game);}
 window.__saveSanctuaryCheckpoint=saveSanctuaryCheckpoint;
 addEventListener("pagehide",()=>{if(game.nursery)saveSanctuaryCheckpoint();});
 function enterNursery(transit=null){

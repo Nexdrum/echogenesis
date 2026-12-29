@@ -19,7 +19,7 @@ export function channelProgress(q){const u=clamp(q.age/q.duration);return {u,cov
 export function captureMaze(lab,critters,foods,channelId){
  const residents=critters.filter(e=>e.labResident&&e.mass>0&&!e.architect&&e.residentId!=null).map(e=>({id:e.residentId,x:e.x,y:e.y,hp:e.hp,maxHp:e.maxHp,mass:e.mass,r:e.r,face:finite(e.face)}));
  const a=critters.find(e=>e.architect&&e.mass>0);
- return {seed:lab.seed,channelId,defeated:[...lab.defeated],visited:lab.rooms.filter(r=>r.visited).map(r=>r.id),claimed:lab.rooms.filter(r=>r.claimed).map(r=>r.id),tiles:[...lab.visitedTiles],residents,architect:a?{phase:a.labPhase,hp:a.hp,x:a.x,y:a.y,face:finite(a.face)}:null,foods:foods.filter(f=>Number.isFinite(f.x)&&Number.isFinite(f.y)&&Number.isFinite(f.mass)&&f.mass>0).slice(0,2000).map(f=>({x:f.x,y:f.y,mass:f.mass,r:finite(f.r,3),hue:finite(f.hue,.4),dna:finite(f.dna),superDNA:finite(f.superDNA),born:finite(f.born)}))};
+ return {seed:lab.seed,channelId,defeated:[...lab.defeated],visited:lab.rooms.filter(r=>r.visited).map(r=>r.id),claimed:lab.rooms.filter(r=>r.claimed).map(r=>r.id),tiles:[...lab.visitedTiles],residents,architect:a?{phase:a.labPhase,hp:a.hp,x:a.x,y:a.y,face:finite(a.face)}:null,foods:foods.filter(f=>Number.isFinite(f.x)&&Number.isFinite(f.y)&&Number.isFinite(f.mass)&&f.mass>0).slice(0,2000).map(f=>({x:f.x,y:f.y,mass:f.mass,r:finite(f.r,3),hue:finite(f.hue,.4),vx:finite(f.vx),vy:finite(f.vy),pulse:finite(f.pulse),wob:finite(f.wob),energyScale:finite(f.energyScale,1),ambient:!!f.ambient,born:finite(f.born)}))};
 }
 export function validateMazeCheckpoint(v){
  if(!v||!Number.isInteger(v.seed)||v.seed<0||v.seed>4294967295||!Number.isInteger(v.channelId)||!Array.isArray(v.defeated)||!Array.isArray(v.visited)||!Array.isArray(v.claimed)||!Array.isArray(v.tiles)||!Array.isArray(v.residents)||!Array.isArray(v.foods)||v.foods.length>2000)return null;
@@ -29,7 +29,7 @@ export function validateMazeCheckpoint(v){
  for(const id of v.defeated)recordResident(lab,id);openMazeGate(lab);
  if(v.residents.length!==5-v.defeated.length||!validIds(v.residents.map(q=>q?.id),5)||v.residents.some(q=>v.defeated.includes(q.id)||![q.x,q.y,q.hp,q.maxHp,q.mass,q.r,q.face].every(Number.isFinite)||q.hp<=0||q.hp>q.maxHp||q.maxHp>200000||q.mass<=0||q.mass>10000||q.r<=0||q.r>250||!mazeContains(lab.maze,q.x,q.y)))return null;
  const a=v.architect;if(!a||!Number.isInteger(a.phase)||a.phase<0||a.phase>2||![a.hp,a.x,a.y,a.face].every(Number.isFinite)||a.hp<=0||a.hp>[240000,320000,440000][a.phase]||(!lab.maze.open&&a.phase!==0))return null;
- if(v.foods.some(f=>!f||![f.x,f.y,f.mass,f.r,f.hue,f.dna,f.superDNA,f.born].every(Number.isFinite)||f.mass<=0||f.mass>100000||f.r<0||f.r>200))return null;
+ if(v.foods.some(f=>!f||![f.x,f.y,f.mass,f.r,f.hue,f.vx,f.vy,f.pulse,f.wob,f.energyScale,f.born].every(Number.isFinite)||f.mass<=0||f.mass>100000||f.r<0||f.r>200))return null;
  return {seed:v.seed,channelId:v.channelId,defeated:[...v.defeated],visited:[...v.visited],claimed:[...v.claimed],tiles:[...new Set(v.tiles)],residents:v.residents.map(q=>({...q})),architect:{...a},foods:v.foods.map(q=>({...q}))};
 }
 export function restoreMazeProgress(lab,v){
@@ -40,8 +40,8 @@ export function restoreMazeProgress(lab,v){
 export function restoreMazeInhabitants(lab,critters,v){
  const out=critters.filter(e=>e.residentId==null||!lab.defeated.has(e.residentId));
  for(const e of out){
-  if(e.architect){const a=v.architect;Object.assign(e,mazePoint(lab.maze,a.x,a.y,e.r+8),{labPhase:a.phase,maxHp:e.phaseHp[a.phase],hp:a.hp,face:a.face,mechanic:"Architect · Phase "+["I","II","III"][a.phase]});}
-  else if(e.residentId!=null){const a=v.residents.find(q=>q.id===e.residentId);if(a)Object.assign(e,a,{...mazePoint(lab.maze,a.x,a.y,a.r+8),residentId:a.id});}
+  if(e.architect){const a=v.architect;Object.assign(e,lab.maze.open?mazePoint(lab.maze,a.x,a.y,e.r+8):lab.rooms[lab.boss].center,{labPhase:a.phase,maxHp:e.phaseHp[a.phase],hp:a.hp,face:a.face,mechanic:"Architect · Phase "+["I","II","III"][a.phase]});}
+  else if(e.residentId!=null){const a=v.residents.find(q=>q.id===e.residentId);if(a)Object.assign(e,{...mazePoint(lab.maze,a.x,a.y,a.r+8),hp:a.hp,maxHp:a.maxHp,mass:a.mass,r:a.r,face:a.face,residentId:a.id});}
  }
  return out;
 }
