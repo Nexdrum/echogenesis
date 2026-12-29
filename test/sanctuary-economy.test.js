@@ -43,7 +43,7 @@ test("completed Labyrinth returns an evolved lineage to Depth 1 without rebirth"
 
 test("Architect victory freezes combat, checkpoints immediately and delays credits exactly once",()=>{
  const {g,p}=economyFixture();g.nursery=false;g.zone=7;g.labyrinth={bossDefeated:true,finished:false,cleared:5,discovered:2};g.won=false;g.endingShown=false;
- let credits=0,saves=0,bursts=0;g.ui.labyrinthWin=()=>credits++;g.ui.labyrinthVictoryCheckpoint=()=>saves++;g.music.architectRupture=()=>bursts++;
+ let credits=0,saves=0,bursts=0;g.ui.labyrinthWin=()=>credits++;g.ui.labyrinthVictoryCheckpoint=()=>saves++;g.music=new Proxy({architectRupture:()=>bursts++},{get:(o,k)=>o[k]||(()=>{})});
  const e={x:p.x+120,y:p.y,r:124,mass:0,architect:true};assert.ok(g._beginArchitectFinale(e));assert.equal(g._beginArchitectFinale(e),false);assert.equal(saves,1);assert.equal(g.won,true);assert.equal(g._damagePlayer(999,p.x,p.y),false);
  for(let i=0;i<80;i++)g._step(.05);assert.equal(credits,0);assert.equal(bursts,1);assert.equal(g.labyrinth.finished,false);for(let i=0;i<20;i++)g._step(.05);assert.equal(credits,1);assert.equal(g.labyrinth.finished,true);g._step(1);assert.equal(credits,1);
 });
