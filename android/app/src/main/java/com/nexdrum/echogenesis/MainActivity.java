@@ -1,6 +1,13 @@
 package com.nexdrum.echogenesis;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.webkit.JavascriptInterface;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONObject;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
@@ -15,6 +22,29 @@ import java.io.ByteArrayInputStream;
 
 public final class MainActivity extends Activity {
     private WebView web;
+    private static final int EXPORT_BACKUP=7201, IMPORT_BACKUP=7202, MAX_BACKUP=1024*1024;
+    private String pendingBackup;
+    private void backupResult(String kind,String value) {
+        if(web!=null)web.evaluateJavascript("window.__sanctuaryBackupResult?.("+JSONObject.quote(kind)+","+JSONObject.quote(value)+")",null);
+    }
+    public final class BackupBridge {
+        @JavascriptInterface public void exportFile(String value) {
+            if(value==null||value.length()>MAX_BACKUP)return;
+            runOnUiThread(()->{try{pendingBackup=value;Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,"echogenesis-progression.json");startActivityForResult(intent,EXPORT_BACKUP);}catch(Exception ex){pendingBackup=null;backupResult("status","Export unavailable");}});
+        }
+        @JavascriptInterface public void importFile() {
+            runOnUiThread(()->{try{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("*/*");startActivityForResult(intent,IMPORT_BACKUP);}catch(Exception ex){backupResult("status","Restore unavailable");}});
+        }
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=EXPORT_BACKUP&&requestCode!=IMPORT_BACKUP)return;
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null){pendingBackup=null;backupResult("status","Canceled");return;}
+        try {
+            if(requestCode==EXPORT_BACKUP){String value=pendingBackup;pendingBackup=null;if(value==null)throw new IllegalStateException();try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){if(out==null)throw new IllegalStateException();out.write(value.getBytes(StandardCharsets.UTF_8));}backupResult("status","Backup exported");}
+            else {try(InputStream in=getContentResolver().openInputStream(data.getData()); ByteArrayOutputStream bytes=new ByteArrayOutputStream()){if(in==null)throw new IllegalStateException();byte[] chunk=new byte[4096];int n;while((n=in.read(chunk))!=-1){if(bytes.size()+n>MAX_BACKUP)throw new IllegalArgumentException("Backup too large");bytes.write(chunk,0,n);}backupResult("import",new String(bytes.toByteArray(),StandardCharsets.UTF_8));}}
+        }catch(Exception ex){pendingBackup=null;backupResult("status","Backup transfer failed");}
+    }
     private void immersive() {
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN |
@@ -46,6 +76,7 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new BackupBridge(),"EchogenesisBackup");
         setContentView(web);
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
     }

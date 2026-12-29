@@ -2,7 +2,7 @@
 import {THEMES} from "./themes.js";
 import {META_CATALOG,SLOT_ACHIEVEMENTS} from "./meta.js";
 import {sequenceCapacity,sequenceDegree,sequencePositions,describeComponent,SEQUENCE_PITCH_CHOICES} from "./sequence.js";
-export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:""};}
+export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:"",backupPending:null};}
 const cell=(id,label,x,y,w,h,extra={})=>({id,label,x,y,w,h,...extra});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function chamberInterface(room,p,profile,state,settings={}){
@@ -36,7 +36,7 @@ export function chamberInterface(room,p,profile,state,settings={}){
    add("debug","Debug arena",0,101,170,40);
   }else if(o.optionPage==="save"){
    text("Permanent progression",0,-56,20);add("backup-export","Export backup",-99,-8,184,50);add("backup-import","Restore backup",99,-8,184,50);text("Backup file · saved on this device",0,40,17);
-   if(o.status)text(o.status,0,100,16);
+   if(o.backupPending){add("backup-confirm","Replace progress",-99,86,184,45);add("backup-cancel","Cancel",99,86,184,45);}if(o.status)text(o.status,0,137,16);
   }else{
    const kind=o.optionPage,layout=settings.layouts?.[kind]?.[o.orientation],ids=kind==="pads"?["kick","snare"]:["low","mid","high"],box={x:x-105,y:y-34,w:190,h:124};
    add("orientation",o.orientation,115,-63,135,40);
@@ -66,7 +66,7 @@ export function drawChamberInterface(c,room,model,hue,light){
   c.beginPath();c.roundRect(q.x-q.w/2,q.y-q.h/2,q.w,q.h,Math.min(18,q.h*.38));c.fill();c.stroke();
   if(q.slider!==undefined){const left=q.x-q.w/2+9;c.fillStyle=ink(65,.65);c.beginPath();c.roundRect(left,q.y-5,Math.max(1,(q.w-18)*q.slider),10,5);c.fill();c.fillStyle=ink(90);c.beginPath();c.arc(left+(q.w-18)*q.slider,q.y,9,0,Math.PI*2);c.fill();continue;}
   c.fillStyle=ink(q.disabled?65:94,q.disabled?.55:1);
-  const size=q.id.startsWith("note:")?15:q.w<80?17:18;wrapped(c,q.label,q.x,q.y+(q.sub?-6:0),q.w-8,size);
+  const size=q.id.startsWith("note:")?19:q.w<80?17:20;wrapped(c,q.label,q.x,q.y+(q.sub?-6:0),q.w-8,size);
   if(q.sub){c.fillStyle=ink(74,.95);wrapped(c,q.sub,q.x,q.y+12,q.w-8,12);}
  }
  for(const l of model.labels){c.fillStyle=ink(88,.95);wrapped(c,l.label,l.x,l.y,room.w-90,l.size);}
