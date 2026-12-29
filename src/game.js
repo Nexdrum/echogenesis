@@ -1,4 +1,4 @@
-import {drawEnemyHitEffects,markEnemyHit,pressureTankHP,pressureTankLimit,advancePressureTank} from "./enemy-effects.js";
+import {drawEnemyHitEffects,markEnemyHit,pressureTankHP,pressureTankLimit,advancePressureTank,PRESSURE_TANKS,pressureTankContact,pressureTankReach,pressureTankAttack,drawPressureTankTell,splitBroodmass,canHitEnemy} from "./enemy-effects.js";
 import {VOX_WEAPON,newVoxState,setVoxShape,voxCanSwallow,voxHeal,leaveVoxPrey,updateVoxPrey,advanceVoxMotion,advanceVoxTail,advanceVoxFins,resetVoxTail,advanceVoxBreath,fireVox,updateVoxWaves,drawVoxWaves,drawVoxPlayer} from "./vox.js";
 import {CORNU_WEAPON,COMPONENTS,initializeSequence,sequenceCapacity,sequencePositions,syncSequenceUnlocks,placeComponent,componentForEntry,componentImpact,fireCornu,instrumentBeatStats,drawComponentEffect,drawDirectionalWave} from "./sequence.js";
 import {ARCO_WEAPON,newArcoState,advanceArco,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,drawArcoWaves,drawArcoPlayer} from "./arco.js";
@@ -423,7 +423,7 @@ export class Game {
     }
     const comp = [
       ["grazer", z===7?0:Math.max(2,Math.round((10+z*2)*[1,.8,.65,.5,.35,.2,.1,0][z]))],
-      ["pressuretank",z>=4?2:1],
+      ["pressuretank",1],["sporebastion",z>=1?1:0],["pulsemaw",z>=4?1:0],["broodmass",z>=5?1:0],
       [DEPTH_SPECIES[z].id,3+Math.floor(z/2)],
       ["hunter", 9 + z * 3-Math.floor(z/2)],
       ["lancer", z >= 1 ? Math.min(18, z + 4) : 0],
@@ -432,7 +432,7 @@ export class Game {
       ["leviathan", z >= 3 ? (z >= 5 ? 2 : 1) : 0],
       ...["skitter","burster","leech","bulwark","harrier","brood","mimic"].map((kind,i)=>[kind,z>=Math.min(5,i)?2+Math.floor(z/2):0]),
     ];
-    for (const [kind, baseN] of comp) {const n=this.hard&&kind!=="grazer"?Math.ceil(baseN*1.25):baseN;
+    for (const [kind, baseN] of comp) {const n=this.hard&&kind!=="grazer"&&!PRESSURE_TANKS[kind]?Math.ceil(baseN*1.25):baseN;
       if (kind === "mite") {
         // mites arrive as a choir pack clustered together
         const cx = rand(this.world * 0.25, this.world * 0.75), cy = rand(this.world * 0.25, this.world * 0.75);
@@ -495,7 +495,7 @@ export class Game {
     else if (kind === "urchin") mass = rand(60, 150 + this.zone * 28);
     else if (kind === "mite") mass = rand(5, 12);
     else if(kind==='leviathan')mass=rand(700,1100+this.zone*60);
-    else if(kind==="pressuretank")mass=550+this.zone*45;
+    else if(PRESSURE_TANKS[kind])mass=550+this.zone*45;
     else mass=({skitter:36,burster:48,leech:52,bulwark:105,harrier:68,brood:140,mimic:74}[kind]||60)+this.zone*9;
     const e = {
       kind, ...spawn, vx: 0, vy: 0,
@@ -514,7 +514,7 @@ export class Game {
     };
     const extra={skitter:[.16,1.05],burster:[.08,1],leech:[.82,.8],bulwark:[.51,1.5],harrier:[.61,.85],brood:[.29,1.2],mimic:[.34,1.3]}[kind];
     if(extra){e.hue=extra[0];e.biteMul=extra[1];e.specialT=rand(1,3);e.thorned=kind==='bulwark';e.aggressive=true;}
-    if(kind==="pressuretank"){e.name="Gravemantle";e.tank=true;e.maxHp=pressureTankHP(this.zone);e.hp=e.maxHp;e.hue=.46;e.biteMul=1.35;e.aggressive=true;}
+    if(PRESSURE_TANKS[kind]){const def=PRESSURE_TANKS[kind];e.name=def.name;e.tank=true;e.maxHp=Math.round(pressureTankHP(this.zone)*def.hp);e.hp=e.maxHp;e.hue=def.hue;e.aggressive=true;e.tankCd=rand(1.4,2.3);e.tankTell=0;}
     const endemic=DEPTH_SPECIES.find(s=>s.id===kind);if(endemic){Object.assign(e,{mass:endemic.mass,hue:endemic.hue,endemic,aggressive:true,specialT:rand(1.5,3),tell:0,biteMul:1.1});}
     this._syncR(e);
     // ensure not spawning on top of player
@@ -584,7 +584,7 @@ export class Game {
   }
   declineSecret(){if(!this.pendingSecret||!this.pendingEvolve)return false;this.pendingSecret=false;this.pendingEvolve=false;this.pendingChoices=null;return true;}
   _weaponHit(e,damage,stats,angle=0){
-    if(e.mass<=0)return;
+    if(!canHitEnemy(e,stats))return;
     const p=this.player,crit=Math.random()<Math.min(1,stats.crit+musicAdaptations(p,this.rhythm).crit);
     let hit=damage*(crit?stats.critMul:1);
     hit*=1+.05*mutationLevel(p,"beatfiber")*(mastery(p,"beatfiber")?2:1)*(this.beatPulse||0);
@@ -804,7 +804,7 @@ export class Game {
     if(this.player.choirUntil>this.time)dmg*=mastery(this.player,'choir')?2:1+.12*(this.player.choir||0);
     if(e.kind==='bulwark')dmg*=.68+.32*bypass;if(e.kind==='prismback'&&e.tell<=0)dmg*=.64+.36*bypass;if(e.labKind==='carapace')dmg*=.48+.52*bypass;
     if(e.boss){if(e.architect&&this.critters.some(c=>c.labKind==="organ"&&c.mass>0))dmg*=.24+.12*bypass;if(e.shellT>0)dmg*=.22+.78*bypass;if(e.recovery>0)dmg*=1.35;const dealt=Math.min(e.hp,dmg);e.hp=Math.max(0,e.hp-dmg);e.flash=1;if(e.hp<=0){if(e.architect&&e.labPhase<2)this._nextArchitectPhase(e);else this._killCritter(e,true);}return dealt;}
-    if(e.tank){const dealt=Math.min(e.hp,Math.max(0,dmg));e.hp=Math.max(0,e.hp-dealt);e.flash=1;e.vx+=kvx*.13;e.vy+=kvy*.13;if(e.hp<=0){if(this.player.weaponId!=="vox"||!leaveVoxPrey(this,e))this._killCritter(e,true);}return dealt;}
+    if(e.tank){const dealt=Math.min(e.hp,Math.max(0,dmg));e.hp=Math.max(0,e.hp-dealt);e.flash=1;e.vx+=kvx*.13;e.vy+=kvy*.13;if(e.hp<=0){splitBroodmass(this,e);if(this.player.weaponId!=="vox"||!leaveVoxPrey(this,e))this._killCritter(e,true);}return dealt;}
     if(e.mass-dmg<=4){const dealt=Math.min(e.mass,dmg);if(this.player.weaponId!=="vox"||!leaveVoxPrey(this,e))this._killCritter(e,true);return dealt;}
     e.mass -= dmg;
     e.flash = 1;
@@ -886,7 +886,8 @@ export class Game {
     pool.push(...['skitter','burster','leech','bulwark','harrier','brood','mimic'].filter((_,i)=>z>=Math.min(5,i)||this.pressure>=5));
     pool.push(DEPTH_SPECIES[z].id,DEPTH_SPECIES[z].id);
     const tanks=this.critters.filter(e=>e.tank&&e.mass>0).length;
-    const kind = tanks<pressureTankLimit(z,this.pressure)&&Math.random()<.12?"pressuretank":pool[Math.floor(Math.random()*pool.length)];
+    const heavyPool=["pressuretank",...(z>=1?["sporebastion"]:[]),...(z>=4?["pulsemaw"]:[]),...(z>=5?["broodmass"]:[])];
+    const kind = tanks<Math.max(pressureTankLimit(z,this.pressure),heavyPool.length)&&Math.random()<.12?heavyPool[Math.floor(Math.random()*heavyPool.length)]:pool[Math.floor(Math.random()*pool.length)];
     const e = this._mkCritter(kind);
     this._placeThreatNearPlayer(e,this.hard);e.aggressive=true;
     // pressure beasts arrive hungry: slightly above the curve
@@ -1304,10 +1305,10 @@ export class Game {
       }
       // All hostile organisms can hurt the player, independent of size.
       if(e.kind!=="grazer"&&e.biteCd<=0){
-        const rr=e.r*(e.boss?.95:.78)+p.r*.65;
+        const rr=e.tank?pressureTankReach(e,p):e.r*(e.boss?.95:.78)+p.r*.65;
         if(dist2(p.x,p.y,e.x,e.y)<rr*rr){
           e.biteCd=.95;
-          const dmg=(e.boss?26+profile.damage*.6:9+this.zone*1.5+profile.damage*(1-(p.gills||0)))*(e.biteMul??1);
+          const dmg=e.tank?pressureTankContact(e,this.zone,profile.damage*(1-(p.gills||0))):(e.boss?26+profile.damage*.6:9+this.zone*1.5+profile.damage*(1-(p.gills||0)))*(e.biteMul??1);
           const hit=this._damagePlayer(dmg,e.x,e.y);
           if(this.over)return;
         }
@@ -1333,7 +1334,7 @@ export class Game {
       s.x+=Math.cos(s.angle)*distance;s.y+=Math.sin(s.angle)*distance;s.remaining-=distance;
       const ray=this.labyrinth?roomRayEnd(this._room(),px,py,s.x,s.y,Math.min(8,s.r)):null;if(ray){s.x=ray.x;s.y=ray.y;}
       let dead=false;const dx=s.x-px,dy=s.y-py,dd=dx*dx+dy*dy||1;
-      const hits=this.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&!s.hit.has(e)&&this._lineClear(px,py,e.x,e.y,0)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
+      const hits=this.critters.filter(e=>canHitEnemy(e,s.stats)&&!s.hit.has(e)&&this._lineClear(px,py,e.x,e.y,0)).map(e=>{const u=clamp(((e.x-px)*dx+(e.y-py)*dy)/dd,0,1);return {e,u,d:dist2(e.x,e.y,px+u*dx,py+u*dy)};}).filter(q=>q.d<(q.e.r*.7+s.r)**2).sort((a,b)=>a.u-b.u);
       for(const {e,u} of hits){s.hit.add(e);if(s.organ==="mortar"||s.organ==="gravity"||s.organ==="echobud"){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}const dealt=this._weaponHit(e,s.dmg,s.stats,s.angle);if(s.organ==="polyrhythm")polyImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(s.organ==="resonator"){if(s.mode==="hemorrhage")resonatorDrain(this,dealt);resonatorImpact(this,{...s,x:px+u*dx,y:py+u*dy},e);if(["rupture","venom","hemorrhage"].includes(s.mode)){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}if(s.pierceLeft--<=0){s.x=px+u*dx;s.y=py+u*dy;dead=true;break;}}
       const wall=!!ray?.wall||!this._inside(s.x,s.y,s.r);if(wall)Object.assign(s,this._point(s.x,s.y,s.r));dead=dead||s.remaining<=.01||wall;
       if(dead){if(s.organ==="resonator"&&!s.hit.size)resonatorImpact(this,s);if(s.organ==="echobud"){this._sporeBurst(s);this.hazards.push({kind:"echo",x:s.x,y:s.y,r:72+s.stats.reach*.10,dmg:s.dmg*.60,stats:s.stats,angle:s.angle,life:1.25,tick:.39,repeats:2});}if(s.organ==="mortar")this._sporeBurst(s);if(s.organ==="gravity")this.hazards.push({kind:"gravity",x:s.x,y:s.y,r:100+s.stats.reach*.08,dmg:s.dmg,stats:s.stats,angle:s.angle,life:1.15,tick:0});if(s.acid)this.hazards.push({kind:"acid",x:s.x,y:s.y,r:32+s.stats.reach*.12,dmg:s.dmg*.42,stats:s.stats,angle:s.angle,life:2.2,tick:0});this.shots.splice(j,1);}
@@ -1428,7 +1429,7 @@ export class Game {
     if(e.boss){this._bossAI(e,dt);return;}
     if(e.guardianBrood&&this.boss){const boss=this.boss;boss.hp=Math.min(boss.maxHp,boss.hp+boss.maxHp*.004*dt);const dx=boss.x-e.x,dy=boss.y-e.y,d=Math.hypot(dx,dy)||1,desired=135;e.vx+=(dx/d*(d-desired)*1.2-e.vx)*Math.min(1,dt*3);e.vy+=(dy/d*(d-desired)*1.2-e.vy)*Math.min(1,dt*3);return;}
     if(e.stunT>0){e.stunT-=dt;e.vx*=Math.max(0,1-dt*6);e.vy*=Math.max(0,1-dt*6);return;}
-    if(e.tank){advancePressureTank(e,p,dt,this.zone);return;}
+    if(e.tank){advancePressureTank(e,p,dt,this.zone);pressureTankAttack(this,e,dt);return;}
     if(e.endemic){this._endemicAI(e,dt);return;}
     if(['skitter','burster','leech','bulwark','harrier','brood','mimic'].includes(e.kind)){this._exoticAI(e,dt);return;}
     if(e.aggressive&&e.kind!=="grazer"){
@@ -1798,7 +1799,7 @@ export class Game {
       ctx.restore();
     }
     // hostile projectiles
-    this.arcoRenderStage="enemy projectiles";for(const s of this.enemyShots||[]){if(![s.x,s.y,s.r].every(Number.isFinite)||s.r<0)continue;ctx.fillStyle="#ff668b";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();ctx.strokeStyle="#ffd4e0";ctx.lineWidth=1.5;ctx.stroke();}
+    this.arcoRenderStage="enemy projectiles";for(const s of this.enemyShots||[]){if(![s.x,s.y,s.r].every(Number.isFinite)||s.r<0)continue;ctx.fillStyle=s.color||"#ff668b";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();ctx.strokeStyle="#ffd4e0";ctx.lineWidth=1.5;ctx.stroke();}
     // cull offscreen anatomy
     this.arcoRenderStage="enemies";for(const e of this.player?.vox?.prey||[]){ctx.save();ctx.globalAlpha=Math.min(.58,.12+e.life*.2);drawOrganism(ctx,e,this.motionTime*.35,0,this.theme?.visual);ctx.restore();}for (const e of this.critters) if([e.x,e.y,e.r].every(Number.isFinite)&&e.r>0&&Math.abs(e.x-this.cam.x)<w/zx/2+e.r*5 && Math.abs(e.y-this.cam.y)<h/zx/2+e.r*5)this._drawCritter(ctx, e, false);
     if(this.boss){if(this.boss.architect)this._drawArchitectWarning(ctx,this.boss);else if(this.boss.ancient)this._drawAncientWarning(ctx,this.boss);else this._drawBossWarning(ctx,this.boss);}
@@ -1902,7 +1903,7 @@ export class Game {
     if(e.mass<=0)return;
     drawOrganism(ctx,e,this.motionTime,this.beatPulse,this.theme?.visual);
     drawEnemyHitEffects(ctx,e,this.time);
-    if(e.tank&&e.hp<e.maxHp){ctx.save();ctx.fillStyle="#10262b";ctx.fillRect(e.x-e.r*.72,e.y-e.r-9,e.r*1.44,3);ctx.fillStyle="#b5dfb6";ctx.fillRect(e.x-e.r*.72,e.y-e.r-9,e.r*1.44*e.hp/e.maxHp,3);ctx.restore();}
+    if(e.tank)drawPressureTankTell(ctx,e,this.player);
     // Keep combat information independent from anatomy, including the
     // original directional tells, brood link and boss vitality bars.
     if(e.endemic&&e.tell>0){ctx.save();ctx.strokeStyle="#ffb58a";ctx.lineWidth=2;ctx.globalAlpha=.5;ctx.beginPath();ctx.arc(e.x,e.y,e.r*1.5,0,TAU);ctx.stroke();if(["sunskater","veilfin","ventwyrm","bloomspore","choralisk"].includes(e.kind)){ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(e.x+Math.cos(e.tellAngle)*190,e.y+Math.sin(e.tellAngle)*190);ctx.stroke();}ctx.restore();}

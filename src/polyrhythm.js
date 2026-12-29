@@ -1,3 +1,4 @@
+import {canHitEnemy} from "./enemy-effects.js";
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,multistrikeGain} from "./sequence.js";
 import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTissue} from "./biology.js";
 // Audible bar recorder and persistent rhythmic colonies.
@@ -57,7 +58,7 @@ export function polyStep(g,entry,stats){
   const step=entry.step,style=POLY_STYLES[q.style],layer={heavy:0,hybrid:1,rapid:2}[q.style];
   q.age=(q.age||0)+1;q.phase=step;if(rhythmLayer(step)!==layer)continue;
   const note=playableNote(g,entry);if(g.player.sequence&&!note?.enabled)continue;
-  q.stats={...stats};const st=componentStats(instrumentBeatStats(q.stats,entry),note?.component),targets=g.critters.filter(e=>e.mass>0&&e.kind!=="grazer"&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
+  q.stats={...stats};const st=componentStats(instrumentBeatStats(q.stats,entry),note?.component),targets=g.critters.filter(e=>canHitEnemy(e,st)&&Math.hypot(e.x-q.x,e.y-q.y)<=st.reach+e.r*.5&&g._lineClear(q.x,q.y,e.x,e.y)).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y));
   if(!audioScheduled)g.music.polyVoice?.(q.style,entry,note?.pitch,note?.component,polyProximityVolume(g.player,q));
   q.firedAt=Number.isFinite(g.time)?g.time:0;
   if(!targets.length)continue;
@@ -78,7 +79,7 @@ export function polyWave(g,pad,st){
 export function updatePolyWaves(g,dt){
  const state=g.poly;if(!state)return;pruneRetiring(state,g.time);
  for(let i=state.waves.length-1;i>=0;i--){const w=state.waves[i],prev=w.r;w.r=Math.min(w.max,w.r+w.speed*dt);
-  for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
+  for(const e of g.critters){if(!canHitEnemy(e,w.stats)||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
   if(w.r>=w.max)state.waves.splice(i,1);
  }
 }

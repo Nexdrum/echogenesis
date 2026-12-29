@@ -1,3 +1,4 @@
+import {canHitEnemy} from "./enemy-effects.js";
 import {mutationFX,mutationVoice,mutationSlot,mutationPitch,sustainMutation,stopMutationRack,finishMutationRack} from "./mutation-audio.js";
 import {instrumentTimbre,applyInstrumentWave} from "./instrument-timbres.js";
 import {activeSequencePositions,noteAt,componentStats,instrumentBeatStats,describeComponent,drawDirectionalWave,componentTimbre,multistrikeGain} from "./sequence.js";
@@ -174,7 +175,7 @@ export function fireVox(g,entry,base){
 export function updateVoxWaves(g,dt){
  const waves=g.player?.vox?.waves;if(!waves)return;
  for(let i=waves.length-1;i>=0;i--){const w=waves[i],old=w.r;w.r=Math.min(w.max,w.r+w.speed*dt);if(w.r<0)continue;
-  for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||w.hit.has(e))continue;const dx=e.x-w.x,dy=e.y-w.y,d=Math.hypot(dx,dy),angle=Math.atan2(dy,dx),diff=Math.abs(Math.atan2(Math.sin(angle-w.angle),Math.cos(angle-w.angle)));
+  for(const e of g.critters){if(!canHitEnemy(e,w.stats)||w.hit.has(e))continue;const dx=e.x-w.x,dy=e.y-w.y,d=Math.hypot(dx,dy),angle=Math.atan2(dy,dx),diff=Math.abs(Math.atan2(Math.sin(angle-w.angle),Math.cos(angle-w.angle)));
    if(d+e.r*.65<Math.max(0,old)||d-e.r*.65>w.r||diff>w.half+Math.asin(Math.min(1,e.r*.55/Math.max(1,d)))||!g._lineClear(w.x,w.y,e.x,e.y))continue;
    w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,angle);
   }if(w.r>=w.max)waves.splice(i,1);
