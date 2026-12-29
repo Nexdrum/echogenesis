@@ -10,7 +10,7 @@ test("Labyrinth progress uses resident buds and Architect phases retain independ
  for(let i=0;i<3;i++){const e={architect:true,labPhase:i,hp:25,maxHp:100};assert.deepEqual(phaseVitality(e),Array.from({length:3},(_,j)=>j<i?0:j===i?.25:1));}
 });
 test("each instrument has distinct body-local tissue and bounded growth sites",()=>{
- const ids=["cornu","polyrhythm","arco","vox"],geometry=ids.map(playerVitalGeometry);assert.equal(new Set(geometry.map(x=>JSON.stringify(x.health))).size,4);for(const g of geometry){assert.equal(g.buds.length,8);assert.equal(g.gills.length,6);assert.ok(g.health.every(x=>x.every(Number.isFinite)));assert.ok(g.buds.every(x=>Math.hypot(...x)<1.2));}
+ const ids=["cornu","polyrhythm","arco","vox"],geometry=ids.map(id=>playerVitalGeometry(id));assert.equal(new Set(geometry.map(x=>JSON.stringify(x.health))).size,4);for(const g of geometry){assert.equal(g.buds.length,8);assert.equal(g.gills.length,6);assert.ok(g.health.every(x=>x.every(Number.isFinite)));assert.ok(g.buds.every(x=>Math.hypot(...x)<1.2));}
 });
 test("all vitality renderers draw finite geometry and balance canvas state at all health levels",()=>{
  let depth=0,ops=0;const c=new Proxy({createRadialGradient(){return {addColorStop(){}};},save(){depth++},restore(){depth--}},{get(o,k){return k in o?o[k]:(...args)=>{ops++;assert.ok(args.filter(v=>typeof v==="number").every(Number.isFinite));};}});
@@ -27,3 +27,5 @@ test("vital fluid fills longitudinally rather than across Cornu and Vox",()=>{
   assert.equal(rects.length,playerVitalGeometry(weaponId).health.length+1);assert.ok(rects.every(q=>Math.abs(q.angle-target)<1e-8&&q.h>0&&Math.abs(q.y)<1e-8));
  }
 });
+
+test("Pulsus growth buds are evenly spaced around its full radial body at every stage count",()=>{for(let n=1;n<=8;n++){const buds=playerVitalGeometry("polyrhythm",n).buds;assert.equal(buds.length,n);for(let i=0;i<n;i++){const [x,y]=buds[i],[xx,yy]=buds[(i+1)%n];assert.ok(Math.abs(Math.hypot(x,y)-.69)<1e-9);assert.ok(Math.abs(Math.hypot(xx-x,yy-y)-2*.69*Math.sin(Math.PI/n))<1e-9);}if(n>1){assert.ok(Math.abs(buds.reduce((s,q)=>s+q[0],0))<1e-9);assert.ok(Math.abs(buds.reduce((s,q)=>s+q[1],0))<1e-9);}}});

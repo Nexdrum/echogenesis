@@ -21,15 +21,15 @@ function sac(c,x,y,rx,ry,f,hue,time,a=0,critical=false,fillAxis=a){
  c.restore();
 }
 function vessel(c,x,y,xx,yy,hue,a=.35){c.beginPath();c.moveTo(x,y);c.quadraticCurveTo((x+xx)*.43,(y+yy)*.43,xx,yy);c.strokeStyle="hsla("+hue+" 64% 65% / "+a+")";c.lineWidth=.033;c.stroke();}
-export function playerVitalGeometry(id){
- if(id==="polyrhythm")return {health:Array.from({length:4},(_,i)=>{const a=i*TAU/4+Math.PI/4;return [Math.cos(a)*.35,Math.sin(a)*.35,.13,.19,a+Math.PI/2];}),dna:[0,0,.145,.145,0],buds:Array.from({length:8},(_,i)=>{const a=i*TAU/8;return [Math.cos(a)*.69,Math.sin(a)*.69];}),gills:Array.from({length:6},(_,i)=>{const a=(i+.5)*TAU/6;return [Math.cos(a)*.89,Math.sin(a)*.89];})};
+export function playerVitalGeometry(id,stages=8){
+ if(id==="polyrhythm")return {health:Array.from({length:4},(_,i)=>{const a=i*TAU/4+Math.PI/4;return [Math.cos(a)*.35,Math.sin(a)*.35,.13,.19,a+Math.PI/2];}),dna:[0,0,.145,.145,0],buds:Array.from({length:stages},(_,i)=>{const a=-Math.PI/2+i*TAU/stages;return [Math.cos(a)*.69,Math.sin(a)*.69];}),gills:Array.from({length:6},(_,i)=>{const a=(i+.5)*TAU/6;return [Math.cos(a)*.89,Math.sin(a)*.89];})};
  if(id==="arco")return {health:[[-.31,-.19,.13,.32,-.19],[.31,-.19,.13,.32,.19]],dna:[0,.39,.105,.22,0],buds:Array.from({length:8},(_,i)=>[(i%2?1:-1)*(.26+Math.floor(i/2)*.15),.68-Math.floor(i/2)*.15]),gills:Array.from({length:6},(_,i)=>[(i%2?1:-1)*(.75+Math.floor(i/2)*.1),-.45+Math.floor(i/2)*.4])};
  if(id==="vox")return {health:[[-.57,-.18,.23,.10,-.12],[-.57,.18,.23,.10,.12]],dna:[-.80,0,.17,.085,0],buds:Array.from({length:8},(_,i)=>[-.32-Math.floor(i/2)*.20,(i%2?1:-1)*.39]),gills:Array.from({length:6},(_,i)=>[-.31-Math.floor(i/2)*.26,(i%2?1:-1)*.53])};
  return {health:[[-.16,-.19,.31,.105,-.08],[-.16,.19,.31,.105,.08]],dna:[-.52,0,.18,.085,0],buds:Array.from({length:8},(_,i)=>[-.56+Math.floor(i/2)*.24,(i%2?1:-1)*.43]),gills:Array.from({length:6},(_,i)=>[-.48+Math.floor(i/2)*.30,(i%2?1:-1)*.60])};
 }
 export function drawPlayerVitalOrgans(c,p,state,time=0,axis=0,beat=0){
  if(!p||!state||![p.x,p.y,p.r].every(Number.isFinite)||p.r<=0)return;
- const g=playerVitalGeometry(p.weaponId),health=state.health,hue=health>.5?48+104*(health-.5)*2:5+43*health*2,critical=health<.25,poly=p.weaponId==="polyrhythm",arco=p.weaponId==="arco";
+ const g=playerVitalGeometry(p.weaponId,state.stages),health=state.health,hue=health>.5?48+104*(health-.5)*2:5+43*health*2,critical=health<.25,poly=p.weaponId==="polyrhythm",arco=p.weaponId==="arco";
  const a=poly?0:arco?num(axis)+Math.PI/2:p.weaponId==="vox"?num(p.face):num(p.bodyRig?.angle,num(p.face));
  c.save();c.globalCompositeOperation="source-over";c.translate(p.x,p.y);c.rotate(a);const stretch=num(p.bodyRig?.stretch),breath=.025*Math.sin(time*3+num(p.wob)),recoil=Math.max(0,1-num(p.visual?.age,1)/Math.max(.06,num(p.visual?.duration,.24)));const cornu=!poly&&!arco&&p.weaponId!=="vox";c.scale(p.r*(cornu?(1+stretch+.04*beat+breath)*(1-.045*recoil):1),p.r*(cornu?(1-stretch*.46+.065*beat-breath)*(1+.035*recoil):1));c.lineCap="round";
  // Paired or radial vessels connect the vital tissue to the metabolism.
@@ -37,7 +37,7 @@ export function drawPlayerVitalOrgans(c,p,state,time=0,axis=0,beat=0){
  sac(c,...g.dna.slice(0,4),state.dna,49,time,g.dna[4],false,vitalFillAxis(p.weaponId));
  for(let i=0;i<state.stages;i++){
   const [x,y]=g.buds[i],on=state.labyrinth?i>=state.growth:i<state.growth,hh=state.labyrinth?282:184,rr=.065;
-  ellipse(c,x,y,rr,rr*.83);c.fillStyle=on?"hsla("+hh+" 83% 74% / "+(state.ready?.8+.17*beat:.91)+")":"rgba(14,33,40,.64)";c.fill();c.strokeStyle="hsla("+hh+" 65% 79% / .43)";c.lineWidth=.016;c.stroke();
+  ellipse(c,x,y,rr,poly?rr:rr*.83);c.fillStyle=on?"hsla("+hh+" 83% 74% / "+(state.ready?.8+.17*beat:.91)+")":"rgba(14,33,40,.64)";c.fill();c.strokeStyle="hsla("+hh+" 65% 79% / .43)";c.lineWidth=.016;c.stroke();
  }
  // Pressure is reflected by progressively illuminated red-orange stress gills.
  for(let i=0;i<g.gills.length;i++){const [x,y]=g.gills[i],f=clamp(state.pressure*6-i);if(f<=0)continue;ellipse(c,x,y,.045,.095,Math.atan2(y,x)+Math.PI/2);c.fillStyle="hsla(17 90% 65% / "+f*(.55+.32*beat)+")";c.fill();}
