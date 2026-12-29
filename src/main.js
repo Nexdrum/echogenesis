@@ -1,3 +1,4 @@
+import {readPendingHatch,writePendingHatch,clearPendingHatch} from "./rebirth.js";
 import {readExpedition,writeExpedition,clearExpedition} from "./expedition-save.js";
 import {newChamberState,chamberInterface} from "./sanctuary-ui.js";
 import {NURSERY_STORAGE,nurseryDraftKey,captureNurseryDraft,restoreNurseryDraft} from "./nursery.js";
@@ -110,7 +111,9 @@ const ui = {
   },
   exitDepths(){returnToMenu();},
   sanctuaryCheckpoint(){return game.nursery&&!game.descent&&!game.over?writeExpedition(storage,game):false;},
-  expeditionLost(){clearExpedition(storage);},
+  expeditionLost(p){if(p){writePendingHatch(storage,p.weaponId);ui.saveNurseryDraft(p);selectedInstrument=p.weaponId;try{storage?.setItem("echogenesis.nursery-instrument.v1",selectedInstrument);}catch{}}clearExpedition(storage);},
+  rebirthStarted(id){selectedInstrument=id;chamberState=newChamberState();resetSteering();stopSequencePreview();sequenceEdit=null;bankedUpgradeSession=false;for(const name of ["overOverlay","pauseOverlay","evolveOverlay","sequenceOverlay","winOverlay","labWinOverlay","labMap","weaponSlots","slotNotice"])$(name).hidden=true;setNurseryUI(true);},
+  rebirthFinished(){if(clearExpedition(storage))clearPendingHatch(storage);ui.saveNurseryDraft(game.player);},
   returnToNursery(transit){returnToMenu(transit);},
   saveNurseryDraft(p){if(game.expeditionReturn)return false;const d=captureNurseryDraft(p);if(!d)return false;nurseryDrafts[nurseryDraftKey(p)]=d;try{if(!storage)return false;storage.setItem(NURSERY_STORAGE,JSON.stringify(nurseryDrafts));return true;}catch{return false;}},
   loadNurseryDraft(p){restoreNurseryDraft(p,meta.profile,nurseryDrafts[nurseryDraftKey(p)]);},
@@ -185,7 +188,7 @@ music.onPluck = (label) => {
 };
 
 // Floating sticks: left movement, right aim/fire, independent pointer capture.
-const canPlay=()=>game.running&&!game.nurseryEditing&&!game.descent&&!game.paused&&!game.pendingEvolve&&!game.over&&(!game.won||game.postAscension);
+const canPlay=()=>game.running&&!game.hatch&&!game.deathTransition&&!game.nurseryEditing&&!game.descent&&!game.paused&&!game.pendingEvolve&&!game.over&&(!game.won||game.postAscension);
 const controls=new TwinStickControls({
  move(x,y){game.setMoveVector(x,y);music.setMoveMod(x,y,Math.hypot(x,y)>.01);},
  stopMove(){game.releaseSteering();music.setMoveMod(0,0,false);},
@@ -496,13 +499,13 @@ function setNurseryUI(active,travel=false){
  syncBiologicalUI();document.documentElement.classList.toggle("nursery-active",active);document.documentElement.classList.remove("nursery-editing");$("nurseryBar").hidden=true;
  if(active){$("menuOverlay").hidden=true;$("weaponSlots").hidden=true;$("labMap").hidden=true;updateNurseryLabel();}
 }
-function saveSanctuaryCheckpoint(){if(!game.nursery||game.descent||game.over||game.debug||game.tutorial)return false;if(!game.expeditionReturn)return ui.saveNurseryDraft(game.player);return writeExpedition(storage,game);}
+function saveSanctuaryCheckpoint(){if(!game.nursery||game.hatch||game.descent||game.over||game.debug||game.tutorial)return false;if(!game.expeditionReturn)return ui.saveNurseryDraft(game.player);return writeExpedition(storage,game);}
 window.__saveSanctuaryCheckpoint=saveSanctuaryCheckpoint;
 addEventListener("pagehide",()=>{if(game.nursery)saveSanctuaryCheckpoint();});
 function enterNursery(transit=null){
- chamberState=newChamberState();const checkpoint=transit?null:readExpedition(storage);if(checkpoint&&instrumentUnlocked(checkpoint.weaponId,meta.profile)){selectedInstrument=checkpoint.weaponId;options.update({theme:checkpoint.theme});applyOptions();}
+ chamberState=newChamberState();const pending=transit?null:readPendingHatch(storage),checkpoint=transit||pending?null:readExpedition(storage);if(pending&&instrumentUnlocked(pending,meta.profile))selectedInstrument=pending;if(checkpoint&&instrumentUnlocked(checkpoint.weaponId,meta.profile)){selectedInstrument=checkpoint.weaponId;options.update({theme:checkpoint.theme});applyOptions();}
  if(!instrumentUnlocked(selectedInstrument,meta.profile))selectedInstrument="cornu";
- game.start(0,false,selectedInstrument,false,false,true,transit);if(checkpoint&&!game.restoreSanctuaryExpedition(checkpoint))chamberState.status="Checkpoint unavailable";setNurseryUI(true,!!transit);music.setMenu();
+ game.start(0,false,selectedInstrument,false,false,true,transit);if(checkpoint&&!game.restoreSanctuaryExpedition(checkpoint))chamberState.status="Checkpoint unavailable";setNurseryUI(true,!!transit);music.setMenu();if(pending)game.beginHatcheryRebirth();
 }
 $("nurseryOptions").onclick=()=>$("optionsBtn").click();
 $("nurseryArchive").onclick=openMeta;

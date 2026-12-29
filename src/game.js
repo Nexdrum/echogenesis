@@ -1,3 +1,4 @@
+import {newDeath,newHatch,advanceDeath,advanceHatch,deathFade,hatchVisual,drawHatch,drawRebirthFade} from "./rebirth.js";
 import {restoreExpeditionPlayer} from "./expedition-save.js";
 import {biologicalState,drawPlayerVitalOrgans,drawGuardianVitalOrgans} from "./biological-hud.js";
 import {drawChamberInterface,chamberHit} from "./sanctuary-ui.js";
@@ -276,7 +277,7 @@ export class Game {
   }
 
   start(zone = 0, tutorial=false, initialWeapon=null, hard=false, debug=false, nursery=false, transit=null) {
-    this.nursery=!!nursery;this.expeditionReturn=null;this.formCredits=0;this.secretCredits={};this.nurseryEditing=false;this.nurseryResidents={};this.sanctuaryActive=null;this.sanctuaryLights={};
+    this.deathTransition=null;this.hatch=null;this.nursery=!!nursery;this.expeditionReturn=null;this.formCredits=0;this.secretCredits={};this.nurseryEditing=false;this.nurseryResidents={};this.sanctuaryActive=null;this.sanctuaryLights={};
     this.visualMorph=newThemeMorph(this.theme?.visual||"original");this.ecosystemAtmosphere=true;this.descent=null;this.mawRupture=null;this.breach=null;this.debug=debug?debugSettings():null;
     this.instrumentRun=!!tutorial||["cornu","arco","polyrhythm","vox"].includes(initialWeapon);const instrument=this.instrumentRun&&instrumentUnlocked(initialWeapon,this.meta?.profile)?initialWeapon:"cornu";this.hard=!!(!this.instrumentRun&&!tutorial&&hard&&hardModeUnlocked(this.meta?.profile));this.mode=this.instrumentRun?instrument:this.hard?(hard==="arco"?"arco":"polyrhythm"):"normal";this.arco=newArcoState();this.arcoRenderFaults=new Set();this.arcoLastError=null;this.ui.runtimeError?.(null);this.music.stopArcoVoice?.(true);this.pressGraceSec=this.hard?35:60;this.pressTickSec=this.hard?32:50;this.music.hardMode=this.hard;this.music.setPolyrhythmMode?.(this.mode==="polyrhythm");this.poly=newPolyState();
     this.tutorial=null;this.labyrinth=null;this.postAscension=false;this.runSuperDNA=0;this.runRecord={peakPressure:0,maxPressureSeconds:0,startedAtZero:zone===0&&!tutorial};this.nextMutationAt=0;this.pendingSecret=false;this.bankedMutationCount=0;this.bankedMutationChoices=null;this.bankedMutationOpen=false;this.labyrinthEligible=!tutorial&&(this.hard||!!this.meta?.profile.wins);this.resize();
@@ -330,7 +331,7 @@ export class Game {
     }this.nurseryArco=newArcoState();
   }
   nurseryTouch(sx,sy){
-    if(!this.nursery||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),room=activeSanctuaryRoom(this.player,this.sanctuaryActive);if(this.ui.sanctuaryModel&&room&&room.id!=="organisms"){const item=chamberHit(this.ui.sanctuaryModel(room),q.x,q.y);if(!item)return false;this.releaseSteering(true);this.releaseAim();this.ui.sanctuaryInteract?.(item,q);return true;}const a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile),this.sanctuaryActive);if(!a)return false;
+    if(!this.nursery||this.hatch||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),room=activeSanctuaryRoom(this.player,this.sanctuaryActive);if(this.ui.sanctuaryModel&&room&&room.id!=="organisms"){const item=chamberHit(this.ui.sanctuaryModel(room),q.x,q.y);if(!item)return false;this.releaseSteering(true);this.releaseAim();this.ui.sanctuaryInteract?.(item,q);return true;}const a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile),this.sanctuaryActive);if(!a)return false;
     this.releaseSteering(true);this.releaseAim();
     if(a.kind==="instrument"){if(this.expeditionReturn)return true;this.ui.saveNurseryDraft?.(this.player);if(this._selectNurseryInstrument(a.id))this.ui.nurserySelected?.(a.id);}
     else if(a.kind==="theme"){this.ui.saveNurseryDraft?.(this.player);this.ui.nurseryTheme?.(a.id);}
@@ -339,7 +340,7 @@ export class Game {
     return true;
   }
   _selectNurseryInstrument(id){
-    if(!this.nursery||this.expeditionReturn||!instrumentUnlocked(id,this.meta?.profile)||this.descent)return false;
+    if(!this.nursery||this.hatch||this.expeditionReturn||!instrumentUnlocked(id,this.meta?.profile)||this.descent)return false;
     const p=this.player;this.releaseAim();this.releaseArcoStrings();this.music.stopArcoVoice?.(true);this.music.stopPolyTurrets?.();
     this.arco=newArcoState();this.poly=newPolyState();this.cornuLastGrid=null;
     Object.assign(p,{weaponId:id,weaponSlots:[id],weaponHistory:[id],weaponCd:0,attackT:0,trail:[],vox:id==="vox"?newVoxState():null});this.mode=id;
@@ -351,6 +352,7 @@ export class Game {
     if(this.expeditionReturn){this.player.sequenceTheme=id;return;}initializeSequence(this.player,this.meta?.profile,id);this.ui.loadNurseryDraft?.(this.player);
   }
   _nurseryTick(dt){
+    if(this.hatch){this._advanceHatchery(dt);return;}
     this.motionTime+=dt;if(!this.nurseryEditing)this._movePlayer(dt);const p=this.player;
     if(this.nurseryEditing)return;
     const previous=this.sanctuaryActive;this.sanctuaryActive=activeSanctuaryRoom(p,previous)?.id||null;if(previous!==this.sanctuaryActive)this.ui.sanctuaryRoomChanged?.(this.sanctuaryActive,previous);
@@ -358,7 +360,7 @@ export class Game {
     const gate=this.gates[0],tutorial=this.gates[1];if(gate&&vortexPull(gate,p,dt,this.time,true)){this.beginNurseryDescent();return;}if(tutorial&&vortexPull(tutorial,p,dt,this.time,true)){this.releaseSteering(true);this.ui.nurseryTutorial?.();}
   }
   beginNurseryDescent(){
-    if(!this.nursery||this.descent||this.nurseryEditing)return false;
+    if(!this.nursery||this.hatch||this.descent||this.nurseryEditing)return false;
     this.ui.saveNurseryDraft?.(this.player);this.ui.sanctuaryCheckpoint?.();this.descent=newDescent(this.gates[0],this.player,this.cam);this.descent.fromZone=this.expeditionReturn?Math.max(0,this.expeditionReturn.nextZone-1):0;this.descent.fromNursery=true;this.descent.resumeZone=this.expeditionReturn?.nextZone;this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();this.music.chime("dive");this.ui.nurseryDepart?.();return true;
   }
   _returnExpeditionToSanctuary(transit){
@@ -1345,6 +1347,7 @@ export class Game {
   _followCamera(dt){
     const p=this.player,cam=this.cam;
     if(this.descent){cam.x=p.x;cam.y=p.y;cam.zoom=descentVisual(this.descent).zoom;return;}
+    if(this.hatch){const room=SANCTUARY_ROOMS.find(r=>r.id==="hatchery"),w=this.canvas.width/this.dpr||innerWidth,h=this.canvas.height/this.dpr||innerHeight,fit=sanctuaryCamera(room,w,h),v=hatchVisual(this.hatch);cam.x=p.x;cam.y=p.y;cam.zoom=1.6+(fit.zoom-1.6)*v.emerge;return;}
     const w=this.canvas.width/this.dpr||innerWidth,h=this.canvas.height/this.dpr||innerHeight;
     if(this.nursery&&this.sanctuaryActive){const room=SANCTUARY_ROOMS.find(r=>r.id===this.sanctuaryActive);if(room){const q=sanctuaryCamera(room,w,h),k=1-Math.exp(-Math.max(0,dt)*6);cam.x+=(q.x-cam.x)*k;cam.y+=(q.y-cam.y)*k;cam.zoom+=(q.zoom-cam.zoom)*k;return;}}
     const zoomT=this.nursery?.94:this.boss?.92:1.05;
@@ -1398,6 +1401,7 @@ export class Game {
     if(p.weaponId==="arco"&&this.arco){advanceArco(this.arco,x,y,p.x-prevX,p.y-prevY,dt);if(!this.nursery&&!this.won&&!this.over&&!this.pendingEvolve){const st=weaponStats(p);st.reach*=musicAdaptations(p,this.rhythm).reach;arcoCombat(this,this.arco,st,dt,this.music.resonatorGridState?.());updateArcoWaves(this,this.arco,moveDt);}else this.releaseArcoStrings();}
   }
   _step(dt) {
+    if(this.deathTransition){this._advanceDeathTransition(dt);return;}
     syncSequenceUnlocks(this.player,this.meta?.profile);
     this.time += dt;
     const p = this.player;
@@ -1932,10 +1936,34 @@ export class Game {
 
   _die() {
     if(this.over)return;
-    this.over = true;if(this.sanctuaryEconomy())this.ui.expeditionLost?.();this.releaseAim();this.releaseArcoStrings();this.ui.hud(this._hudState());
+    const rebirth=this.sanctuaryEconomy();
+    this.over=true;this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();this.ui.hud(this._hudState());
     this.music.setBoss(false);this.music.gameover();
-    this._burst(this.player.x, this.player.y, "#ff6b81", 60, 500);
-    setTimeout(() => this.ui.over(this._scoreTotal(), this.maxCombo, this.zone,this.runSuperDNA,!!this.labyrinth), 900);
+    this._burst(this.player.x,this.player.y,"#ff6b81",60,500);
+    if(rebirth){
+      this.pendingEvolve=false;this.pendingChoices=null;this.paused=false;this.deathTransition=newDeath(this.player.weaponId);
+      this.ui.expeditionLost?.(this.player);return;
+    }
+    const run=this._runId;setTimeout(()=>{if(this._runId===run&&this.over)this.ui.over(this._scoreTotal(),this.maxCombo,this.zone,this.runSuperDNA,!!this.labyrinth);},900);
+  }
+  _advanceDeathTransition(dt){
+    const q=this.deathTransition;if(!q)return;this.motionTime+=dt;
+    for(const p of this.particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.exp(-dt*1.8);p.vy*=Math.exp(-dt*1.8);}
+    this.particles=this.particles.filter(p=>p.life>0);
+    if(advanceDeath(q,dt)){this.start(0,false,q.id,false,false,true);this.beginHatcheryRebirth();}
+  }
+  beginHatcheryRebirth(){
+    if(!this.nursery||this.over||this.descent||this.hatch)return false;
+    const room=SANCTUARY_ROOMS.find(r=>r.id==="hatchery"),p=this.player;
+    this.hatch=newHatch(p.weaponId);this.sanctuaryActive=room.id;this.sanctuaryLights[room.id]=1;
+    Object.assign(p,{x:room.x,y:room.y,vx:0,vy:0,face:Math.PI/2,trail:[]});
+    this.cam.x=p.x;this.cam.y=p.y;this.cam.zoom=1.6;this.releaseSteering(true);this.releaseAim();this.releaseArcoStrings();resetBodyRig(p);if(p.vox)resetVoxTail(p);
+    this.ui.rebirthStarted?.(p.weaponId);return true;
+  }
+  _advanceHatchery(dt){
+    if(!this.hatch)return;this.motionTime+=dt;const p=this.player;
+    advanceBodyRig(p,dt);advanceWeaponVisual(p,dt);if(p.vox){advanceVoxTail(p,dt);advanceVoxFins(p,dt);}
+    if(advanceHatch(this.hatch,dt)){this.hatch=null;this.releaseSteering(true);this.music.chime("evolve");this._burst(p.x,p.y,"#b8f4d7",22,95);this.ui.rebirthFinished?.(p.weaponId);}
   }
 
   _burst(x, y, color, n, spd) {
@@ -2032,7 +2060,7 @@ export class Game {
     if(this.boss&&!this.boss.arrival){if(this.boss.architect)this._drawArchitectWarning(ctx,this.boss);else if(this.boss.ancient)this._drawAncientWarning(ctx,this.boss);else this._drawBossWarning(ctx,this.boss);}
     if(this.labyrinth)this._drawLabReward(ctx);
     // player trail + body
-    this.arcoRenderStage="player";if(this.player&&!this.over&&!this.descent){if(this.mode==="arco"&&this.arcoRenderFaults?.has("player")){ctx.fillStyle="#8bf4d5";ctx.beginPath();ctx.arc(this.player.x,this.player.y,Math.max(1,this.player.r),0,TAU);ctx.fill();}else this._drawPlayer(ctx,this.player);}
+    this.arcoRenderStage="player";if(this.player&&!this.over&&!this.descent){if(this.hatch)drawHatch(ctx,this.player,this.hatch,visualHue(302),c=>this._drawPlayer(c,this.player));else if(this.mode==="arco"&&this.arcoRenderFaults?.has("player")){ctx.fillStyle="#8bf4d5";ctx.beginPath();ctx.arc(this.player.x,this.player.y,Math.max(1,this.player.r),0,TAU);ctx.fill();}else this._drawPlayer(ctx,this.player);}
     // shockwave rings + rail beams
     this.arcoRenderStage="rings";for (const r of this.rings) {
       if(![r.x,r.y,r.r,r.life,r.max].every(Number.isFinite)||r.r<0||r.max<=0)continue;
@@ -2082,6 +2110,7 @@ export class Game {
       wash.addColorStop(0,art.gate);wash.addColorStop(1,"transparent");
       ctx.save();ctx.globalAlpha=this.beatPulse*.075;ctx.fillStyle=wash;ctx.fillRect(0,0,w,h);ctx.restore();
     }
+    if(this.deathTransition)drawRebirthFade(ctx,w,h,deathFade(this.deathTransition));else if(this.hatch)drawRebirthFade(ctx,w,h,hatchVisual(this.hatch).fade);
   }
 
   _drawFood(ctx, f) {

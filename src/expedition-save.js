@@ -17,7 +17,7 @@ function cleanNotes(list){
  }return out;
 }
 export function captureExpedition(g){
- const p=g.player;if(!g.nursery||g.over||g.debug||g.tutorial||!p?.sequencePatterns||g.labyrinth)return null;
+ const p=g.player;if(!g.nursery||g.hatch||g.over||g.debug||g.tutorial||!p?.sequencePatterns||g.labyrinth)return null;
  const resume=g.expeditionReturn||{nextZone:0},stats={};
  for(const k of NUMBERS)if(typeof p[k]==="number"&&Number.isFinite(p[k]))stats[k]=p[k];
  const measure=[...(p.sequenceMeasureStates||[true,true])],pattern=p.sequencePattern||1;measure[pattern-1]=p.secondMeasureEnabled!==false;
