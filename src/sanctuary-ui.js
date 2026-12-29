@@ -39,11 +39,11 @@ export function chamberInterface(room,p,profile,state,settings={}){
    if(o.backupPending){add("backup-confirm","Replace progress",-99,86,184,45);add("backup-cancel","Cancel",99,86,184,45);}if(o.status)text(o.status,0,137,16);
   }else{
    const kind=o.optionPage,layout=settings.layouts?.[kind]?.[o.orientation],ids=kind==="pads"?["kick","snare"]:["low","mid","high"],box={x:x-105,y:y-34,w:190,h:124};
-   add("orientation",o.orientation,115,-63,135,40);
+   add("orientation",o.orientation,115,-79,135,34);
    items.push(cell("pad-area","",box.x,box.y,box.w,box.h,{padArea:true,layout,ids,pad:o.pad}));
-   ids.forEach((id,j)=>add("pad:"+id,id.toUpperCase(),115,-19+j*35,116,31,{selected:o.pad===id}));
-   if(layout){add("size:-","− size",-145,54,85,35);text(String(layout.size),-90,60,17);add("size:+","+ size",-33,54,85,35);add("opacity:-","− alpha",65,54,92,35);add("opacity:+","+ alpha",161,54,92,35);}
-   text("Select a pad, then tap its position",0,90,16);add("layout-reset","Reset layout",0,123,160,35);
+   ids.forEach((id,j)=>add("pad:"+id,id.toUpperCase(),115,-42+j*34,116,31,{selected:o.pad===id}));
+   if(layout){add("size:-","− size",-145,64,85,35);text(String(layout.size),-90,70,17);add("size:+","+ size",-33,64,85,35);add("opacity:-","− alpha",65,64,92,35);add("opacity:+","+ alpha",161,64,92,35);text(Math.round(layout.opacity*100)+"%",113,44,14);}
+   text("Select a pad, then tap its position",0,96,16);add("layout-reset","Reset layout",0,123,160,35);
   }
  }else if(room.id==="evolution"){text("Mutation tissue develops here",0,55,17);}
  return {items,labels};

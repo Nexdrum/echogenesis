@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {SANCTUARY_ROOMS,sanctuaryCamera} from "../src/sanctuary.js";
+import {newChamberState,chamberInterface,chamberHit,drawChamberInterface} from "../src/sanctuary-ui.js";
+import {initializeSequence,toggleSequenceNote,sequenceCapacity,sequencePositions,selectSequencePattern,swapNotes} from "../src/sequence.js";
+import {META_CATALOG,SLOT_ACHIEVEMENTS} from "../src/meta.js";
+const room=id=>SANCTUARY_ROOMS.find(r=>r.id===id);
+const profile={superDNA:100,unlocked:["sequence-16","sequence-32"],achievements:[]};
+const settings={theme:"original",scale:[0,2,4,5,7,9,11],musicVolume:.7,sfxVolume:.4,layouts:{pads:{portrait:{kick:{x:.2,y:.7},snare:{x:.8,y:.7},size:70,opacity:.8}},arco:{portrait:{low:{x:.2,y:.7},mid:{x:.5,y:.7},high:{x:.8,y:.7},size:60,opacity:.8}}}};
+function model(p,s,id){return chamberInterface(room(id),p,profile,s,settings);}
+test("music chamber exposes all themes, notes, pattern and second measure",()=>{
+ for(const weaponId of ["cornu","arco","polyrhythm","vox"]){const p={weaponId};initializeSequence(p,profile);const s=newChamberState(),m=model(p,s,"music");assert.equal(m.items.filter(x=>x.id.startsWith("theme:")).length,12);assert.equal(m.items.filter(x=>x.id.startsWith("note:")).length,16);assert.ok(m.items.some(x=>x.id==="pattern"));assert.equal(m.items.some(x=>x.id==="pitch:1"),["cornu","vox"].includes(weaponId));s.bar=1;s.note=16;assert.ok(model(p,s,"music").items.some(x=>x.id==="note:31"));}
+});
+test("starter and upgraded sequences keep limits and independent edits",()=>{
+ const p={weaponId:"cornu"},low={unlocked:[]};initializeSequence(p,low);const s=newChamberState(),m=chamberInterface(room("music"),p,low,s,settings);assert.ok(!m.items.some(x=>x.id==="pattern"||x.id==="bar"));const off=p.sequence.findIndex((q,i)=>i<16&&!q.enabled);assert.equal(toggleSequenceNote(p.sequence,off,sequencePositions(low),sequenceCapacity(low)),false);
+ initializeSequence(p,profile);selectSequencePattern(p,profile,1);p.sequence[0].pitch=4;swapNotes(p.sequence,0,1,sequencePositions(profile));selectSequencePattern(p,profile,2);p.sequence[1].pitch=2;selectSequencePattern(p,profile,1);assert.equal(p.sequence[1].pitch,4);
+});
+test("archive covers every unlock and achievement and respects prerequisites",()=>{
+ const p={weaponId:"cornu"},s=newChamberState();initializeSequence(p,profile);let seen=[];
+ for(let i=0;i<Math.ceil(META_CATALOG.filter(x=>!x.retired&&!x.hardReward).length/6);i++){s.archivePage=i;seen.push(...model(p,s,"archive").items.filter(x=>x.id.startsWith("archive-item:")).map(x=>x.id.slice(13)));}assert.deepEqual(seen,META_CATALOG.filter(x=>!x.retired&&!x.hardReward).map(x=>x.id));
+ s.archiveTab="achievements";seen=[];for(let i=0;i<2;i++){s.archivePage=i;seen.push(...model(p,s,"archive").items.filter(x=>x.id.startsWith("archive-item:")).map(x=>x.id.slice(13)));}assert.deepEqual(seen,SLOT_ACHIEVEMENTS.map(x=>x.id));
+ s.archiveTab="unlocks";s.archiveItem="sequence-32";const blocked=chamberInterface(room("archive"),p,{superDNA:100,unlocked:[],achievements:[]},s,settings).items.find(x=>x.id==="purchase:sequence-32");assert.equal(blocked.disabled,true);assert.equal(chamberHit({items:[blocked]},blocked.x,blocked.y),null);
+});
+test("embedded pages have unambiguous touch targets and fit both orientations",()=>{
+ const p={weaponId:"vox"};initializeSequence(p,profile);const s=newChamberState();
+ for(const [id,pages] of [["music",[0,1]],["archive",["unlocks","achievements"]],["options",["audio","pads","arco","save"]]])for(const page of pages){if(id==="music")s.bar=page;if(id==="archive")s.archiveTab=page;if(id==="options")s.optionPage=page;if(page==="save")s.backupPending="test";const r=room(id),m=model(p,s,id);for(const q of m.items){assert.ok(Math.abs(q.x-r.x)+q.w/2<r.rx+1&&Math.abs(q.y-r.y)+q.h/2<r.ry+1);if(!q.disabled)assert.equal(chamberHit(m,q.x,q.y).id,q.id);}
+ for(const [w,h] of [[360,640],[640,360]]){const cam=sanctuaryCamera(r,w,h);for(const q of m.items){assert.ok((Math.abs(q.x-cam.x)+q.w/2)*cam.zoom<=w/2);assert.ok((Math.abs(q.y-cam.y)+q.h/2)*cam.zoom<=h/2);}}}
+});
+test("world controls render finite geometry without changing canvas state",()=>{
+ let depth=0,ops=0;const c=new Proxy({save(){depth++;},restore(){depth--;},measureText(s){return {width:String(s).length*7};}},{get(o,k){return k in o?o[k]:(...args)=>{ops++;assert.ok(args.filter(x=>typeof x==="number").every(Number.isFinite));};}});const p={weaponId:"cornu"};initializeSequence(p,profile);const s=newChamberState();for(const id of ["music","archive","options","evolution"]){for(const page of ["audio","pads","arco","save"]){s.optionPage=page;drawChamberInterface(c,room(id),model(p,s,id),160,.8);}}assert.equal(depth,0);assert.ok(ops>0);
+});
