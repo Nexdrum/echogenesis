@@ -2,7 +2,7 @@ import {Game} from "../src/game.js";
 import test from "node:test";import assert from "node:assert/strict";
 import {nurseryAction,NURSERY_RESIDENTS,NURSERY_THEMES,NURSERY_SEQUENCE,NURSERY_WORLD,NURSERY_VORTEX,NURSERY_START,captureNurseryDraft,restoreNurseryDraft,constrainNurserySanctuary,NURSERY_SANCTUARY} from "../src/nursery.js";
 import {initializeSequence} from "../src/sequence.js";
-import {SANCTUARY_ROOMS,ORGANISM_ROOM,MUSIC_ROOM,activeSanctuaryRoom,sanctuaryCamera,constrainChamberWalls,TUTORIAL_CURRENT} from "../src/sanctuary.js";
+import {SANCTUARY_ROOMS,ORGANISM_ROOM,MUSIC_ROOM,activeSanctuaryRoom,sanctuaryCamera,constrainChamberWalls,TUTORIAL_CURRENT,drawSanctuaryChambers} from "../src/sanctuary.js";
 test("nursery touch targets are accessible only nearby and respect Vox unlock",()=>{
  const r=NURSERY_RESIDENTS.find(x=>x.id==="vox"),p={...ORGANISM_ROOM.plate,weaponId:"cornu"};assert.equal(nurseryAction(p,r.x,r.y,()=>false),null);assert.deepEqual(nurseryAction(p,r.x,r.y,()=>true),{kind:"instrument",id:"vox"});assert.equal(nurseryAction({...NURSERY_START,weaponId:"cornu"},r.x,r.y,()=>true),null);
  for(const t of NURSERY_THEMES)assert.deepEqual(nurseryAction(MUSIC_ROOM.plate,t.x,t.y,()=>true),{kind:"theme",id:t.id});const q=NURSERY_SEQUENCE;assert.equal(nurseryAction(MUSIC_ROOM.plate,q.x,q.y+8,()=>true,32).index,24);
@@ -30,4 +30,10 @@ test("all six chambers fit both orientations when their biological plates activa
  for(const [w,h] of [[360,640],[640,360],[480,920],[920,480]]){const q=sanctuaryCamera(r,w,h);assert.ok(q.zoom*(r.w+100)<=w&&q.zoom*(r.h+100)<=h);assert.equal(q.x,r.x);assert.equal(q.y,r.y);}}
  assert.equal(activeSanctuaryRoom(NURSERY_START),null);
  assert.ok(Math.hypot(TUTORIAL_CURRENT.x-NURSERY_VORTEX.x,TUTORIAL_CURRENT.y-NURSERY_VORTEX.y)>TUTORIAL_CURRENT.r+NURSERY_VORTEX.r);
+});
+
+test("all organic chamber entrances and their activated renderers are valid",()=>{
+ let depth=0,ops=0;const grad={addColorStop(){}};const c=new Proxy({save(){depth++},restore(){depth--},createRadialGradient(){return grad}},{get(o,k){return k in o?o[k]:(...args)=>{ops++;assert.ok(args.filter(v=>typeof v==="number").every(Number.isFinite));}}});
+ for(const room of SANCTUARY_ROOMS){const p={x:room.x+Math.cos(room.entry)*room.rx*.75,y:room.y+Math.sin(room.entry)*room.ry*.75,r:18,vx:0,vy:0},initial={...p};constrainChamberWalls(p,room.x+Math.cos(room.entry)*room.rx*1.12,room.y+Math.sin(room.entry)*room.ry*1.12);assert.deepEqual(p,initial);drawSanctuaryChambers(c,room.id,{[room.id]:1},1,162,{x:room.x,y:room.y},700,700);}
+ assert.equal(depth,0);assert.ok(ops>0);
 });

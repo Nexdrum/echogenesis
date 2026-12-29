@@ -43,10 +43,10 @@ export function chamberControls(room){
  return names.map(([id,name],i)=>({id,name,x:room.x+(i-(names.length-1)/2)*150,y:room.y-28,w:142,h:52}));
 }
 export function chamberControlAt(room,x,y){return chamberControls(room).find(q=>Math.abs(x-q.x)<q.w/2&&Math.abs(y-q.y)<q.h/2)||null;}
-export function drawSanctuaryChambers(c,active,lights,t,hue,cam,w,h){
+export function drawSanctuaryChambers(c,active,lights,t,hue,cam,w,height){
  c.save();c.globalCompositeOperation="source-over";
  for(const r of SANCTUARY_ROOMS){
-  if(cam&&(Math.abs(r.x-cam.x)>w*.5+r.rx+55||Math.abs(r.y-cam.y)>h*.5+r.ry+55))continue;
+  if(cam&&(Math.abs(r.x-cam.x)>w*.5+r.rx+55||Math.abs(r.y-cam.y)>height*.5+r.ry+55))continue;
   const light=lights?.[r.id]||0,h=(hue+(r.hue-172)*.65+360)%360,ink=(l,a)=>"hsla("+h+" 45% "+l+"% / "+a+")";
   const path=()=>{c.beginPath();for(let i=0;i<=96;i++){const p=outline(r,i*TAU/96);if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);}c.closePath();};
   const gradient=c.createRadialGradient(r.x,r.y,12,r.x,r.y,Math.max(r.rx,r.ry));gradient.addColorStop(0,ink(13+light*12,.93));gradient.addColorStop(1,ink(8+light*5,.97));path();c.fillStyle=gradient;c.fill();
