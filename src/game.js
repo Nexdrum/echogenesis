@@ -852,13 +852,14 @@ export class Game {
     return [{id:"vitality",name:"Vitality adaptation",glyph:"♥",desc:"+10 maximum HP · restore 15 HP",price:1,disabled:!(this.bankedMutationCount>0)},...passivesFor(p).filter(q=>availableContent(q.id,profile)&&!mastery(p,q.id)).map(q=>{const level=mutationLevel(p,q.id);return {...q,...(level===10?{name:q.superName,desc:q.superDesc,apply:q.superApply,super:true,level:10}:{level:level+1}),price:1,disabled:!(this.bankedMutationCount>0)};})];
   }
   buySanctuaryMutation(category,id,index=null){
-    if(!this.nursery||this.descent||this.over||activeSanctuaryRoom(this.player,this.sanctuaryActive)?.id!=="evolution"||!this.sanctuaryEconomy()||!["passive","component","form"].includes(category))return false;
+    if(!this.nursery||this.descent||this.channelTravel||this.hatch||this.over||!this.sanctuaryEconomy()||!["passive","component","form"].includes(category))return false;
+    if(activeSanctuaryRoom(this.player,this.sanctuaryActive)?.id!==(category==="component"?"music":"evolution"))return false;
     const p=this.player,q=this.evolutionStock(category).find(x=>x.id===id);
     if(!q||q.disabled)return false;
     if(category==="form"){q.apply(p);p.forms.push(q.id);p.form=formSummary(p);p.stage++;this.formCredits--;}
     else{
       if(category==="component"){
-        if(!p.sequence||!placeComponent(p.sequence,index,q.id,sequencePositions(this.meta?.profile),sequenceCapacity(this.meta?.profile)))return false;
+        if(!Number.isInteger(index)||!p.sequence||!placeComponent(p.sequence,index,q.id,sequencePositions(this.meta?.profile),sequenceCapacity(this.meta?.profile)))return false;
         p.componentHistory=[...new Set([...(p.componentHistory||[]),q.id])];
       }else if(q.id==="vitality"){p.maxHp+=10;p.hp=Math.min(p.maxHp,p.hp+15);}
       else {q.apply(p);p.muts.push(q);synergies(p);}

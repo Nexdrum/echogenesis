@@ -1,17 +1,32 @@
 // Diegetic interface cells: one geometry source for drawing and touch.
 import {THEMES} from "./themes.js";
 import {META_CATALOG,SLOT_ACHIEVEMENTS} from "./meta.js";
-import {sequenceCapacity,sequenceDegree,sequencePositions,describeComponent,canEnableSequenceNote,SEQUENCE_PITCH_CHOICES} from "./sequence.js";
-export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:"",backupPending:null,evolutionTab:"passive",evolutionPage:0,evolutionItem:null,evolutionNotePage:0,evolutionPlacement:null,finishConfirm:false};}
+import {sequenceCapacity,sequenceDegree,sequencePositions,describeComponent,canEnableSequenceNote,newComponent,fuseComponents} from "./sequence.js";
+export function newChamberState(){return {note:0,move:null,bar:0,archivePage:0,archiveTab:"unlocks",archiveItem:null,optionPage:"audio",orientation:"portrait",pad:null,status:"",backupPending:null,evolutionTab:"passive",evolutionPage:0,evolutionItem:null,musicTab:"themes",attackPage:0,attackItem:null,finishConfirm:false};}
 const cell=(id,label,x,y,w,h,extra={})=>({id,label,x,y,w,h,...extra});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function chamberInterface(room,p,profile,state,settings={}){
  const x=room.x,y=room.y,o=state,items=[],labels=[],add=(id,label,dx,dy,w=110,h=40,extra={})=>items.push(cell(id,label,x+dx,y+dy,w,h,extra)),text=(label,dx,dy,size=20)=>labels.push({label,x:x+dx,y:y+dy,size});
  if(room.id==="music"){
   const limit=sequenceCapacity(profile),bar=limit===32?clamp(o.bar,0,1):0,seq=p.sequence||[],pitch=["cornu","vox"].includes(p.weaponId),i=bar*16+clamp(o.note%16,0,15),n=seq[i];
-  if(settings.rehearsalLabel)text(settings.rehearsalLabel,0,-193,19);
-  THEMES.forEach((t,j)=>add("theme:"+t.id,t.name,(j%4-1.5)*106,-153+Math.floor(j/4)*42,98,36,{selected:t.id===settings.theme}));
-  text("Sequence · "+sequencePositions(profile).filter(j=>seq[j]?.enabled).length+"/"+limit+" notes",0,-20,20);
+  const attack=o.musicTab==="attack",positions=sequencePositions(profile),stock=settings.attackStock||[],page=clamp(o.attackPage,0,Math.max(0,Math.ceil(stock.length/4)-1)),chosen=stock.find(q=>q.id===o.attackItem),valid=canEnableSequenceNote(seq,i,positions,limit),detail=describeComponent(n?.component);
+  add("music-tab",attack?"Themes":"Attack mutations",-145,-193,146,34,{selected:attack});
+  if(settings.rehearsalLabel)text(settings.rehearsalLabel,83,-193,18);
+  if(!attack){
+   THEMES.forEach((t,j)=>add("theme:"+t.id,t.name,(j%4-1.5)*106,-153+Math.floor(j/4)*42,98,36,{selected:t.id===settings.theme}));
+   text("Sequence · "+positions.filter(j=>seq[j]?.enabled).length+"/"+limit+" notes",0,-20,20);
+  }else{
+   stock.slice(page*4,page*4+4).forEach((q,j)=>add("attack-item:"+q.id,q.name,(j%2-.5)*205,-153+Math.floor(j/2)*43,196,39,{selected:q.id===o.attackItem,sub:q.price===0?"Free reward":"1 DNA",glyph:q.glyph}));
+   const result=chosen&&valid?describeComponent(fuseComponents(n?.component,newComponent(chosen.id))):detail;
+   text("Note "+(i+1)+" · "+(chosen&&valid?result.name:detail.name),0,-74,17);
+   text(chosen?chosen.desc:"Select a note and attack mutation",0,-51,14);
+   add("attack-prev","‹",-184,-20,48,30,{disabled:page===0});
+   text((page+1)+"/"+Math.max(1,Math.ceil(stock.length/4)),-133,-20,16);
+   add("attack-next","›",-82,-20,48,30,{disabled:(page+1)*4>=stock.length});
+   const credits=settings.mutationCredits||0;
+   add("attack-buy",!chosen?"Choose mutation":!valid?"No note capacity":chosen.disabled?"Not enough DNA":(n?.component?"Fuse":"Apply")+" · "+(chosen.price===0?"Free":"1 DNA"),85,-20,244,30,{disabled:!chosen||!valid||chosen.disabled,sub:"",selected:!!chosen&&valid&&!chosen.disabled});
+   text(credits+" DNA",0,140,15);
+  }
   for(let j=0;j<16;j++){const k=bar*16+j,q=seq[k],d=describeComponent(q?.component),timing=j%4===0?String(j/4+1):["","e","&","a"][j%4];add("note:"+k,timing+"  "+(pitch?sequenceDegree(q?.pitch||0,settings.scale).label:q?.enabled?d.glyph:"·"),(j%8-3.5)*53,15+Math.floor(j/8)*43,49,38,{selected:k===i,enabled:!!q?.enabled,sub:q?.component?d.name:"",playing:settings.playhead===k,moving:o.move===k});}
   add("rest",n?.enabled?"Rest":"Enable",-142,111,90,42);
   add("move",o.move!==null?"Cancel move":"Move", -45,111,98,42,{selected:o.move!==null});
@@ -50,21 +65,14 @@ export function chamberInterface(room,p,profile,state,settings={}){
    text("Select a pad, then tap its position",0,96,16);add("layout-reset","Reset layout",0,123,160,35);
   }
  }else if(room.id==="evolution"){
-  const stock=settings.evolutionStock||[],tab=o.evolutionTab,page=clamp(o.evolutionPage,0,Math.max(0,Math.ceil(stock.length/6)-1)),chosen=stock.find(q=>q.id===o.evolutionItem);
+  const stock=settings.evolutionStock||[],tab=o.evolutionTab==="form"?"form":"passive",page=clamp(o.evolutionPage,0,Math.max(0,Math.ceil(stock.length/6)-1)),chosen=stock.find(q=>q.id===o.evolutionItem);
   text((settings.mutationCredits||0)+" DNA credits · "+(settings.formCredits||0)+" metamorphoses",0,-162,20);
-  [["passive","Passive"],["component","Attack"],["form","Forms"]].forEach(([id,name],i)=>add("evolution-tab:"+id,name,(i-1)*133,-123,125,40,{selected:tab===id}));
-  if(o.evolutionPlacement&&chosen&&tab==="component"){
-   const bar=o.evolutionNotePage&&sequenceCapacity(profile)===32?1:0,positions=sequencePositions(profile),limit=sequenceCapacity(profile),seq=p.sequence;
-   text("Place "+chosen.name+" · "+(chosen.price?"1 credit":"Free reward"),0,-65,18);
-   for(let j=0;j<16;j++){const k=bar*16+j,n=seq[k],d=describeComponent(n?.component);add("evolution-note:"+k,(j+1)+" "+(n?.component?d.glyph:n?.enabled?"♪":"·"),(j%8-3.5)*53,-17+Math.floor(j/8)*46,49,42,{disabled:!canEnableSequenceNote(seq,k,positions,limit),sub:n?.component?d.name:""});}
-   if(limit===32)add("evolution-measure","Measure "+(bar+1),-90,94,150,40);
-   add("evolution-cancel","Cancel",90,94,140,40);text("Tap a note to place or fuse",0,150,17);
-  }else{
-   stock.slice(page*6,page*6+6).forEach((q,j)=>add("evolution-item:"+q.id,q.name,(j%2-.5)*205,-66+Math.floor(j/2)*54,196,48,{selected:o.evolutionItem===q.id,sub:q.super?"SUPER":q.level?"Level "+q.level:tab==="component"?"Attack tissue":"1 credit"}));
-   add("evolution-prev","‹",-182,105,56,42);text((page+1)+"/"+Math.max(1,Math.ceil(stock.length/6)),-120,105,17);add("evolution-next","›",-60,105,56,42);
-   if(chosen)add("evolution-buy",chosen.disabled?(tab==="form"?"No form credit":"Not enough DNA"):tab==="component"?"Place · "+(chosen.price||"Free"):"Evolve · 1",105,105,184,42,{disabled:chosen.disabled});
-   if(chosen)text(chosen.desc,0,156,16);else text("Select a tissue to inspect",0,156,16);
-  }
+  [["passive","Passive"],["form","Forms"]].forEach(([id,name],i)=>add("evolution-tab:"+id,name,(i-.5)*172,-123,164,40,{selected:tab===id}));
+  stock.slice(page*6,page*6+6).forEach((q,j)=>add("evolution-item:"+q.id,q.name,(j%2-.5)*205,-66+Math.floor(j/2)*54,196,48,{selected:o.evolutionItem===q.id,sub:q.super?"SUPER":q.level?"Level "+q.level:"1 credit"}));
+  add("evolution-prev","‹",-182,105,56,42);text((page+1)+"/"+Math.max(1,Math.ceil(stock.length/6)),-120,105,17);add("evolution-next","›",-60,105,56,42);
+  if(chosen)add("evolution-buy",chosen.disabled?(tab==="form"?"No form credit":"Not enough DNA"):"Evolve · 1",105,105,184,42,{disabled:chosen.disabled});
+  if(chosen)text(chosen.desc,0,156,16);else text("Select a tissue to inspect",0,156,16);
+  text("Attack mutations live in the Music chamber",0,187,15);
  }
  return {items,labels};
 }

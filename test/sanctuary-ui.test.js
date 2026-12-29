@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {SANCTUARY_ROOMS,sanctuaryCamera} from "../src/sanctuary.js";
 import {newChamberState,chamberInterface,chamberHit,drawChamberInterface} from "../src/sanctuary-ui.js";
-import {initializeSequence,toggleSequenceNote,sequenceCapacity,sequencePositions,selectSequencePattern,swapNotes} from "../src/sequence.js";
+import {initializeSequence,toggleSequenceNote,sequenceCapacity,sequencePositions,selectSequencePattern,swapNotes,COMPONENTS,describeComponent} from "../src/sequence.js";
 import {META_CATALOG,SLOT_ACHIEVEMENTS} from "../src/meta.js";
 const room=id=>SANCTUARY_ROOMS.find(r=>r.id===id);
 const profile={superDNA:100,unlocked:["sequence-16","sequence-32"],achievements:[]};
@@ -28,4 +28,19 @@ test("embedded pages have unambiguous touch targets and fit both orientations",(
 });
 test("world controls render finite geometry without changing canvas state",()=>{
  let depth=0,ops=0;const c=new Proxy({save(){depth++;},restore(){depth--;},measureText(s){return {width:String(s).length*7};}},{get(o,k){return k in o?o[k]:(...args)=>{ops++;assert.ok(args.filter(x=>typeof x==="number").every(Number.isFinite));};}});const p={weaponId:"cornu"};initializeSequence(p,profile);const s=newChamberState();for(const id of ["music","archive","options","evolution"]){for(const page of ["audio","pads","arco","save"]){s.optionPage=page;drawChamberInterface(c,room(id),model(p,s,id),160,.8);}}assert.equal(depth,0);assert.ok(ops>0);
+});
+test("attack purchase mode retains exactly the same sequencer and every available component on paginated cells",()=>{
+ for(const weaponId of ["cornu","arco","polyrhythm","vox"]){
+ const p={weaponId};initializeSequence(p,profile);const s=newChamberState(),stock=COMPONENTS.map(q=>({...q,price:1,disabled:false})),r=room("music"),settings2={...settings,attackStock:stock,mutationCredits:4,rehearsalLabel:"Depth 8 · 160 BPM"};
+ const regular=chamberInterface(r,p,profile,s,settings2).items.filter(q=>q.id.startsWith("note:"));s.musicTab="attack";let seen=[];
+ for(let page=0;page<Math.ceil(stock.length/4);page++){s.attackPage=page;s.attackItem=stock[page*4].id;const m=chamberInterface(r,p,profile,s,settings2);seen.push(...m.items.filter(q=>q.id.startsWith("attack-item:")).map(q=>q.id.slice(12)));assert.deepEqual(m.items.filter(q=>q.id.startsWith("note:")),regular);assert.ok(m.items.some(q=>q.id==="preview"));assert.ok(!m.items.find(q=>q.id==="attack-buy").disabled);for(const q of m.items){if(!q.disabled)assert.equal(chamberHit(m,q.x,q.y).id,q.id);for(const [w,h] of [[360,640],[640,360]]){const cam=sanctuaryCamera(r,w,h);assert.ok((Math.abs(q.x-cam.x)+q.w/2)*cam.zoom<=w/2);assert.ok((Math.abs(q.y-cam.y)+q.h/2)*cam.zoom<=h/2);}}}
+ assert.deepEqual(seen,stock.map(q=>q.id));s.bar=1;s.note=16;assert.ok(chamberInterface(r,p,profile,s,settings2).items.some(q=>q.id==="note:31"));
+ }
+});
+test("attack shop respects note capacity, costs and free rewards and shows fused result",()=>{
+ const low={unlocked:[]},p={weaponId:"cornu"},s=newChamberState();initializeSequence(p,low);s.musicTab="attack";s.attackItem="scythe";
+ const c={...COMPONENTS[0],price:1,disabled:false},r=room("music");const model=()=>chamberInterface(r,p,low,s,{...settings,attackStock:[c],mutationCredits:1});
+ s.note=p.sequence.findIndex((q,i)=>i<16&&!q.enabled);assert.equal(model().items.find(q=>q.id==="attack-buy").disabled,true);
+ s.note=p.sequence.findIndex(q=>q.enabled);p.sequence[s.note].component={rupture:1};assert.ok(model().labels.some(l=>l.label.includes("Rupture 2")));assert.equal(model().items.find(q=>q.id==="attack-buy").label,"Fuse · 1 DNA");
+ c.disabled=true;assert.equal(model().items.find(q=>q.id==="attack-buy").disabled,true);c.disabled=false;c.price=0;assert.equal(model().items.find(q=>q.id==="attack-buy").label,"Fuse · Free");
 });
