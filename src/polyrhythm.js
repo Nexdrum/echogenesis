@@ -222,7 +222,7 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
   disk=(x,y,rr,fill)=>{c.beginPath();c.arc(x,y,rr,0,P_TAU);c.fillStyle=fill;c.fill();},
   ring=(rr,color,width)=>{c.beginPath();c.arc(0,0,rr,0,P_TAU);c.strokeStyle=color;c.lineWidth=width;c.stroke();},
   grad=(rr,stops)=>{const g=c.createRadialGradient(0,0,0,0,0,rr);for(const [pos,color] of stops)g.addColorStop(pos,color);return g;};
- c.save();c.translate(p.x,p.y);c.rotate(pNum(p.bodyRig?.angle,pNum(p.face)));c.scale(r,r);c.globalAlpha=p.iframes>0?.75:1;c.lineCap="round";c.lineJoin="round";
+ c.save();c.globalCompositeOperation="source-over";c.translate(p.x,p.y);c.rotate(pNum(p.bodyRig?.angle,pNum(p.face)));c.scale(r,r);c.globalAlpha=p.iframes>0?.75:1;c.lineCap="round";c.lineJoin="round";
  // Delicate tapered swimming filaments behind the bell; no aiming or weapons.
  for(const points of flagella)for(let j=1;j<points.length;j++){
   const u=j/(points.length-1),a=points[j-1],b=points[j],h=violet+(cyan-violet)*u;

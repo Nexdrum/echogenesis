@@ -58,3 +58,13 @@ test("Apex Arco has a distinct swept wing silhouette but identical bow, strings 
  assert.ok(apex.rear>base.rear);assert.ok(Math.max(...apex.wings[1].map(q=>q.x))>Math.max(...base.wings[1].map(q=>q.x)));
  assert.deepEqual(apex.strings,base.strings);assert.deepEqual(apex.stringRibs,base.stringRibs);assert.equal(apex.bowHalf,base.bowHalf);assert.deepEqual(apex.tails,base.tails);
 });
+
+test("all organisms preserve body colors under inherited additive blending, in normal and Apex forms",()=>{
+ const st={count:1,damage:56,reach:650,propagation:1},s=newArcoState();
+ for(const theme of THEMES)for(const role of ["cornu","polyrhythm","arco","vox"])for(const apex of [false,true]){
+  const p={...player([]),kind:"player",weaponId:role,apexSkin:apex,stage:1,mass:28,trail:[],synergies:[],vx:0,vy:0},stack=[],modes=[];
+  const c=new Proxy({globalCompositeOperation:"lighter",globalAlpha:1,save(){stack.push([this.globalCompositeOperation,this.globalAlpha]);},restore(){[this.globalCompositeOperation,this.globalAlpha]=stack.pop();},fill(){modes.push(this.globalCompositeOperation)},stroke(){modes.push(this.globalCompositeOperation)},fillRect(){modes.push(this.globalCompositeOperation)},strokeRect(){modes.push(this.globalCompositeOperation)},createRadialGradient(){return {addColorStop(){}}},createLinearGradient(){return {addColorStop(){}}}},{get(o,k){return k in o?o[k]:()=>{};}});
+  if(role==="cornu"){drawOrganism(c,p,1,.3,theme.visual);drawCornuApertures(c,p,1,.3,1,theme.visual);}else if(role==="arco")drawArcoPlayer(c,p,s,st,1,theme.visual);else if(role==="vox")drawVoxPlayer(c,p,st,1,theme.visual);else drawPolyPlayer(c,p,st,1,1,.3,theme.visual);
+  assert.ok(modes.length>0);assert.ok(modes.every(m=>m==="source-over"),role+" "+theme.id+" "+apex+" inherited additive blending");assert.equal(c.globalCompositeOperation,"lighter");assert.equal(stack.length,0);
+ }
+});
