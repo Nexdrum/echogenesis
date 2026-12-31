@@ -51,3 +51,9 @@ test("Apex forms add actual theme-sensitive anatomy to all four organisms withou
  assert.equal(depth,0);return calls.length;
  };for(const t of THEMES)for(const role of ["cornu","arco","polyrhythm","vox"])assert.ok(render(role,t.visual,true)>render(role,t.visual,false));
 });
+
+test("Apex Arco has a distinct swept wing silhouette but identical bow, strings and rope attachments",()=>{
+ const s=newArcoState(),p=player([]),base=arcoGeometry(s,0,p),apex=arcoGeometry(s,0,{...p,apexSkin:true});
+ assert.ok(apex.rear>base.rear);assert.ok(Math.max(...apex.wings[1].map(q=>q.x))>Math.max(...base.wings[1].map(q=>q.x)));
+ assert.deepEqual(apex.strings,base.strings);assert.deepEqual(apex.stringRibs,base.stringRibs);assert.equal(apex.bowHalf,base.bowHalf);assert.deepEqual(apex.tails,base.tails);
+});

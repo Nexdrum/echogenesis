@@ -240,14 +240,15 @@ export function arcoWingPoint(points,u,v=1){
 }
 export function arcoGeometry(s,t=0,p={}){
  const forms=formLevels(p),tissue=instrumentMutationAnatomy(p),soft=n=>n/(n+6);
- const rear=1.92+.62*soft(forms.serpentine)+.78*soft(forms.medusoid)+.45*tissue.fin.growth,
+ const apex=!!p.apexSkin,rear=1.92+.62*soft(forms.serpentine)+.78*soft(forms.medusoid)+.45*tissue.fin.growth+(apex?.28:0),
  width=1+.18*soft(forms.medusoid)+.14*tissue.fin.growth,wingSamples=32+Math.min(24,4*forms.serpentine);
  const wings=[-1,1].map(side=>Array.from({length:wingSamples+1},(_,i)=>{
   const u=i/wingSamples,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.17),phase=s.wingPhase-u*TAU*1.24,
    wave=shape*((s.wingAmplitude||0)*Math.sin(phase)+.018*Math.sin(t*2.1-u*5.3));
   // Swept shoulder, long taper and a continuous front-to-rear swimming wave.
   const y=-1.24+(rear+1.24)*u+.17*shape+wave*.22;
-  const x=.12+1.14*shape*(.76+.48*u)*width+wave;
+  const crest=apex?shape*(.12+.20*Math.sin(u*TAU*1.8)**2):0;
+  const x=.12+1.14*shape*(.76+.48*u)*width+wave+crest;
   return {x:side*x,y};
  }));
  const pair=(u,v,extra={})=>wings.map((points,k)=>({...arcoWingPoint(points,u,v),sx:k?1:-1,sy:u<.4?-1:1,...extra}));
@@ -279,7 +280,7 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  c.save();c.globalCompositeOperation="source-over";c.translate(p.x,p.y);c.rotate(s.axis+Math.PI/2);c.scale(r,r);c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.75:1;
  // Two delicate membrane filaments emerge from the rear body. Draw behind
  // the wing mesh; tapered strands follow their physical rope positions.
- for(const tail of tails){for(let i=1;i<tail.length;i++){const q=tail[i-1],v=tail[i],u=(i-1)/(tail.length-1),width=.082*(1-u)**1.12+.016;
+ for(const tail of tails){for(let i=1;i<tail.length;i++){const q=tail[i-1],v=tail[i],u=(i-1)/(tail.length-1),width=(.082*(1-u)**1.12+.016)*(p.apexSkin?1.28:1);
   line(q.x,q.y,v.x,v.y,signal(h+18,light+22,.30*(1-u)+.16),width*1.55);
   line(q.x,q.y,v.x,v.y,signal(p.apexSkin?h+65+u*100:h+8,light+31,.74*(1-u)+.28),width*.68);
  }}
@@ -287,6 +288,16 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
   const gr=c.createRadialGradient(0,0,.2,0,0,1.7);gr.addColorStop(0,col(h,light+12,.42));gr.addColorStop(.55,col(h,light,.32));gr.addColorStop(1,col(h+13,light+22,.20));
   c.beginPath();c.moveTo(0,-1.24);for(const q of points)c.lineTo(q.x,q.y);c.lineTo(0,rear);c.closePath();c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+28,.72);c.lineWidth=.037;c.stroke();
   if(tissue.membrane.growth){const g=tissue.membrane.growth;c.beginPath();for(let i=0;i<points.length;i++){const q=points[i],x=q.x*(.94-.14*g);if(i===0)c.moveTo(x,q.y);else c.lineTo(x,q.y);}for(let i=points.length-1;i>=0;i--){const q=points[i];c.lineTo(q.x*.96,q.y);}c.closePath();c.fillStyle=col(h,light+22,.14+.13*g);c.fill();c.strokeStyle=col(h,light+30,.30+.15*g);c.lineWidth=.018;c.stroke();}
+ }
+ // Apex secondary membranes are rooted in the animated primary fins.
+ if(p.apexSkin)for(const points of wings){
+  const at=(u,v)=>arcoWingPoint(points,u,v);
+  for(let k=0;k<3;k++){
+   const u=.24+k*.19,a=at(u-.11,.56),b=at(u,.96),d=at(u+.15,1.14),e=at(u+.27,.52),m=at(u+.04,.66);
+   c.beginPath();c.moveTo(a.x,a.y);c.quadraticCurveTo(b.x,b.y-.10,d.x,d.y+.20);c.quadraticCurveTo(e.x,e.y,m.x,m.y+.06);c.closePath();
+   c.fillStyle=col(h+47+k*18,light+12,.37,76);c.fill();c.strokeStyle=col(h+88+k*16,light+34,.58,82);c.lineWidth=.033;c.stroke();
+   c.beginPath();c.moveTo(a.x,a.y);c.quadraticCurveTo(m.x,m.y,d.x,d.y+.20);c.strokeStyle=col(h+60,89,.54,76);c.lineWidth=.023;c.stroke();
+  }
  }
  // Theme veins, growth organs and the Apex tracery all follow the animated wing.
  for(const points of wings){
@@ -310,6 +321,10 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  // Slender longitudinal core, with the original bow channel and front head.
  const gr=c.createRadialGradient(0,.10,0,0,.10,1.43);gr.addColorStop(0,col(h,light+18,.42));gr.addColorStop(.55,col(h,light,.36));gr.addColorStop(1,col(h,light-12,.25));
  c.beginPath();c.ellipse(0,.10,.69,1.34,0,0,TAU);c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+25,.65);c.lineWidth=.035;c.stroke();
+ if(p.apexSkin)for(const side of [-1,1]){
+  c.beginPath();c.moveTo(side*.13,-1.06);c.bezierCurveTo(side*.58,-1.29,side*.77,-.94,side*.62,-.65);c.quadraticCurveTo(side*.32,-.77,side*.13,-1.06);c.closePath();c.fillStyle=col(h+58,light+14,.42,77);c.fill();c.strokeStyle=col(h+100,88,.66,82);c.lineWidth=.033;c.stroke();
+  for(let j=0;j<4;j++){const y=.49+j*.20,x=side*(.32-.025*j);c.beginPath();c.ellipse(x,y,.09,.20,side*.16,0,TAU);c.fillStyle=col(h+55+j*18,light+12,.36,76);c.fill();c.strokeStyle=col(h+80+j*20,87,.56,82);c.lineWidth=.021;c.stroke();}
+ }
  const G=id=>tissue[id].growth,S=id=>tissue[id].super,pairs=Math.min(9,Math.max(1,Math.round(st.count||1)));
  if(G("heart"))for(const sx of [-1,1])for(const y of [-.67,.86]){const rr=(.055+.10*G("heart"))*(1+.10*Math.sin(time*5));disk(sx*.30,y,rr,col(345,56,.85),col(345,88,.94),.026);disk(sx*.30,y,rr*(S("heart")?.58:.36),col(350,94,.9));}
  for(let n=0;n<pairs;n++){const y=-.79+n*.22,x=.45+.075*(n%2);for(const sx of [-1,1])disk(sx*x,y,.051+.019*G("multi"),col(43,70,.42+.37*G("multi")),col(h+20,80,.5+.32*G("multi")),S("multi")?.035:.022);}

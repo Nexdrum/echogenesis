@@ -243,6 +243,10 @@ export function drawVoxPlayer(c,p,st,time,theme){
  function smoothEdge(edge){for(let i=1;i<edge.length-1;i++){const q=edge[i],next=edge[i+1];c.quadraticCurveTo(q.x,q.y,(q.x+next.x)/2,(q.y+next.y)/2);}const q=edge.at(-1);c.lineTo(q.x,q.y);}
  for(const side of [-1,1]){
   const {deform,span}=voxFinGeometry(p,side,tissue),xy=(x,y)=>{const q=deform(x,y);return [q.x,q.y];};
+  if(p.apexSkin){
+   c.beginPath();c.moveTo(...xy(.30,.52));c.bezierCurveTo(...xy(.02,span+.43),...xy(-.68,span+.65),...xy(-1.52,span+.17));c.quadraticCurveTo(...xy(-1.01,.80),...xy(-1.47,.65));c.quadraticCurveTo(...xy(-.55,.46),...xy(.30,.52));membrane(tone(268,58,.37),tone(190,88,.58),.034);
+   for(let i=0;i<4;i++){const x=-.10-i*.24;c.beginPath();c.moveTo(...xy(x,.51));c.quadraticCurveTo(...xy(x-.30,.90),...xy(x-.55,span+.19-.07*i));c.strokeStyle=tone(195+i*16,88,.51);c.lineWidth=.024;c.stroke();}
+  }
   c.beginPath();c.moveTo(...xy(.08,.52));c.bezierCurveTo(...xy(-.14,span),...xy(-.58,span+.22),...xy(-1.04,span-.1));
   c.quadraticCurveTo(...xy(-.90,.72),...xy(-1.26,.83));c.quadraticCurveTo(...xy(-.86,.50),...xy(-.61,.35));membrane(col(50,.19),col(82,.32));
   if(G("membrane")){const g=G("membrane"),inset=(x,y)=>xy(-.54+(x+.54)*(.82+.07*g),.48+(y-.48)*(.66+.22*g));c.beginPath();c.moveTo(...inset(.08,.52));c.bezierCurveTo(...inset(-.14,span),...inset(-.58,span+.22),...inset(-1.04,span-.1));c.quadraticCurveTo(...inset(-.90,.72),...inset(-1.26,.83));c.quadraticCurveTo(...inset(-.86,.50),...inset(-.61,.35));membrane(col(75,.10+.16*g),col(86,.28+.18*g),.019);if(S("membrane"))for(let i=0;i<3;i++){const x=-.27-i*.24,y=.64+(span-.64)*.36;const a=inset(x-.07,y),b=inset(x+.07,y),d=inset(x,y+.085),e=inset(x,y-.085);c.beginPath();c.moveTo(...a);c.lineTo(...d);c.lineTo(...b);c.lineTo(...e);membrane(col(78,.22),col(91,.42),.015);}}
@@ -256,6 +260,13 @@ export function drawVoxPlayer(c,p,st,time,theme){
   // Internal membrane ribs bend with the same stroke instead of sliding
   // independently of the skin.
   for(let j=0;j<3;j++){c.beginPath();c.moveTo(...xy(-.23-j*.18,.48));c.quadraticCurveTo(...xy(-.35-j*.24,.85),...xy(-.50-j*.22,span-.04));c.strokeStyle=col(82,.23);c.lineWidth=.022;c.stroke();}
+ }
+ // Apex caudal sail bends with the actual tail ribbon.
+ if(p.apexSkin)for(const side of [-1,1]){
+  const a=Math.max(2,Math.floor(segments*.45)),b=Math.max(a+1,Math.floor(segments*.76)),q=points[a],m=points[b],last=points.at(-1),n=normals[b],endN=normals.at(-1);
+  const tipX=last.x+side*endN.x*.55,tipY=last.y+side*endN.y*.55;
+  c.beginPath();c.moveTo(q.x,q.y);c.quadraticCurveTo(m.x+side*n.x*.59,m.y+side*n.y*.59,tipX,tipY);c.quadraticCurveTo(last.x,last.y,tip.x,tip.y);c.lineTo(q.x,q.y);membrane(tone(268,64,.37),tone(188,89,.55),.028);
+  line(q.x,q.y,tipX,tipY,tone(190,88,.45),.022);
  }
  // One continuous translucent membrane, from the mouth through the
  // tapered peduncle to the trailing tip. No overlapping rear bulb, no
@@ -291,7 +302,18 @@ export function drawVoxPlayer(c,p,st,time,theme){
   const edge=edges[side];drawLivingThemeTissue(c,theme,(u,v)=>{const at=(.18+.34*patch+.23*u)*segments,i=Math.floor(at),t=at-i,a=points[i],b=points[i+1],e=edge[i],f=edge[i+1],k=.24+.60*v;
    const x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,ex=e.x+(f.x-e.x)*t,ey=e.y+(f.y-e.y)*t;return [x+(ex-x)*k,y+(ey-y)*k];},.013);
  }
- if(p.apexSkin){for(const side of [-1,1]){for(let j=0;j<5;j++){const x=-.36+j*.19;jawCell(side,x,.79,.077,.14,tone(42+j*45,79,.6),tone(100+j*36,94,.95),.022);}jawCell(side,-.15,.48,.29+.06*inflation,.27+.14*inflation,tone(185,83,.25),tone(58,94,.9),.025);}for(const side of [0,1]){const edge=edges[side];for(let j=1;j<edge.length-1;j++){const q=edge[j],prev=edge[j-1];line(prev.x,prev.y,q.x,q.y,tone(48+j*24,88,.8),.018);}}}
+ if(p.apexSkin){
+  for(const side of [-1,1]){
+   for(let j=0;j<4;j++){
+    const x=.91-j*.30;
+    c.beginPath();c.moveTo(...jp(side,x,.62));c.quadraticCurveTo(...jp(side,x+.03,1.02),...jp(side,x-.27,1.21));c.quadraticCurveTo(...jp(side,x-.30,.75),...jp(side,x,.62));membrane(tone(270+j*14,59,.39),tone(185+j*14,88,.64),.031);
+    jawCell(side,x-.07,.72,.073,.14,tone(197+j*20,76,.43),tone(53+j*25,91,.60),.019);
+   }
+   jawCell(side,-.15,.48,.29+.06*inflation,.27+.14*inflation,tone(185,83,.25),tone(58,94,.65),.025);
+   jawCurve(side,[-.40,.39],[.20,.69],[.96,.78],tone(195,92,.56),.032);
+  }
+  for(const side of [0,1]){const edge=edges[side];for(let j=1;j<edge.length-1;j++){const q=edge[j],prev=edge[j-1];line(prev.x,prev.y,q.x,q.y,tone(48+j*24,88,.58),.018);}}
+ }
  // Visible inner vocal chambers and gill rakers.
  for(const side of [-1,1]){
   jawCell(side,-.15,.48,.26+.055*inflation,.25+.13*inflation,col(60,.17+flash*.17+.10*inflation),col(80,.25+.15*inflation));

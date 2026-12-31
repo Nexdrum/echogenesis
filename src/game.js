@@ -369,10 +369,10 @@ export class Game {
       const p={kind:"player",...residentIdlePose(r,this.motionTime),mass:28,r:playerRadius(28),hp:100,maxHp:100,dnaXP:0,nodes:0,stage:1,muts:[],forms:[],synergies:[],trail:[],iframes:0,wob:r.hue,weaponId:r.id,vox:r.id==="vox"?newVoxState():null};
       p.aimFace=p.face;initializeSequence(p,this.meta?.profile,this.theme?.id||"original");
       initWeaponVisual(p,true);resetBodyRig(p);if(p.vox)resetVoxTail(p);this.nurseryResidents[r.id]=p;
-    }this.nurseryArco=newArcoState();
+    }this.nurseryArco=newArcoState();if(this.nurseryResidents.arco){const p=this.nurseryResidents.arco;this.nurseryArco.axis=p.face;advanceArcoTails(this.nurseryArco,p,0);}
   }
   _advanceNurseryResidents(dt){
-    for(const r of NURSERY_RESIDENTS){const p=this.nurseryResidents?.[r.id];if(!p)continue;Object.assign(p,residentIdlePose(r,this.motionTime));p.aimFace=p.face;advanceBodyRig(p,dt);advanceWeaponVisual(p,dt);if(p.vox){advanceVoxTail(p,dt);advanceVoxFins(p,dt);}}
+    for(const r of NURSERY_RESIDENTS){const p=this.nurseryResidents?.[r.id];if(!p)continue;Object.assign(p,residentIdlePose(r,this.motionTime));p.aimFace=p.face;advanceBodyRig(p,dt);advanceWeaponVisual(p,dt);if(p.vox){advanceVoxTail(p,dt);advanceVoxFins(p,dt);}if(r.id==="arco"){const a=this.nurseryArco;a.axis=p.face;a.wingPhase=(a.wingPhase+dt*2.4)%(Math.PI*2);a.wingAmplitude=.075;advanceArcoTails(a,p,dt);}}
   }
   nurseryTouch(sx,sy){
     if(!this.nursery||this.channelTravel||this.hatch||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),room=activeSanctuaryRoom(this.player,this.sanctuaryActive);if(this.ui.sanctuaryModel&&room&&room.id!=="organisms"){const item=chamberHit(this.ui.sanctuaryModel(room),q.x,q.y);if(!item)return false;this.releaseSteering(true);this.releaseAim();this.ui.sanctuaryInteract?.(item,q);return true;}const a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile),this.sanctuaryActive,id=>apexUnlocked(id,this.meta?.profile));if(!a)return false;
@@ -459,13 +459,16 @@ export class Game {
   }
   _drawNurseryResident(c,r){
     const p=this.nurseryResidents[r.id];if(!p)return;
-    p.apexSkin=apexEquipped(r.id,this.meta?.profile);const layers=this._visualLayers(),t=this.motionTime;drawThemeLayers(c,layers,(x,v)=>{
+    p.apexSkin=apexEquipped(r.id,this.meta?.profile);const layers=this._visualLayers(),t=this.motionTime;
+    // Fit the long Arco specimen inside its display cell; body and vital organs share the transform.
+    const arco=r.id==="arco";if(arco){c.save();c.translate(r.x+Math.cos(p.face)*22,r.y);c.scale(.70,.70);c.translate(-r.x,-r.y);}
+    drawThemeLayers(c,layers,(x,v)=>{
       if(r.id==="arco")drawArcoPlayer(x,p,this.nurseryArco,weaponStats(p),t,v);
       else if(r.id==="polyrhythm")drawPolyPlayer(x,p,weaponStats(p),t,t,this.beatPulse,v);
       else if(r.id==="vox")drawVoxPlayer(x,p,weaponStats(p),t,v);
       else{drawOrganism(x,p,t,this.beatPulse,v);drawCornuApertures(x,p,t,this.beatPulse,t,v);}
     });
-    drawPlayerVitalOrgans(c,p,biologicalState(p,{cost:dnaCost(p),stages:ROW_SIZE}),t,this.nurseryArco?.axis,this.beatPulse);
+    drawPlayerVitalOrgans(c,p,biologicalState(p,{cost:dnaCost(p),stages:ROW_SIZE}),t,this.nurseryArco?.axis,this.beatPulse);if(arco)c.restore();
   }
 
   // A self-contained practice session uses the same collision, weapon, DNA,

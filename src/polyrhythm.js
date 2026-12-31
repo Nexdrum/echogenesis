@@ -231,6 +231,20 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
  }
  // Each Serpentine metamorphosis adds a pair of visible joints to all six filaments.
  if(forms.serpentine)for(const points of flagella)for(let j=1;j<=2*forms.serpentine;j++){const q=points[Math.round(j*flagellaSegments/(2*forms.serpentine+1))],size=.064-.023*j/(2*forms.serpentine+1);disk(q.x,q.y,size,col(violet,80,.85));disk(q.x,q.y,size*.48,col(cyan,94,.85));}
+ // The Apex bell grows six pulsing petal lobes and membrane-bearing filaments.
+ if(p.apexSkin){
+  for(let j=0;j<6;j++){
+   const a=j*P_TAU/6,at=(rr,off=0)=>[body*rr*Math.cos(a+off),body*rr*Math.sin(a+off)],extent=1.52+.09*kick+.06*snare;
+   c.beginPath();c.moveTo(...at(.69,-.37));c.bezierCurveTo(...at(1.25,-.51),...at(extent,-.20),...at(extent,0));c.bezierCurveTo(...at(extent,.20),...at(1.25,.51),...at(.69,.37));c.quadraticCurveTo(...at(.91),...at(.69,-.37));c.closePath();
+   c.fillStyle=col(violet+38,light+15,.37,78);c.fill();c.strokeStyle=col(cyan+22,89,.62,82);c.lineWidth=.035;c.stroke();
+   for(const off of [-.15,.15]){c.beginPath();c.moveTo(...at(.86,off));c.quadraticCurveTo(...at(1.24,off*1.8),...at(extent-.10,off*.46));c.strokeStyle=col(cyan+45,90,.51,80);c.lineWidth=.024;c.stroke();}
+   disk(...at(1.25),.092*body,col(cyan+30,82,.48,82));disk(...at(1.25),.041*body,col(cyan+30,95,.62,82));
+  }
+  for(const points of flagella)for(let i=1;i<points.length-1;i+=2){
+   const a=points[i-1],q=points[i],b=points[i+1],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,u=i/(points.length-1),w=.16*(1-u)+.035,nx=-dy/d*w,ny=dx/d*w;
+   c.beginPath();c.moveTo(a.x,a.y);c.quadraticCurveTo(q.x+nx,q.y+ny,b.x,b.y);c.quadraticCurveTo(q.x-nx,q.y-ny,a.x,a.y);c.closePath();c.fillStyle=col(violet+55+u*35,68,.31,78);c.fill();c.strokeStyle=col(cyan+30,89,.43,80);c.lineWidth=.019;c.stroke();
+  }
+ }
  // All membranes are concentric; theme materials change without changing anatomy.
  const aura=body*(1.25+.09*reach);
  disk(0,0,aura,grad(aura,[[0,col(violet,light,.10)],[.7,col(304,60,.075)],[1,col(cyan,65,0)]]));
@@ -264,6 +278,7 @@ export function drawPolyPlayer(c,p,st,time=0,motionTime=time,beat=0,theme="origi
  for(const layer of colonySacs)for(const q of layer){const rr=.092*body;disk(q.x,q.y,rr,col(violet,light-9,.95));disk(q.x,q.y,rr*.75,col(154,77,.82));disk(q.x,q.y,rr*.30,col(cyan,94,.88));}
  // Radial predatory ridges reinforce the percussion organ without creating a front.
  for(const layer of percussionRidges)for(const q of layer){const rr=Math.hypot(q.x,q.y);c.beginPath();c.moveTo(Math.cos(q.a-.12)*rr,Math.sin(q.a-.12)*rr);c.lineTo(Math.cos(q.a)*(rr+.12),Math.sin(q.a)*(rr+.12));c.lineTo(Math.cos(q.a+.12)*rr,Math.sin(q.a+.12)*rr);c.strokeStyle=col(violet,85,.90);c.lineWidth=.055;c.stroke();}
+ if(p.apexSkin)for(let j=0;j<6;j++){const a=j*P_TAU/6,pt=(r,o)=>[body*r*Math.cos(a+o),body*r*Math.sin(a+o)];c.beginPath();c.moveTo(...pt(.34,0));c.lineTo(...pt(.61,-.24));c.lineTo(...pt(.89,0));c.lineTo(...pt(.61,.24));c.closePath();c.fillStyle=col(violet+70,light+12,.25,75);c.fill();c.strokeStyle=col(cyan+20,87,.51,80);c.lineWidth=.025;c.stroke();}
  const core=body*(.31+.115*G("muscle")+.025*forms.raptorial)*(1-.10*kick+.06*snare+.10*both);
  disk(0,0,core*1.20,col(violet,light-14,.28));ring(core*1.20,col(violet,79,.78),.028+damage*.008);
  disk(0,0,core,grad(core,[[0,col(cyan,94,.42,90)],[.42,col(cyan,72+damage*4,.36,86)],[1,col(cyan,34,.25,80)]]));
