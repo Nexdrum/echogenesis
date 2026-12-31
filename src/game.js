@@ -369,10 +369,10 @@ export class Game {
       const p={kind:"player",...residentIdlePose(r,this.motionTime),mass:28,r:playerRadius(28),hp:100,maxHp:100,dnaXP:0,nodes:0,stage:1,muts:[],forms:[],synergies:[],trail:[],iframes:0,wob:r.hue,weaponId:r.id,vox:r.id==="vox"?newVoxState():null};
       p.aimFace=p.face;initializeSequence(p,this.meta?.profile,this.theme?.id||"original");
       initWeaponVisual(p,true);resetBodyRig(p);if(p.vox)resetVoxTail(p);this.nurseryResidents[r.id]=p;
-    }this.nurseryArco=newArcoState();if(this.nurseryResidents.arco){const p=this.nurseryResidents.arco;this.nurseryArco.axis=p.face;advanceArcoTails(this.nurseryArco,p,0);}
+    }this.nurseryArco=newArcoState();
   }
   _advanceNurseryResidents(dt){
-    for(const r of NURSERY_RESIDENTS){const p=this.nurseryResidents?.[r.id];if(!p)continue;Object.assign(p,residentIdlePose(r,this.motionTime));p.aimFace=p.face;advanceBodyRig(p,dt);advanceWeaponVisual(p,dt);if(p.vox){advanceVoxTail(p,dt);advanceVoxFins(p,dt);}if(r.id==="arco"){const a=this.nurseryArco;a.axis=p.face;a.wingPhase=(a.wingPhase+dt*2.4)%(Math.PI*2);a.wingAmplitude=.075;advanceArcoTails(a,p,dt);}}
+    for(const r of NURSERY_RESIDENTS){const p=this.nurseryResidents?.[r.id];if(!p)continue;Object.assign(p,residentIdlePose(r,this.motionTime));p.aimFace=p.face;advanceBodyRig(p,dt);advanceWeaponVisual(p,dt);if(p.vox){advanceVoxTail(p,dt);advanceVoxFins(p,dt);}}
   }
   nurseryTouch(sx,sy){
     if(!this.nursery||this.channelTravel||this.hatch||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),room=activeSanctuaryRoom(this.player,this.sanctuaryActive);if(this.ui.sanctuaryModel&&room&&room.id!=="organisms"){const item=chamberHit(this.ui.sanctuaryModel(room),q.x,q.y);if(!item)return false;this.releaseSteering(true);this.releaseAim();this.ui.sanctuaryInteract?.(item,q);return true;}const a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile),this.sanctuaryActive,id=>apexUnlocked(id,this.meta?.profile));if(!a)return false;
@@ -459,16 +459,21 @@ export class Game {
   }
   _drawNurseryResident(c,r){
     const p=this.nurseryResidents[r.id];if(!p)return;
-    p.apexSkin=apexEquipped(r.id,this.meta?.profile);const layers=this._visualLayers(),t=this.motionTime;
-    // Fit the long Arco specimen inside its display cell; body and vital organs share the transform.
-    const arco=r.id==="arco";if(arco){c.save();c.translate(r.x+Math.cos(p.face)*22,r.y);c.scale(.70,.70);c.translate(-r.x,-r.y);}
+    const previousStage=this.arcoRenderStage,faults=this.arcoRenderFaults,normalStage="resident:"+r.id,apexStage="resident-apex:"+r.id;
+    // Decorative specimens must never prevent the active player from rendering.
+    if(faults?.has(normalStage)){c.save();c.fillStyle="rgba(140,220,206,.45)";c.beginPath();c.arc(p.x,p.y,p.r*.65,0,TAU);c.fill();c.restore();return;}
+    p.apexSkin=apexEquipped(r.id,this.meta?.profile)&&!faults?.has(apexStage);this.arcoRenderStage=p.apexSkin?apexStage:normalStage;
+    const layers=this._visualLayers(),t=this.motionTime;
+    // Use a body-local display pose, not a second combat rope simulation in startup.
+    const arco=r.id==="arco";
+    if(arco){const a=this.nurseryArco;a.axis=p.face;a.wingPhase=t*2.4;a.wingAmplitude=.075;a.tailRig=null;c.save();c.translate(r.x+Math.cos(p.face)*22,r.y);c.scale(.70,.70);c.translate(-r.x,-r.y);}
     drawThemeLayers(c,layers,(x,v)=>{
       if(r.id==="arco")drawArcoPlayer(x,p,this.nurseryArco,weaponStats(p),t,v);
       else if(r.id==="polyrhythm")drawPolyPlayer(x,p,weaponStats(p),t,t,this.beatPulse,v);
       else if(r.id==="vox")drawVoxPlayer(x,p,weaponStats(p),t,v);
       else{drawOrganism(x,p,t,this.beatPulse,v);drawCornuApertures(x,p,t,this.beatPulse,t,v);}
     });
-    drawPlayerVitalOrgans(c,p,biologicalState(p,{cost:dnaCost(p),stages:ROW_SIZE}),t,this.nurseryArco?.axis,this.beatPulse);if(arco)c.restore();
+    drawPlayerVitalOrgans(c,p,biologicalState(p,{cost:dnaCost(p),stages:ROW_SIZE}),t,this.nurseryArco?.axis,this.beatPulse);if(arco)c.restore();this.arcoRenderStage=previousStage;
   }
 
   // A self-contained practice session uses the same collision, weapon, DNA,
@@ -1397,13 +1402,17 @@ export class Game {
       if(this.player&&(!this.won||this.postAscension||this.descent)&&!this.over)this._followCamera(dt);
       stage="render";this._render();
     }catch(error){
-      if(this.mode!=="arco")throw error;
+      const part=this.arcoRenderStage||"unknown",cosmetic=stage==="render"&&(part.startsWith("resident:")||part.startsWith("resident-apex:")||part==="player");
+      if(this.mode!=="arco"&&!cosmetic)throw error;
       // Keep the error visible and the UI alive instead of silently losing
       // the requestAnimationFrame chain. Never continue a corrupt simulation.
       if(stage==="render"){
-        const part=this.arcoRenderStage||"unknown";
-        this._reportArcoError("draw "+part,error);
-        this.arcoRenderFaults=this.arcoRenderFaults||new Set();this.arcoRenderFaults.add(part);
+        this.arcoRenderFaults=this.arcoRenderFaults||new Set();
+        // Fall back to the normal body first. Never change the saved Apex setting.
+        const fallback=part==="player"&&this.player?.apexSkin?"player-apex":part;
+        if(!this.arcoRenderFaults.has(fallback))console.error("Organism drawing fallback: "+fallback,error);
+        this.arcoRenderFaults.add(fallback);
+        if(!cosmetic)this._reportArcoError("draw "+part,error);
         // Reset canvas transforms, clipping and unmatched saves after an exception.
         this.canvas.width=this.canvas.width;
       }else{this._reportArcoError(stage,error);this.paused=true;this.releaseArcoStrings();this.releaseSteering(true);this.ui.runtimePause?.();}
@@ -2150,7 +2159,7 @@ export class Game {
     if(this.boss&&!this.boss.arrival){if(this.boss.architect)this._drawArchitectWarning(ctx,this.boss);else if(this.boss.ancient)this._drawAncientWarning(ctx,this.boss);else this._drawBossWarning(ctx,this.boss);}
     if(this.labyrinth)this._drawLabReward(ctx);
     // player trail + body
-    this.arcoRenderStage="player";if(this.player&&!this.over&&!this.descent){if(this.hatch)drawHatch(ctx,this.player,this.hatch,visualHue(302),c=>this._drawPlayer(c,this.player));else if(this.mode==="arco"&&this.arcoRenderFaults?.has("player")){ctx.fillStyle="#8bf4d5";ctx.beginPath();ctx.arc(this.player.x,this.player.y,Math.max(1,this.player.r),0,TAU);ctx.fill();}else this._drawPlayer(ctx,this.player);}
+    this.arcoRenderStage="player";if(this.player&&!this.over&&!this.descent){if(this.hatch)drawHatch(ctx,this.player,this.hatch,visualHue(302),c=>this._drawPlayer(c,this.player));else if(this.arcoRenderFaults?.has("player")){ctx.fillStyle="#8bf4d5";ctx.beginPath();ctx.arc(this.player.x,this.player.y,Math.max(1,this.player.r),0,TAU);ctx.fill();}else this._drawPlayer(ctx,this.player);}
     if(finale)drawArchitectFinale(ctx,finale,visualHue(290),(c,e)=>drawThemeLayers(c,layers,(cc,v)=>drawOrganism(cc,e,this.motionTime,0,v)));
     // shockwave rings + rail beams
     this.arcoRenderStage="rings";for (const r of this.rings) {
@@ -2268,7 +2277,7 @@ export class Game {
 
   _drawPlayer(ctx,p){drawThemeLayers(ctx,this._visualLayers(),(c,v)=>this._drawPlayerTheme(c,p,v));{const lab=this.labyrinth;drawPlayerVitalOrgans(ctx,p,biologicalState(p,{cost:this._nextDnaCost(),nodes:this.nursery?0:this.depthNodes,stages:ROW_SIZE,pressure:lab||this.nursery?0:this.pressure,maxPressure:this.maxPressure,banked:this.bankedMutationCount,gate:lab?lab.maze.open:this._gateReady(),labyrinth:lab?{cleared:lab.defeated.size,total:lab.residents.length}:null}),this.motionTime,this.arco?.axis,this.beatPulse);}}
   _drawPlayerTheme(ctx,p,visual){
-    p.apexSkin=apexEquipped(p.weaponId,this.meta?.profile);
+    p.apexSkin=apexEquipped(p.weaponId,this.meta?.profile)&&!this.arcoRenderFaults?.has("player-apex");
     const q=this.rhythm||{},fade=(at,d)=>Math.max(0,1-(this.time-(at??-100))/d);p.bioSignals={off:q.valid?Math.max(0,1-Math.abs((q.phase||0)-.5)*4):0,down:q.valid&&q.beat===0?this.beatPulse:0,back:q.valid&&(q.beat===1||q.beat===3)?this.beatPulse:0,hit:Math.max(fade(p.bioHitAt,.45),fade(p.lastHurt,.40)),heal:fade(p.bioHealAt,.55),phase:fade(p.bioPhaseAt,.8),dna:Math.max(fade(p.bioDnaAt,.45),this.combo>=5?Math.min(1,this.combo/10):0),choir:p.choirUntil>this.time?1:0};
     const visibleMode=p.weaponId==="resonator"?(p.resonatorMode?resonatorMode(p.resonatorMode):resonatorModeAt(resonatorRhythm(this.music,this.rhythm).step)):null;const outline=visibleMode?.color??null;
     if(p.weaponId==="vox"){drawVoxPlayer(ctx,p,weaponStats(p),this.time,visual);return;}

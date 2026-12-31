@@ -48,7 +48,7 @@ test("selection residents have independent primitive vitality and update their t
  const music=new Proxy({theme:{id:"original"}},{get:(o,k)=>k in o?o[k]:()=>{}}),g=new Game({getContext:()=>({})},music,{toast(){},hud(){}},{profile:{wins:1,achievements:[],unlocked:[]}});
  g._hudState=()=>({});g.setVisualTheme({id:"original",visual:"original"});g.start(0,false,"cornu",false,false,true);g.player.hp=9;g.player.maxHp=240;g.player.dnaXP=70;
  for(const p of Object.values(g.nurseryResidents)){assert.equal(p.hp,100);assert.equal(p.maxHp,100);assert.equal(p.dnaXP,0);assert.notEqual(p.sequence,g.player.sequence);assert.notEqual(p.bodyRig,g.player.bodyRig);}
- const p=g.nurseryResidents.cornu,old={...p.bodyRig.nodes.at(-1)};for(let i=0;i<60;i++){g.motionTime+=.05;g._advanceNurseryResidents(.05);for(const q of Object.values(g.nurseryResidents)){assert.equal(q.bodyRig.x,q.x);assert.equal(q.bodyRig.y,q.y);if(q.vox){assert.equal(q.vox.tailRig.x,q.x);assert.equal(q.vox.tailRig.y,q.y);}if(q.weaponId==="arco"){assert.equal(g.nurseryArco.axis,q.face);assert.ok(Math.abs(Math.sin(q.face))<.20);assert.equal(g.nurseryArco.tailRig.x,q.x);assert.equal(g.nurseryArco.tailRig.y,q.y);}}}assert.ok(Math.hypot(p.bodyRig.nodes.at(-1).x-old.x,p.bodyRig.nodes.at(-1).y-old.y)>1);
+ const p=g.nurseryResidents.cornu,old={...p.bodyRig.nodes.at(-1)};for(let i=0;i<60;i++){g.motionTime+=.05;g._advanceNurseryResidents(.05);for(const q of Object.values(g.nurseryResidents)){assert.equal(q.bodyRig.x,q.x);assert.equal(q.bodyRig.y,q.y);if(q.vox){assert.equal(q.vox.tailRig.x,q.x);assert.equal(q.vox.tailRig.y,q.y);}if(q.weaponId==="arco"){assert.ok(Math.abs(Math.sin(q.face))<.20);assert.equal(g.nurseryArco.tailRig,null);}}}assert.ok(Math.hypot(p.bodyRig.nodes.at(-1).x-old.x,p.bodyRig.nodes.at(-1).y-old.y)>1);
  }finally{for(const [k,v] of Object.entries(before)){if(v===undefined)delete globalThis[k];else globalThis[k]=v;}}
 });
 
@@ -67,3 +67,16 @@ test("garden colonies stay outside room, entrance and travel clearances; drawing
 });
 
 test("unlocked Apex controls are separate from inhabiting a specimen",()=>{const r=NURSERY_RESIDENTS.find(q=>q.id==="cornu"),p={...ORGANISM_ROOM.plate,weaponId:"cornu"};assert.deepEqual(nurseryAction(p,r.x,r.y+70,()=>true,8,null,id=>id==="cornu"),{kind:"apex",id:"cornu"});assert.equal(nurseryAction(p,r.x,r.y+70,()=>true,8),null);});
+
+test("a cosmetic drawing failure cannot stop Sanctuary simulation or the next animation frame",()=>{
+ const before={window:globalThis.window,innerWidth:globalThis.innerWidth,innerHeight:globalThis.innerHeight,requestAnimationFrame:globalThis.requestAnimationFrame};let frames=0;
+ Object.assign(globalThis,{window:{devicePixelRatio:1},innerWidth:800,innerHeight:600,requestAnimationFrame:()=>++frames});
+ try{
+ const music=new Proxy({theme:{id:"original"},pulseState:()=>({pulse:0,motion:1,valid:false})},{get:(o,k)=>k in o?o[k]:()=>{}}),g=new Game({getContext:()=>({})},music,{toast(){},hud(){}},{profile:{wins:0,achievements:[],unlocked:[],apexForms:["cornu"],apexEquipped:["cornu"]}});
+ g._hudState=()=>({});g.setVisualTheme({id:"original",visual:"original"});g.start(0,false,"cornu",false,false,true);
+ assert.ok(g.player&&g.running);const startFrames=frames;
+ let stepped=0,rendered=0;g._step=()=>{stepped++;};g._followCamera=()=>{};g._render=()=>{if(!rendered++){g.arcoRenderStage="resident-apex:arco";throw Error("test cosmetic failure");}};
+ g._frame(g.loopT+16);assert.ok(g.running&&!g.paused);assert.ok(g.arcoRenderFaults.has("resident-apex:arco"));assert.equal(frames,startFrames+1);
+ g._frame(g.loopT+16);assert.equal(stepped,2);assert.equal(rendered,2);assert.equal(frames,startFrames+2);assert.deepEqual(g.meta.profile.apexEquipped,["cornu"]);
+ }finally{for(const [k,v] of Object.entries(before)){if(v===undefined)delete globalThis[k];else globalThis[k]=v;}}
+});
