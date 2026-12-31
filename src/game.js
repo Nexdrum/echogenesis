@@ -765,7 +765,7 @@ export class Game {
     if(stats.component)componentImpact(this,e,hit,stats,angle);
     return dealt||0;
   }
-  setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||!this.arco||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.nursery||this.descent||this.paused||this.pendingEvolve||this.over||this.won))return false;setArcoHeld(this.arco,i,held);if(!held&&!this.arco.held.some(Boolean)){this.music.stopArcoVoice?.();}return true;}
+  setArcoString(i,held){if(!Number.isInteger(i)||i<0||i>2||!this.arco||this.player?.weaponId!=="arco")return false;if(held&&(!this.running||this.nursery||this.descent||this.paused||this.pendingEvolve||this.over||this.won))return false;setArcoHeld(this.arco,i,held);if(!held&&!this.arco.held.some(Boolean)){this.music.stopArcoVoice?.();}else this.music.syncArcoHold?.(this.player,this.meta?.profile,this.arco);return true;}
   releaseArcoStrings(){releaseArco(this.arco);this.music.stopArcoVoice?.();}
   drumTap(pad,at){if(!this.running||this.nursery||this.descent||this.paused||this.pendingEvolve||this.over||this.won||this.player?.weaponId!=="polyrhythm"||!["kick","snare"].includes(pad))return false;return this.music.queuePolyDrum?.(pad,at)??false;}
   _playPolyDrums(){const st=weaponStats(this.player);st.reach*=musicAdaptations(this.player,this.rhythm).reach;const events=this.music.takePolyDrums?.()||[];for(const entry of events)recordPolyHit(this.poly,entry,entry.pad,1);polyStep(this,this.music.resonatorGridState?.(),st);for(const entry of events){markPolyPulse(this.player,entry,this.time);polyWave(this,entry.pad,this.player.sequence?instrumentBeatStats(st,entry):componentForEntry(this,st,entry));}}

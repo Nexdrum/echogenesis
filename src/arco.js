@@ -146,7 +146,26 @@ export function arcoWaveShape(strings,axis=0){
  return {axis,bias,side,norm:Math.sqrt(1+(bias*bias+side*side)/2)};
 }
 export function arcoWaveFactor(shape,angle){if(!shape)return 1;const a=angle-shape.axis;return (1+shape.bias*Math.cos(a)+shape.side*Math.cos(2*a))/shape.norm;}
+function emitArcoNote(g,s,base,entry,note,strings,bowed){
+ const p=g.player,factor=bowed?1:ARCO_PLUCK_FACTOR;
+ s.lastBowGrid=entry.id;
+ const st=note.component?componentStats(instrumentBeatStats(base,entry),note.component):instrumentBeatStats(base,entry),damage=st.damage*ARCO_NOTE_DAMAGE*factor*multistrikeGain(st.count);
+ const shape=arcoWaveShape(strings,s.axis),range=st.reach*.63/3*factor;
+ s.note={entry,pitch:note.pitch||0,component:note.component||null,strings:[...strings]};s.noteMode=bowed?"bow":"pluck";
+ s.waves.push({string:strings[0],strings:[...strings],shares:strings.map(()=>damage/strings.length),shape,pizzicato:!bowed,x:p.x,y:p.y,r:0,max:range,speed:775*(st.propagation||1),dmg:damage,stats:{...st},hit:new Set()});
+ if(!bowed)for(const i of strings)s.pluckFlash[i]=.14;
+}
 export function arcoCombat(g,s,base,dt,entry=null){
+ // Production combat uses the same lookahead clock as the backing track.
+ // Only the wave/animation is delivered at the audible time; never replay audio.
+ if(g.player.sequence&&g.music?.ctx&&typeof g.music.syncArcoHold==="function"&&typeof g.music.takeArcoNotes==="function"){
+  g.music.syncArcoHold(g.player,g.meta?.profile,s);
+  for(const e of g.music.takeArcoNotes()||[])if(e.id!==s.lastBowGrid)emitArcoNote(g,s,base,e,e.note,e.strings,e.bowed);
+  if(!s.held.some(Boolean)||!s.note||entry&&s.note.entry.id!==entry.id){s.note=null;s.noteMode=null;}
+  s.sounding=s.held.map((v,i)=>!!(v&&s.noteMode==="bow"&&s.note?.strings.includes(i)));
+  return;
+ }
+
  const p=g.player,period=Number.isFinite(entry?.period)&&entry.period>0?entry.period:60/(Number(g.music?.currentBpm)||120);
  if(!entry&&!g.music?.ctx){const step=Math.floor(s.fallbackClock/(period/4));s.fallbackClock+=Math.max(0,dt);entry={id:"silent:"+step,step:step%16,bar:Math.floor(step/16),period};}
  const strings=[0,1,2].filter(i=>s.held[i]),held=strings.length>0,continuing=s.wasHeld;s.wasHeld=held;
@@ -161,11 +180,8 @@ export function arcoCombat(g,s,base,dt,entry=null){
  const heard=g.music?.resonatorAudibleTime?.(),age=Number.isFinite(entry.t)&&Number.isFinite(heard)?heard-entry.t:typeof entry.id==="string"&&entry.id.startsWith("silent:")?Math.max(0,s.fallbackClock-Math.max(0,dt)-Number(entry.id.slice(7))*period/4):null;
  const grace=Math.min(.045,g.music?._gridTapWindow?.(entry,heard)??period/8);
  if(entry.id!==s.lastBowGrid&&((fresh&&continuing)||age===null||age>=-1e-9&&age<=grace+1e-9)){
-  s.lastBowGrid=entry.id;const bowed=s.level>0&&s.bow>-1+1e-8,mode=bowed?"bow":"pluck",factor=bowed?1:ARCO_PLUCK_FACTOR;
-  const st=note.component?componentStats(instrumentBeatStats(base,entry),note.component):instrumentBeatStats(base,entry),damage=st.damage*ARCO_NOTE_DAMAGE*factor*multistrikeGain(st.count);
-  const shape=arcoWaveShape(strings,s.axis),range=st.reach*.63/3*factor;
-  s.note={entry,pitch:note.pitch||0,component:note.component||null,strings:[...strings]};s.noteMode=mode;
-  s.waves.push({string:strings[0],strings:[...strings],shares:strings.map(()=>damage/strings.length),shape,pizzicato:!bowed,x:p.x,y:p.y,r:0,max:range,speed:775*(st.propagation||1),dmg:damage,stats:{...st},hit:new Set()});
+  const bowed=s.level>0&&s.bow>-1+1e-8;
+  emitArcoNote(g,s,base,entry,note,strings,bowed);
   g.music.stopArcoPluck?.();
   if(!bowed)for(const i of strings){s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i,note.component,entry,note.pitch||0,strings.length);}
  }

@@ -132,3 +132,24 @@ test("idle filaments gently extend and sway, without turning or movement steerin
  assert.ok(Math.abs(s.tailRig.tails[0].nodes.at(-1).x-tip)>.05);
  p.x+=3;advanceArcoTails(s,p,.016);assert.equal(s.tailRig.idle,0);
 });
+
+test("Arco respects explicit diminished and augmented fifths in chord-relative harmony",async()=>{
+ const {arcoMelodyPitch,sequencePitch}=await import("../src/audio.js");
+ const scale=[0,2,4,5,7,9,11],score={scale,root:48,pad:[[0,4,7]]};
+ for(const [chord,expected] of [[[0,3,6],[48,51,54]],[[0,4,8],[48,52,56]],[[0,4,7],[48,52,55]],[[2,5,8],[50,53,56]]]){
+  const entry={scale,root:48,chord};assert.deepEqual([0,1,2].map(i=>arcoMelodyPitch(entry,score,0,i)),expected);
+ }
+ const locrian={scale:[0,1,3,5,6,8,10],root:40,chord:[0,3,6]};
+ assert.deepEqual([0,1,2].map(i=>arcoMelodyPitch(locrian,score,0,i)),[40,43,46]);
+ const pent={scale:[0,2,4,7,9],root:48,chord:[0,3,6]};
+ assert.equal(sequencePitch(pent,score,3,0),54);assert.deepEqual([0,1,2].map(i=>arcoMelodyPitch(pent,score,2,i)),[51,54,57]);
+});
+test("scheduled Arco waves use the audible note snapshot and never trigger frame-based audio",()=>{
+ const s=newArcoState(),seq=Array.from({length:32},()=>({enabled:true,pitch:0})),stats={damage:45,reach:845,count:1,propagation:1};
+ s.held.fill(true);s.level=1;let due=[],syncs=0;
+ const g={player:{x:0,y:0,sequence:seq},music:{ctx:{},syncArcoHold(){syncs++;},takeArcoNotes(){return due.splice(0);},updateArcoVoice(){throw Error("duplicate audio");},arcoPizzicato(){throw Error("duplicate pluck");}},critters:[]};
+ const e={id:1,step:0,period:.5,strings:[0,2],bowed:true,note:{pitch:2,enabled:true}};arcoCombat(g,s,stats,.016,e);assert.equal(s.waves.length,0);
+ due.push(e);arcoCombat(g,s,stats,.016,e);assert.equal(s.waves.length,1);assert.deepEqual(s.waves[0].strings,[0,2]);close(s.waves[0].dmg,45*ARCO_NOTE_DAMAGE);
+ due.push(e);arcoCombat(g,s,stats,.016,e);assert.equal(s.waves.length,1);
+ const q={...e,id:2,step:1,strings:[1],bowed:false};due.push(q);arcoCombat(g,s,stats,.016,q);assert.equal(s.waves.length,2);assert.ok(s.waves[1].pizzicato);close(s.waves[1].dmg,45*ARCO_NOTE_DAMAGE*ARCO_PLUCK_FACTOR);assert.equal(syncs,4);
+});

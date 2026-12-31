@@ -95,3 +95,16 @@ test("new runs start on Pattern 1 before expansion and Pattern 2 after either up
   }
  }
 });
+
+test("Arco lookahead shares grid timing, skips rests, reschedules unheard mode changes, and cancels on release",async()=>{
+ const {FluxMusic}=await import("../src/audio.js"),m=new FluxMusic(),profile={unlocked:["sequence-16","sequence-32"]},p={weaponId:"arco",sequence:newSequence(profile,"original","arco",2)},calls=[],cancelled=[];
+ m.ctx={currentTime:1.03};m.resonatorAudibleTime=()=>m.ctx.currentTime-.02;m.sequenceVoice=(e,p,c,k,v,at,out,options)=>{calls.push({id:e.id,at,...options});return ()=>cancelled.push(e.id);};
+ const e=(id,step,t)=>({id,step,t,bar:0,period:.5,swing:0,root:48,chord:[0,3,6],scale:[0,1,3,5,6,8,10]});
+ m.resonatorGrid=[e(1,0,1),e(2,1,1.125),e(3,2,1.25)];p.sequence[2].enabled=false;
+ const s={held:[true,false,false],level:.8,bow:.8};assert.ok(m.syncArcoHold(p,profile,s));assert.deepEqual(calls.map(x=>x.id),[1,2]);assert.ok(Math.abs(calls[0].at-1.034)<1e-9);assert.equal(calls[1].at,1.125);
+ assert.deepEqual(m.takeArcoNotes(),[]);m.ctx.currentTime=1.06;assert.equal(m.takeArcoNotes()[0].id,1);assert.equal(m.takeArcoNotes().length,0);
+ s.held=[true,true,false];s.level=0;m.syncArcoHold(p,profile,s);assert.deepEqual(cancelled,[2]);assert.deepEqual(calls.slice(-2).map(x=>[x.id,x.at,x.string,x.bowed]),[[2,1.125,0,false],[2,1.125,1,false]]);
+ m.ctx.currentTime=1.15;const notes=m.takeArcoNotes();assert.equal(notes.length,1);assert.deepEqual(notes[0].strings,[0,1]);assert.equal(notes[0].bowed,false);
+ m._scheduleArco(e(4,3,1.375));assert.equal(calls.at(-1).at,1.375);m.stopArcoHold();assert.ok(cancelled.includes(4));assert.deepEqual(m.takeArcoNotes(),[]);
+ m.ctx.currentTime=1.16;m.syncArcoHold(p,profile,s);assert.equal(calls.filter(c=>c.id===2).length,3);m.stopArcoHold();
+});

@@ -44,3 +44,11 @@ test("Arco preview creates one audible sustained low-string voice and leaves res
  m._scheduleSequencePreview({...entry,id:2,step:1,t:1.325});assert.equal(oscillators.length,1);
  m.stopSequencePreview();assert.equal(m.sequencePreview,null);
 });
+
+test("scheduled bow and pluck voices start at the supplied grid time, using the actual flat fifth",()=>{
+ const {m,oscillators}=fixture("original"),entry={id:1,step:0,t:1.2,period:.5,root:48,chord:[0,3,6],scale:[0,1,3,5,6,8,10]};
+ for(const bowed of [true,false]){
+  const cancel=m.sequenceVoice(entry,0,null,"arcoScheduled",1,entry.t,null,{string:2,bowed,level:.8,count:1});
+  assert.equal(typeof cancel,"function");const o=oscillators.at(-1);assert.equal(o.started,entry.t);assert.ok(Math.abs(o.frequency.value-440*2**((54-69)/12))<1e-9);assert.equal(o.type,bowed?"sawtooth":"triangle");cancel();
+ }
+});

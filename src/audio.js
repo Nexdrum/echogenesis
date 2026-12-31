@@ -1,5 +1,5 @@
 import {rehearsalScore,setRehearsal} from "./sanctuary-rehearsal.js";
-import {mutationFX,mutationVoice,mutationSlot,mutationDriveCurve,mutationEnvelope,mutationPitch,mutationRack,scheduleMutationRack,finishMutationRack,disposeMutationNodes,disposeMutationSpace} from "./mutation-audio.js";
+import {mutationFX,mutationVoice,mutationSlot,mutationDriveCurve,mutationEnvelope,mutationPitch,mutationRack,scheduleMutationRack,stopMutationRack,finishMutationRack,disposeMutationNodes,disposeMutationSpace} from "./mutation-audio.js";
 import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
 import {polyPercussionProfile,polyPercussionLabels,synthPolyPercussion} from "./poly-percussion.js";
 import {playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
@@ -259,7 +259,7 @@ export class FluxMusic {
   updateArcoVoice(active,level,components,entry,pitch){const pitches=entry&&Number.isFinite(pitch)?[0,1,2].map(i=>arcoMelodyPitch(entry,this.score(),pitch,i)):null;updateArcoAudio(this,active,level,components,pitches,entry);}
   stopArcoPluck(){stopArcoPizzicato(this);}
   arcoPizzicato(i,component,entry,pitch,count){const midi=entry&&Number.isFinite(pitch)?arcoMelodyPitch(entry,this.score(),pitch,i):null;playArcoPizzicato(this,i,component,midi,entry,count);}
-  stopArcoVoice(dispose=false){stopArcoAudio(this,dispose);stopArcoPizzicato(this,dispose);}
+  stopArcoVoice(dispose=false){this.stopArcoHold();stopArcoAudio(this,dispose);stopArcoPizzicato(this,dispose);}
   setMenu(){this.stopSequencePreview();this.stopArcoVoice(true);this.stopCornuHold();disposeMutationSpace(this.ctx,this.weaponInstrumentBus||this.weaponOut);this.setPolyrhythmMode(false);this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
   setLabyrinth(theme,level=0){this.menuMode=false;const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
   setZone(i) {
@@ -394,7 +394,7 @@ export class FluxMusic {
 
   _scheduleStep(s, t, z) {
     const bar16 = s % 16;
-    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root,scale:z.scale};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);this._scheduleSequencePreview(entry);this._scheduleCornu(entry);this._schedulePolyTurrets(entry);
+    const entry={t,step:bar16,bar:Math.floor(s/16),id:++this.resonatorSerial,period:60/z.bpm,swing:this._gridSwing(z),chord:z.pad[Math.floor(s/32)%z.pad.length],root:z.root,scale:z.scale};this.resonatorGrid.push(entry);this.resonatorGrid=this.resonatorGrid.filter(e=>e.t>=t-3);this._queueResonator(entry);this._queuePendingPolyDrums(entry);this._scheduleSequencePreview(entry);this._scheduleCornu(entry);this._scheduleArco(entry);this._schedulePolyTurrets(entry);
     const bar = Math.floor(s / 16) % 4;
     if (this.onBeat) {
       const delayMs = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -858,7 +858,7 @@ export class FluxMusic {
   _queuePendingPolyDrums(e){if(!this.polyrhythmMode||!this.polyPendingPads.size||e.t<this.ctx.currentTime+.003)return;for(const pad of this.polyPendingPads)this._schedulePolyDrum(pad,e);this.polyPendingPads.clear();}
   takePolyDrums(now=this.resonatorAudibleTime()){if(!Number.isFinite(now))return [];const due=[];while(this.polyDrumQueue.length&&this.polyDrumQueue[0].t<=now){const e=this.polyDrumQueue.shift();if(now-e.t<.25)due.push(e);}return due;}
   clearPolyDrums(){this.stopPolyTurrets();const now=this.ctx?.currentTime;for(const e of this.polyDrumQueue||[])if(e.playTime>now)e.cancel?.();this.polyDrumQueue=[];this.polyPendingPads?.clear();this.polyPlayedPads?.clear();}
-  _resetResonatorGrid(){this.stopCornuHold();this.cornuPlayed=new Map();this.clearPolyDrums();this.polyTurretPlayed=new Map();this.setResonatorMode(null);this.resonatorGrid=[];}
+  _resetResonatorGrid(){this.stopCornuHold();this.stopArcoHold();this.arcoPlayed=new Map();this.cornuPlayed=new Map();this.clearPolyDrums();this.polyTurretPlayed=new Map();this.setResonatorMode(null);this.resonatorGrid=[];}
   setResonatorMode(mode,initial=true){
     if(mode&&mode===this.resonatorMode)return;
     const now=this.ctx?.currentTime;
@@ -940,6 +940,56 @@ export class FluxMusic {
   }
   // Combat and preview share the lookahead transport. Only the first attack
   // can be late; all following notes use the backing track's exact onset.
+  // Schedule the bow/pluck voices ahead of the audible grid, just as Cornu
+  // and Vox do. Input changes may replace only notes that have not started.
+  syncArcoHold(player,profile,state){
+    if(!this.ctx||!player?.sequence)return false;
+    const strings=[0,1,2].filter(i=>state?.held?.[i]);
+    if(!strings.length){this.stopArcoHold();return false;}
+    const now=this.ctx.currentTime,heard=this.resonatorAudibleTime()??now,
+      bowed=state.level>0&&state.bow>-1+1e-8,level=Math.max(0,Math.min(1,state.level||0)),
+      key=strings.join(",")+":"+bowed;
+    let hold=this.arcoHold,first=!hold||hold.player!==player;
+    this.arcoPlayed=this.arcoPlayed||new Map();
+    if(first){this.stopArcoHold();hold=this.arcoHold={player,profile,strings,bowed,level,key,events:[]};}
+    else{
+      hold.events=hold.events.filter(e=>!e.delivered||e.end>now);
+      if(hold.key!==key){
+        hold.events=hold.events.filter(e=>{if(!e.delivered&&e.playTime>now+.006){e.cancel?.();this.arcoPlayed.delete(e.id);return false;}return true;});
+      }
+      Object.assign(hold,{profile,strings,bowed,level,key});
+    }
+    if(first){
+      const latest=this.resonatorGrid.filter(e=>e.t<now+.006).at(-1);
+      if(latest&&latest.t>=heard-.045&&heard-latest.t<=Math.min(.045,this._gridTapWindow(latest,heard)))this._scheduleArco(latest,true);
+    }
+    for(const e of this.resonatorGrid)if(e.t>=now+.006)this._scheduleArco(e);
+    return true;
+  }
+  stopArcoHold(){
+    const hold=this.arcoHold;this.arcoHold=null;if(!hold)return;
+    const now=this.ctx?.currentTime??Infinity;
+    for(const e of hold.events){if(e.end>now)e.cancel?.();if(e.playTime>now)this.arcoPlayed?.delete(e.id);}
+  }
+  _scheduleArco(entry,initialLate=false){
+    const hold=this.arcoHold;if(!hold||!this.ctx)return;
+    const now=this.ctx.currentTime;if(!initialLate&&entry.t<now+.006)return;
+    const played=this.arcoPlayed||(this.arcoPlayed=new Map());
+    for(const [id,t] of played)if(t<now-3)played.delete(id);
+    if(played.has(entry.id))return;
+    const positions=activeSequencePositions(hold.player,hold.profile),index=sequenceIndex(entry,positions),note=hold.player.sequence[index];
+    if(!positions.includes(index)||!note?.enabled)return;
+    const playTime=initialLate?Math.max(entry.t,now+.004):entry.t,strings=[...hold.strings],bowed=hold.bowed,level=hold.level;
+    const cancels=strings.map(string=>this.sequenceVoice(entry,note.pitch,note.component,"arcoScheduled",1,playTime,null,{string,bowed,level,count:strings.length}));
+    played.set(entry.id,playTime);
+    hold.events.push({...entry,playTime,end:playTime+mutationSlot(entry,this.currentBpm)+.025,note:{...note},strings,bowed,audioScheduled:true,delivered:false,cancel:()=>{for(const cancel of cancels)cancel?.();}});
+    hold.events.sort((a,b)=>a.playTime-b.playTime);
+  }
+  takeArcoNotes(now=this.resonatorAudibleTime()){
+    const hold=this.arcoHold;if(!hold||!Number.isFinite(now))return [];
+    const due=[];for(const e of hold.events)if(!e.delivered&&e.playTime<=now){e.delivered=true;if(now-e.playTime<.25)due.push(e);}
+    return due;
+  }
   startCornuHold(player,profile){
     if(!this.ctx||!player?.sequence)return false;
     if(this.cornuHold?.player===player)return true;
@@ -980,19 +1030,23 @@ export class FluxMusic {
   retargetVox(shape){retargetVoxVoice(this,shape);}
   cornuNote(entry,pitch,component=null){this.sequenceVoice(entry,pitch,component,"cornu");}
   arcoAccent(entry,pitch,component,string){this.sequenceVoice(entry,pitch,component,["arcoLow","arcoMid","arcoHigh"][string]);}
-  sequenceVoice(entry,pitch,component,kind,volume=1,at=null,output=null){
+  sequenceVoice(entry,pitch,component,kind,volume=1,at=null,output=null,arco=null){
     if(!this.ctx||this.muted)return;
     try{
       const c=this.ctx,t=at??c.currentTime+.004,z=this.score(),fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(entry,this.currentBpm),period=entry.period||60/(this.currentBpm||120),
       settings={cornu:["sawtooth",12,.50,.52,2200],heavy:["sine",-12,.16,.50,1100],hybrid:["triangle",12,.18,.38,1850],rapid:["triangle",24,.15,.24,2650],arcoLow:["triangle",0,.095,.32,1100],arcoMid:["triangle",12,.095,.28,1600],arcoHigh:["triangle",12,.095,.24,2400],previewLow:["sawtooth",0,(.08+.30*.8)*1.35,1,650+.8*1400],previewMid:["sawtooth",12,.16,.36,1600],previewHigh:["sawtooth",12,.16,.25,2400]},
-      [type,oct,peak,portion,baseCutoff]=settings[kind]||settings.cornu,role=kind==="cornu"?"cornu":kind.startsWith("arco")||kind.startsWith("preview")?"arco":null,timbre=role?instrumentTimbre(this,role):null,cutoff=baseCutoff*(timbre?.brightness||1),midi=kind.startsWith("preview")?arcoMelodyPitch(entry,z,pitch,["previewLow","previewMid","previewHigh"].indexOf(kind)):sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=kind==="previewLow"?slot:kind.startsWith("preview")?Math.min(slot,Math.max(.03,(entry.period||.5)*portion*mod.tail)):fx.fission?slot:Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=output||this.weaponInstrumentBus||this.weaponOut;
-      f.type="lowpass";f.Q.value=(kind==="previewLow"?.8:1.1+mod.drive*.8)*(timbre?.q||1);
-      const bowPreview=kind==="previewLow",gain=peak*volume*(timbre?.level||1)*(role==="arco"?ARCO_MIX_GAIN:1);
+      [type,oct,peak,portion,baseCutoff]=arco?[arco.bowed?"sawtooth":"triangle",0,arco.bowed?(.08+.30*arco.level)*1.35/Math.sqrt(arco.count):.85*1.15/Math.sqrt(arco.count),1,arco.bowed?[650,1150,1850][arco.string]+arco.level*1400:2000+arco.string*600]:settings[kind]||settings.cornu,role=kind==="cornu"?"cornu":kind.startsWith("arco")||kind.startsWith("preview")?"arco":null,timbre=role?instrumentTimbre(this,role):null,cutoff=baseCutoff*(timbre?.brightness||1),midi=arco?Math.max(24,Math.min(96,arcoMelodyPitch(entry,z,pitch,arco.string))):kind.startsWith("preview")?arcoMelodyPitch(entry,z,pitch,["previewLow","previewMid","previewHigh"].indexOf(kind)):sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=arco?(arco.bowed?slot:Math.min(slot,fx.fission?slot:.19*mod.tail)):kind==="previewLow"?slot:kind.startsWith("preview")?Math.min(slot,Math.max(.03,(entry.period||.5)*portion*mod.tail)):fx.fission?slot:Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=output||this.weaponInstrumentBus||this.weaponOut;
+      f.type="lowpass";f.Q.value=((kind==="previewLow"||arco?.bowed)?.8:1.1+mod.drive*.8)*(timbre?.q||1);
+      const bowPreview=kind==="previewLow"||arco?.bowed,gain=arco&&!arco.bowed?Math.min(1,peak*(timbre?.level||1)):peak*volume*(timbre?.level||1)*(role==="arco"?ARCO_MIX_GAIN:1);
       if(bowPreview){
        f.frequency.setValueAtTime(Math.max(180,cutoff*mod.brightness),t);
        if(fx.fission||fx.rupture||fx.impact||fx.frost)mutationEnvelope(g.gain,t,duration,gain,.006,fx,slot);
-       else {const edge=Math.min(.008,duration*.22);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(gain,t+edge);g.gain.setValueAtTime(gain,t+duration-edge);g.gain.exponentialRampToValueAtTime(.001,t+duration);}
+       else {const edge=Math.min(arco?.bowed?.003:.008,duration*.22);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(gain,t+edge);g.gain.setValueAtTime(gain,t+duration-edge);g.gain.exponentialRampToValueAtTime(.001,t+duration);}
        g.gain.setValueAtTime(0,t+duration);
+      }else if(arco){
+       f.frequency.setValueAtTime(Math.max(180,cutoff*mod.brightness),t);
+       f.frequency.exponentialRampToValueAtTime((350+arco.string*240)*mod.brightness*(timbre?.brightness||1),t+Math.min(.13,duration));
+       mutationEnvelope(g.gain,t,duration,gain,Math.min(.005,duration*.22),fx,slot);g.gain.setValueAtTime(0,t+duration);
       }else{
        f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+Math.min(.025,duration*.4));f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
        mutationEnvelope(g.gain,t,duration,gain,.012,fx,slot);
@@ -1000,10 +1054,10 @@ export class FluxMusic {
       const nodes=[f,g];
       if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=mutationDriveCurve(mod.drive);f.connect(sh);sh.connect(g);nodes.push(sh);}else f.connect(g);g.connect(out);
       const rack=mutationRack(this,g,out,fx);scheduleMutationRack(this,rack,fx,t,slot,period,true);
-      const voices=[];let live=0;const make=(wave,hz,mix)=>{const o=c.createOscillator(),level=c.createGain();if(role)applyInstrumentWave(this,o,role,wave);else o.type=wave;o.frequency.value=hz;if(fx.tether)mutationPitch(o.frequency,hz,t,Math.min(duration,slot),fx);level.gain.value=mix;o.connect(level);level.connect(f);nodes.push(o,level);live++;o.onended=()=>{if(--live===0){finishMutationRack(rack,c.currentTime);disposeMutationNodes(nodes);}};o.start(t);o.stop(t+duration+.02);voices.push(o);};
+      const voices=[];let live=0;const make=(wave,hz,mix)=>{const o=c.createOscillator(),level=c.createGain();if(role)applyInstrumentWave(this,o,role,wave,!!arco&&!arco.bowed);else o.type=wave;o.frequency.value=hz;if(fx.tether)mutationPitch(o.frequency,hz,t,Math.min(duration,slot),fx);level.gain.value=mix;o.connect(level);level.connect(f);nodes.push(o,level);live++;o.onended=()=>{if(--live===0){finishMutationRack(rack,c.currentTime);disposeMutationNodes(nodes);}};o.start(t);o.stop(t+duration+.02);voices.push(o);};
       const waveform=this.theme.audio==="metal"&&kind==="hybrid"?"sawtooth":type,chorus=mod.chorus*.25;
       make(waveform,freq,1-chorus);if(chorus>.005)make(waveform,freq*mod.ratio,chorus);
-      return ()=>{for(const o of voices)try{o.stop(c.currentTime);}catch{}};
+      return ()=>{const now=c.currentTime;if(arco){g.gain.cancelScheduledValues?.(now);g.gain.setTargetAtTime?.(0,now,.003);stopMutationRack(rack,now);}for(const o of voices)try{o.stop(arco&&now>=t?now+.009:now);}catch{}};
     }catch(error){console.warn("Sequence voice",error);}
   }
   weaponNote(id){
