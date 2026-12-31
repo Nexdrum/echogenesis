@@ -171,9 +171,9 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  c.save();c.translate(p.x,p.y);c.rotate(s.axis+Math.PI/2);c.scale(r,r);c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.75:1;
  // Two delicate membrane filaments emerge from the rear body. Draw behind
  // the wing mesh; tapered strands follow a delayed turning wave.
- for(const tail of tails){for(let i=1;i<tail.length;i++){const q=tail[i-1],v=tail[i],u=(i-1)/(tail.length-1),width=.031*(1-u)**1.45+.004;
-  line(q.x,q.y,v.x,v.y,signal(h+18,light+22,.22*(1-u)+.09),width*1.35);
-  line(q.x,q.y,v.x,v.y,signal(p.apexSkin?h+65+u*100:h+8,light+36,.62*(1-u)+.14),width*.52);
+ for(const tail of tails){for(let i=1;i<tail.length;i++){const q=tail[i-1],v=tail[i],u=(i-1)/(tail.length-1),width=.064*(1-u)**1.45+.009;
+  line(q.x,q.y,v.x,v.y,signal(h+18,light+22,.22*(1-u)+.09),width*1.65);
+  line(q.x,q.y,v.x,v.y,signal(p.apexSkin?h+65+u*100:h+8,light+36,.62*(1-u)+.14),width*.55);
  }}
  for(const points of wings){
   const gr=c.createRadialGradient(0,0,.2,0,0,1.7);gr.addColorStop(0,col(h,light+12,.42));gr.addColorStop(.55,col(h,light,.32));gr.addColorStop(1,col(h+13,light+22,.20));
