@@ -153,3 +153,15 @@ test("scheduled Arco waves use the audible note snapshot and never trigger frame
  due.push(e);arcoCombat(g,s,stats,.016,e);assert.equal(s.waves.length,1);
  const q={...e,id:2,step:1,strings:[1],bowed:false};due.push(q);arcoCombat(g,s,stats,.016,q);assert.equal(s.waves.length,2);assert.ok(s.waves[1].pizzicato);close(s.waves[1].dmg,45*ARCO_NOTE_DAMAGE*ARCO_PLUCK_FACTOR);assert.equal(syncs,4);
 });
+
+test("Arco anatomy uses normal blending in gameplay and travel without altering luminous wave blending",()=>{
+ const s=newArcoState(),p={x:0,y:0,r:20,forms:[]},stats={count:1,damage:45,reach:845};
+ const stack=[],modes=[],c={globalCompositeOperation:"lighter",save(){stack.push(this.globalCompositeOperation);},restore(){this.globalCompositeOperation=stack.pop();},translate(){},rotate(){},scale(){},beginPath(){},closePath(){},fill(){modes.push(this.globalCompositeOperation);},stroke(){modes.push(this.globalCompositeOperation);},createRadialGradient(){return {addColorStop(){}};}};
+ for(const key of ["moveTo","lineTo","arc","ellipse","quadraticCurveTo","bezierCurveTo"])c[key]=()=>{};
+ for(const initial of ["lighter","source-over"]){
+  c.globalCompositeOperation=initial;modes.length=0;drawArcoPlayer(c,p,s,stats,1,"original");
+  assert.ok(modes.length>0);assert.ok(modes.every(mode=>mode==="source-over"));assert.equal(c.globalCompositeOperation,initial);assert.equal(stack.length,0);
+ }
+ c.globalCompositeOperation="lighter";modes.length=0;s.waves=[{x:0,y:0,r:20,max:100,strings:[0],stats:{}}];drawArcoWaves(c,s);
+ assert.ok(modes.length>0);assert.ok(modes.every(mode=>mode==="lighter"));assert.equal(c.globalCompositeOperation,"lighter");assert.equal(stack.length,0);
+});
