@@ -28,7 +28,7 @@ test("Arco mid string kills enemies and renders valid reward food",async()=>{glo
 test("Arco layout persists independent positions, size and opacity for each orientation",async()=>{const {normalizeArcoLayout,loadArcoLayout,saveArcoLayout,ARCO_LAYOUT_KEY}=await import("../src/arco.js");const data=new Map([["echogenesis.pads.v1","unchanged"]]),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};const layout=loadArcoLayout(storage);layout.portrait.low={x:.23,y:.45};layout.portrait.mid={x:.71,y:.67};layout.landscape.high={x:.88,y:.35};layout.portrait.size=91;layout.landscape.opacity=.42;assert.ok(saveArcoLayout(storage,layout));assert.deepEqual(loadArcoLayout(storage),layout);assert.equal(data.get("echogenesis.pads.v1"),"unchanged");const bad=normalizeArcoLayout({portrait:{low:{x:-5,y:7},size:1000,opacity:0},landscape:{high:{x:NaN,y:"bad"}}});assert.deepEqual(bad.portrait.low,{x:0,y:1});assert.equal(bad.portrait.size,110);assert.equal(bad.portrait.opacity,.3);assert.deepEqual(bad.landscape.high,normalizeArcoLayout(null).landscape.high);data.set(ARCO_LAYOUT_KEY,"bad JSON");assert.deepEqual(loadArcoLayout(storage),normalizeArcoLayout(null));assert.equal(saveArcoLayout(null,layout),false);});
 
 
-test("Arco guardian anatomy stacks, mirrors both axes and never changes bow or string geometry",()=>{const s=newArcoState();s.bow=.8;s.held=[true,false,true];const p={forms:[]};const base=arcoGeometry(s,1,p);p.forms=["serpentine","carapace","medusoid","raptorial","colonial"];const one=arcoGeometry(s,1,p);p.forms.push(...p.forms);const two=arcoGeometry(s,1,p);for(const q of [one,two]){assert.deepEqual(q.strings,base.strings);assert.equal(q.bowY,base.bowY);assert.equal(q.bowHalf,base.bowHalf);for(let i=0;i<q.wings[0].length;i++){assert.equal(q.wings[0][i].x,-q.wings[1][i].x);assert.equal(q.wings[0][i].y,q.wings[1][i].y);}}assert.ok(two.wingRibs.length>one.wingRibs.length&&one.wingRibs.length>base.wingRibs.length);assert.ok(Math.max(...two.wings[1].map(q=>q.x))>Math.max(...one.wings[1].map(q=>q.x)));for(const k of ["armorPlates","colonySacs","jaws"]){assert.equal(base[k].length,0);assert.equal(one[k].length,1);assert.equal(two[k].length,2);for(const layer of two[k]){assert.equal(layer.length,k==="jaws"?2:4);assert.equal(layer.reduce((n,q)=>n+q.x,0),0);if(k==="jaws")assert.ok(layer.every(q=>q.y<0&&q.sy===-1));else assert.equal(layer.reduce((n,q)=>n+q.y,0),0);}}});
+test("Arco guardian anatomy stacks, mirrors left and right and never changes bow or string geometry",()=>{const s=newArcoState();s.bow=.8;s.held=[true,false,true];const p={forms:[]};const base=arcoGeometry(s,1,p);p.forms=["serpentine","carapace","medusoid","raptorial","colonial"];const one=arcoGeometry(s,1,p);p.forms.push(...p.forms);const two=arcoGeometry(s,1,p);for(const q of [one,two]){assert.deepEqual(q.strings,base.strings);assert.equal(q.bowY,base.bowY);assert.equal(q.bowHalf,base.bowHalf);for(let i=0;i<q.wings[0].length;i++){assert.equal(q.wings[0][i].x,-q.wings[1][i].x);assert.equal(q.wings[0][i].y,q.wings[1][i].y);}}assert.ok(two.wingRibs.length>one.wingRibs.length&&one.wingRibs.length>base.wingRibs.length);assert.ok(Math.max(...two.wings[1].map(q=>q.x))>Math.max(...one.wings[1].map(q=>q.x)));for(const k of ["armorPlates","colonySacs","jaws"]){assert.equal(base[k].length,0);assert.equal(one[k].length,1);assert.equal(two[k].length,2);for(const layer of two[k]){assert.equal(layer.length,2);assert.equal(layer.reduce((n,q)=>n+q.x,0),0);assert.equal(layer[0].y,layer[1].y);}}});
 
 
 test("plucked audio voices are reused and stop separately from bowed audio",async()=>{const {playArcoPizzicato,stopArcoPizzicato}=await import("../src/arco.js");const param=()=>({value:0,cancelScheduledValues(){},setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;},exponentialRampToValueAtTime(v){this.value=v;},setTargetAtTime(v){this.value=v;}}),node=()=>({frequency:param(),gain:param(),Q:param(),connect(){},start(){},stop(){this.stopped=true;}});let count=0;const m={ctx:{currentTime:1,createOscillator(){count++;return node();},createBiquadFilter:node,createGain:node},weaponInstrumentBus:node(),score:()=>({root:48,pad:[[0,4,7]]})};for(let n=0;n<120;n++){m.ctx.currentTime+=.05;playArcoPizzicato(m,n%3);}assert.equal(count,3);const v=m.arcoPluckVoices[0];stopArcoAudio(m);assert.equal(m.arcoPluckVoices[0],v);stopArcoPizzicato(m,true);assert.ok(v.o.stopped);assert.deepEqual(m.arcoPluckVoices,[null,null,null]);});
@@ -76,16 +76,16 @@ test("longer bow lasts 2400 units and recovery impales only exposed forward tip"
 });
 test("two slender world-space tails retain momentum, stay anchored and recover after teleport",()=>{
  const s=newArcoState(),p={x:0,y:0,r:20,vx:0,vy:-200};resetArcoTails(s,p);
- const a=arcoTailGeometry(s,0,p);assert.equal(a.length,2);assert.deepEqual(a.map(q=>q[0]),[{x:-.32,y:.89},{x:.32,y:.89}]);for(const q of a){assert.equal(q.length,17);for(let i=1;i<q.length;i++)close(Math.hypot(q[i].x-q[i-1].x,q[i].y-q[i-1].y),.25);}
+ const a=arcoTailGeometry(s,0,p);assert.equal(a.length,2);assert.deepEqual(a.map(q=>q[0]),[{x:-.28,y:1.24},{x:.28,y:1.24}]);for(const q of a){assert.equal(q.length,17);for(let i=1;i<q.length;i++)close(Math.hypot(q[i].x-q[i-1].x,q[i].y-q[i-1].y),.25);}
  const oldTip={...s.tailRig.tails[0].nodes.at(-1)};s.axis=0;p.vx=200;p.vy=0;p.x=2;advanceArcoTails(s,p,.016);
  const q=s.tailRig.tails[0],b=arcoTailGeometry(s,0,p);assert.notDeepEqual(b,a);assert.deepEqual(b.map(q=>q[0]),a.map(q=>q[0]));assert.ok(Math.hypot(q.nodes.at(-1).x-oldTip.x,q.nodes.at(-1).y-oldTip.y)<35);
  for(let i=0;i<60;i++){p.x+=3;advanceArcoTails(s,p,.016);for(const tail of s.tailRig.tails){let last=tail.root;for(const n of tail.nodes){assert.ok(Math.hypot(n.x-last.x,n.y-last.y)<=5+1e-8);last=n;}}}
- p.x+=1000;advanceArcoTails(s,p,.016);assert.ok(s.tailRig.tails.every(t=>Math.hypot(t.root.x-p.x,t.root.y-p.y)<p.r));assert.ok(arcoTailGeometry(s,1,p).flat().every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));
+ p.x+=1000;advanceArcoTails(s,p,.016);assert.ok(s.tailRig.tails.every(t=>Math.hypot(t.root.x-p.x,t.root.y-p.y)<p.r*1.4));assert.ok(arcoTailGeometry(s,1,p).flat().every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));
 });
 
-test("Raptorial jaws render at the front head only, with mirrored coordinates",()=>{
+test("Raptorial jawlets sweep aft from the front head with mirrored coordinates",()=>{
  const s=newArcoState(),q=arcoGeometry(s,0,{forms:["raptorial","raptorial","raptorial"]});
- for(const layer of q.jaws){const paths=layer.map(arcoJawPath);for(const k of ["start","outer","inner"])for(let i=0;i<paths[0][k].length;i+=2){close(paths[0][k][i],-paths[1][k][i]);close(paths[0][k][i+1],paths[1][k][i+1]);assert.ok(paths[0][k][i+1]<-.8);}}
+ for(const layer of q.jaws){const paths=layer.map(arcoJawPath);for(const k of ["start","outer","inner"])for(let i=0;i<paths[0][k].length;i+=2){close(paths[0][k][i],-paths[1][k][i]);close(paths[0][k][i+1],paths[1][k][i+1]);assert.ok(Number.isFinite(paths[0][k][i+1]));}}
 });
 test("slack Arco tails do not rotate with a stationary body turn",()=>{
  const s=newArcoState(),p={x:0,y:0,r:20,vx:0,vy:0};resetArcoTails(s,p);
@@ -176,4 +176,20 @@ test("recovering bow emits full strength sequenced waves until the bow reaches t
  arcoCombat(g,s,stats,.01,{id:1,step:0});assert.equal(s.waves.length,1);assert.equal(s.waves[0].pizzicato,false);close(s.waves[0].dmg,45*ARCO_NOTE_DAMAGE);
  advanceArco(s,0,0,0,0,.25);assert.equal(s.bow,1);assert.equal(s.level,0);
  arcoCombat(g,s,stats,.01,{id:2,step:1});assert.equal(s.waves.length,2);assert.equal(s.waves[1].pizzicato,true);close(s.waves[1].dmg,s.waves[0].dmg*ARCO_PLUCK_FACTOR);
+});
+
+test("Arco grows longitudinal fins and bounded predatory layers without moving its weapon",()=>{
+ const s=newArcoState(),base=arcoGeometry(s,0,{}),p={forms:Array.from({length:48},()=>["raptorial","medusoid","serpentine","carapace","colonial"]).flat()},q=arcoGeometry(s,0,p);
+ const width=a=>Math.max(...a.wings[1].map(v=>v.x)),length=a=>a.rear+1.24;
+ assert.ok(length(base)>2*width(base));assert.ok(length(q)-length(base)>2*(width(q)-width(base)));
+ assert.deepEqual(q.strings,base.strings);assert.equal(q.bowHalf,base.bowHalf);assert.equal(q.bowY,base.bowY);
+ assert.ok(q.jaws.length<=10&&q.armorPlates.length<=12&&q.colonySacs.length<=12);
+ assert.ok(q.jaws.at(-1)[0].y>q.jaws[0][0].y);assert.ok(q.jaws.every(layer=>layer.every(v=>v.width<.2&&v.length<.4)));
+ for(const points of q.wings)assert.ok(points.every(v=>Number.isFinite(v.x)&&Number.isFinite(v.y)));
+});
+test("Arco's full evolved anatomy renders in all twelve themes without altering physics",()=>{
+ const s=newArcoState(),p={x:0,y:0,r:20,forms:Array.from({length:40},()=>["raptorial","medusoid","serpentine","carapace","colonial"]).flat(),muts:Array.from({length:10},()=>["fins","damage","membrane","regen","gut","crit","gills","reach","multi","hp","poison","sonar"].map(id=>({id}))).flat(),apexSkin:true},st={count:9,damage:45,reach:845,pierce:1};
+ const c={save(){},restore(){},translate(){},rotate(){},scale(){},beginPath(){},closePath(){},fill(){},stroke(){},createRadialGradient(){return {addColorStop(){}};}};
+ for(const key of ["moveTo","lineTo","arc","ellipse","quadraticCurveTo","bezierCurveTo"])c[key]=(...v)=>assert.ok(v.every(Number.isFinite));
+ const before=JSON.stringify(s);for(const theme of ["original","metal","jazz","alternative","industrial","primordial","neoclassical","spectral","chiptune","dub","funk","flamenco"])drawArcoPlayer(c,p,s,st,1,theme);assert.equal(JSON.stringify(s),before);
 });
