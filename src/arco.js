@@ -12,6 +12,39 @@ export const ARCO_NOTE_DAMAGE=2.25,ARCO_PLUCK_FACTOR=.70,ARCO_RECOVERY_SECONDS=.
 export const ARCO_PENTATONIC_TRANSPOSE=[0,1,2],ARCO_PITCH_GLIDE=.003;
 // Keep pluck gain identical in the lookahead and fallback audio paths.
 export function arcoPluckGain(level,count=1){return 1.6*Math.min(1,.85*level*1.15/Math.sqrt(Math.max(1,count)));}
+// Shared across every theme. Retain the note body rather than decaying
+// immediately into silence; retrigger both halves of a Fission note.
+export function arcoNoteEnvelope(param,t,duration,peak,fx,slot,bowed){
+ const count=fx.fission?2:1,part=(fx.fission?slot:duration)/count;
+ for(let i=0;i<count;i++){
+  const start=t+i*part,end=start+part,attack=Math.min(.001,part*.10),
+   release=Math.min(.0025,part*.15),gap=fx.fission?Math.min(.003,part*.10):0,
+   audibleEnd=end-gap-part*.25*(fx.rupture||0),crest=peak*(1+.12*(fx.impact||0)),
+   tailStart=Math.max(start+attack,audibleEnd-release);
+  param.setValueAtTime(.001,start);
+  param.linearRampToValueAtTime(crest,start+attack);
+  if(bowed){
+   const sustain=fx.frost&&!fx.rupture?.65:1;
+   if(sustain<1)param.linearRampToValueAtTime(crest*sustain,start+attack+(tailStart-start-attack)*.38);
+   param.setValueAtTime(crest*sustain,tailStart);
+  }else{
+   const hold=start+attack+(tailStart-start-attack)*.10,body=start+attack+(tailStart-start-attack)*.70;
+   param.setValueAtTime(crest,hold);
+   param.exponentialRampToValueAtTime(Math.max(.001,crest*(fx.frost?.54:.46)),body);
+   param.exponentialRampToValueAtTime(Math.max(.001,crest*.20),tailStart);
+  }
+  param.exponentialRampToValueAtTime(.001,audibleEnd);
+  param.setValueAtTime(0,end);
+ }
+}
+export function arcoPluckFilter(param,t,duration,slot,cutoff,endCutoff,fx){
+ const count=fx.fission?2:1,part=(fx.fission?slot:duration)/count;
+ for(let i=0;i<count;i++){
+  const start=t+i*part;
+  param.setValueAtTime(Math.max(180,cutoff*1.65),start);
+  param.exponentialRampToValueAtTime(Math.max(120,endCutoff*1.45),start+part*.88);
+ }
+}
 export const ARCO_LAYOUT_KEY="echogenesis.arcoPads.v1";
 export const DEFAULT_ARCO_LAYOUT={portrait:{low:{x:.56,y:.77},mid:{x:.73,y:.77},high:{x:.90,y:.77},size:56,opacity:1},landscape:{low:{x:.73,y:.72},mid:{x:.84,y:.72},high:{x:.94,y:.72},size:56,opacity:1}};
 export const ARCO_PAD_IDS=["low","mid","high"];
@@ -356,8 +389,8 @@ export function updateArcoAudio(m,active,level,components=[],pitches=null,entry=
    }
    if(v.wet&&Math.abs(v.drive-mod.drive)>.001){v.wet.gain.setTargetAtTime(mod.drive*.65,t,.012);v.dry.gain.setTargetAtTime(1-mod.drive*.65,t,.012);v.drive=mod.drive;}
    if(v.chorusGain&&Math.abs(v.chorus-mod.chorus)>.001){v.chorusGain.gain.setTargetAtTime(mod.chorus*.22,t,.012);v.chorus=mod.chorus;}
-   if(Math.abs(v.cutoff-cutoff)>12){v.f.frequency.setTargetAtTime(cutoff,t,.04);v.cutoff=cutoff;}
-   if(!v.active||Math.abs(v.volume-volume)>.008){v.gain.gain.setTargetAtTime(volume,t,.018);v.volume=volume;}
+   if(Math.abs(v.cutoff-cutoff)>12){v.f.frequency.setTargetAtTime(cutoff,t,.006);v.cutoff=cutoff;}
+   if(!v.active||Math.abs(v.volume-volume)>.008){v.gain.gain.setTargetAtTime(volume,t,.002);v.volume=volume;}
    v.active=true;
   }
  }catch(error){
@@ -377,7 +410,7 @@ export function updateArcoAudio(m,active,level,components=[],pitches=null,entry=
    m.arcoPluckVoices=m.arcoPluckVoices||[null,null,null];let v=m.arcoPluckVoices[i];
    if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();applyInstrumentWave(m,o,"arco","triangle",true);o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1*timbre.q;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
    const envelope=v.gain.gain,filter=v.f.frequency,fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(grid,m.currentBpm),duration=Math.min(slot,fx.fission?slot:.19*mod.tail);
-   mutationPitch(v.o.frequency,freq,t,Math.min(slot,duration),fx);envelope.cancelScheduledValues(t);mutationEnvelope(envelope,t,duration,arcoPluckGain(timbre.level,count),.005,fx,slot);envelope.setValueAtTime(0,t+duration+.005);
+   mutationPitch(v.o.frequency,freq,t,Math.min(slot,duration),fx);envelope.cancelScheduledValues(t);arcoNoteEnvelope(envelope,t,duration,arcoPluckGain(timbre.level,count),fx,slot,false);
    // Reuse a single optional secondary oscillator for pluck harmonics
    // or subharmonics. The ordinary pluck still has one oscillator.
    if((fx.parasite||fx.harmonic||fx.frost)&&!v.twin&&c.createOscillator){const twin=c.createOscillator(),mix=c.createGain();applyInstrumentWave(m,twin,"arco","triangle",true);mix.gain.value=0;twin.connect(mix);mix.connect(v.f);twin.start(t);v.twin=twin;v.twinMix=mix;}
@@ -385,7 +418,7 @@ export function updateArcoAudio(m,active,level,components=[],pitches=null,entry=
    if(fx.inferno&&!v.shaper&&v.f.disconnect&&c.createWaveShaper){const sh=c.createWaveShaper(),dry=c.createGain(),wet=c.createGain();sh.curve=Float32Array.from({length:129},(_,j)=>Math.tanh(3*(j/64-1))/Math.tanh(3));dry.gain.value=1;wet.gain.value=0;v.f.disconnect(v.gain);v.f.connect(dry);dry.connect(v.gain);v.f.connect(sh);sh.connect(wet);wet.connect(v.gain);Object.assign(v,{shaper:sh,dry,wet});}
    if(v.wet){const drive=fx.inferno?mod.drive*.65:0;v.wet.gain.setTargetAtTime(drive,t,.009);v.dry.gain.setTargetAtTime(1-drive,t,.009);}
    const rack=mutationRack(m,v.gain,out,fx,v);scheduleMutationRack(m,rack,fx,t,slot,grid?.period||60/(m.currentBpm||120),true);
-   filter.cancelScheduledValues(t);filter.setValueAtTime((2000+i*600)*mod.brightness*timbre.brightness,t);filter.exponentialRampToValueAtTime((350+i*240)*mod.brightness*timbre.brightness,t+.13);
+   filter.cancelScheduledValues(t);arcoPluckFilter(filter,t,duration,slot,(2000+i*600)*mod.brightness*timbre.brightness,(350+i*240)*mod.brightness*timbre.brightness,fx);
   }catch(error){stopArcoPizzicato(m,true);if(!m.arcoPluckError){m.arcoPluckError=String(error);globalThis.console?.warn?.("Arco pizzicato unavailable",error);}}
  }
  export function stopArcoPizzicato(m,dispose=false){

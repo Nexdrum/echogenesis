@@ -62,3 +62,34 @@ test("scheduled pizzicato gains 60 percent over the previous peak in every strin
   assert.ok(gains.some(g=>Math.abs((g.gain.peak||0)-expected)<1e-9));
  }
 });
+
+test("Arco fast attacks and Fission articulations fit even the shortest swung subdivision",async()=>{
+ const {arcoNoteEnvelope}=await import("../src/arco.js"),{mutationFX,mutationSlot}=await import("../src/mutation-audio.js");
+ for(const period of [.60,.25,.12])for(const swing of [0,.65])for(const step of [0,2])for(const bowed of [true,false]){
+  const slot=mutationSlot({period,swing,step}),t=2,events=[],param={setValueAtTime(v,t){events.push({kind:"set",v,t});},linearRampToValueAtTime(v,t){events.push({kind:"linear",v,t});},exponentialRampToValueAtTime(v,t){events.push({kind:"exp",v,t});}};
+  arcoNoteEnvelope(param,t,slot,.6,mutationFX({fission:1}),slot,bowed);
+  const peaks=events.filter(e=>e.kind==="linear"&&e.v===.6),atk=Math.min(.001,slot*.05);assert.equal(peaks.length,2);
+  assert.ok(Math.abs(peaks[0].t-t-atk)<1e-8);assert.ok(Math.abs(peaks[1].t-t-slot/2-atk)<1e-8);
+  assert.ok(events.some(e=>e.v===0&&Math.abs(e.t-t-slot/2)<1e-8));assert.equal(events.at(-1).v,0);assert.ok(Math.abs(events.at(-1).t-t-slot)<1e-8);
+  if(bowed)assert.ok(events.some(e=>e.kind==="set"&&e.v===.6&&e.t>t+slot*.32&&e.t<t+slot/2));
+  else assert.ok(events.some(e=>e.kind==="exp"&&Math.abs(e.v-.6*.46)<1e-8&&e.t>t+slot*.20));
+  assert.ok(events.every((e,i)=>i===0||e.t>=events[i-1].t-1e-9));
+ }
+});
+test("all twelve themes share crisp Arco attacks in bow, pluck and preview, including both Fission onsets",()=>{
+ for(const theme of THEMES){
+  const {m,node}=fixture(theme.id),gains=[],filters=[];
+  const track=()=>{const n=node();for(const p of [n.gain,n.frequency]){p.events=[];for(const method of ["setValueAtTime","linearRampToValueAtTime","exponentialRampToValueAtTime"]){const old=p[method];p[method]=function(v,t){this.events.push({method,v,t});old.call(this,v,t);};}}return n;};
+  m.ctx.createGain=()=>{const g=track();gains.push(g);return g;};m.ctx.createBiquadFilter=()=>{const f=track();filters.push(f);return f;};
+  const e={id:1,step:0,t:1.2,period:.25,root:48,chord:[0,4,7],scale:[0,2,4,7,9]},mid=e.t+e.period/8;
+  for(const mode of ["bow","pluck","preview"])for(const split of [false,true]){
+   gains.length=0;filters.length=0;
+   const cancel=m.sequenceVoice(e,0,split?{fission:1}:null,mode==="preview"?"previewLow":"arcoScheduled",1,e.t,null,mode==="preview"?null:{string:0,bowed:mode==="bow",level:.8,count:1});assert.equal(typeof cancel,"function");
+   const envelope=gains.find(g=>g.gain.events.filter(x=>x.method==="linearRampToValueAtTime"&&x.v>.1).length===(split?2:1));assert.ok(envelope,theme.id+" "+mode);
+   const attacks=envelope.gain.events.filter(x=>x.method==="linearRampToValueAtTime");assert.ok(Math.abs(attacks[0].t-e.t-.001)<1e-8);
+   if(split)assert.ok(Math.abs(attacks[1].t-mid-.001)<1e-8);
+   if(mode==="pluck"){const onsets=filters[0].frequency.events.filter(x=>x.method==="setValueAtTime");assert.equal(onsets.length,split?2:1);assert.ok(onsets[0].v>2000);if(split)assert.ok(Math.abs(onsets[1].t-mid)<1e-8);}
+   cancel();
+  }
+ }
+});

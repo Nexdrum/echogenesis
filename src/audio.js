@@ -5,7 +5,7 @@ import {polyPercussionProfile,polyPercussionLabels,synthPolyPercussion} from "./
 import {playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
 import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer,playableNote,sequenceDegree} from "./sequence.js";
 import {polyProximityVolume} from "./polyrhythm.js";
-import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato,ARCO_TRANSPOSE,ARCO_PENTATONIC_TRANSPOSE,arcoPluckGain} from "./arco.js";
+import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato,ARCO_TRANSPOSE,ARCO_PENTATONIC_TRANSPOSE,arcoPluckGain,arcoNoteEnvelope,arcoPluckFilter} from "./arco.js";
 import {resonatorVolleyMode} from "./resonator.js";
 import {playResonatorPercussion} from "./resonator-audio.js";
 /* FLUX music engine — Everyday-Shooter-style: gameplay PLAYS the lead guitar.
@@ -1040,13 +1040,10 @@ export class FluxMusic {
       const bowPreview=kind==="previewLow"||arco?.bowed,gain=arco&&!arco.bowed?arcoPluckGain(timbre?.level||1,arco.count):peak*volume*(timbre?.level||1)*(role==="arco"?ARCO_MIX_GAIN:1);
       if(bowPreview){
        f.frequency.setValueAtTime(Math.max(180,cutoff*mod.brightness),t);
-       if(fx.fission||fx.rupture||fx.impact||fx.frost)mutationEnvelope(g.gain,t,duration,gain,.006,fx,slot);
-       else {const edge=Math.min(arco?.bowed?.003:.008,duration*.22);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(gain,t+edge);g.gain.setValueAtTime(gain,t+duration-edge);g.gain.exponentialRampToValueAtTime(.001,t+duration);}
-       g.gain.setValueAtTime(0,t+duration);
+       arcoNoteEnvelope(g.gain,t,duration,gain,fx,slot,true);
       }else if(arco){
-       f.frequency.setValueAtTime(Math.max(180,cutoff*mod.brightness),t);
-       f.frequency.exponentialRampToValueAtTime((350+arco.string*240)*mod.brightness*(timbre?.brightness||1),t+Math.min(.13,duration));
-       mutationEnvelope(g.gain,t,duration,gain,Math.min(.005,duration*.22),fx,slot);g.gain.setValueAtTime(0,t+duration);
+       arcoPluckFilter(f.frequency,t,duration,slot,cutoff*mod.brightness,(350+arco.string*240)*mod.brightness*(timbre?.brightness||1),fx);
+       arcoNoteEnvelope(g.gain,t,duration,gain,fx,slot,false);
       }else{
        f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+Math.min(.025,duration*.4));f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
        mutationEnvelope(g.gain,t,duration,gain,.012,fx,slot);
