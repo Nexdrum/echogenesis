@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {ARCO_STROKE_DISTANCE,newArcoState,steerArco,advanceArco,arcoGeometry,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,updateArcoAudio,stopArcoAudio,drawArcoPlayer,drawArcoWaves,arcoWaveShape,arcoWaveFactor,ARCO_NOTE_DAMAGE,ARCO_PLUCK_FACTOR,ARCO_RECOVERY_SECONDS,ARCO_IMPALE_DAMAGE,arcoRecoveryHit,arcoTailGeometry,advanceArcoTails,resetArcoTails} from "../src/arco.js";
+import {ARCO_STROKE_DISTANCE,newArcoState,steerArco,advanceArco,arcoGeometry,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,updateArcoAudio,stopArcoAudio,drawArcoPlayer,drawArcoWaves,arcoWaveShape,arcoWaveFactor,ARCO_NOTE_DAMAGE,ARCO_PLUCK_FACTOR,ARCO_RECOVERY_SECONDS,ARCO_IMPALE_DAMAGE,arcoRecoveryHit,arcoTailGeometry,advanceArcoTails,resetArcoTails,arcoJawPath} from "../src/arco.js";
 test("wing waves mirror while anchors and shaft length stay fixed",()=>{const s=newArcoState(),a=arcoGeometry(s);s.wingAmplitude=.2;s.wingPhase=2;s.bow=-1;const b=arcoGeometry(s,1);assert.deepEqual(a.strings,b.strings);assert.equal(a.bowHalf,b.bowHalf);assert.notEqual(a.bowY,b.bowY);assert.notDeepEqual(a.wings,b.wings);for(let i=0;i<25;i++){assert.equal(b.wings[0][i].x,-b.wings[1][i].x);assert.equal(b.wings[0][i].y,b.wings[1][i].y);}});
 
 test("bowed voices stay bounded during rapid reversals, release, and chord changes",()=>{
@@ -78,7 +78,19 @@ test("two slender world-space tails retain momentum, stay anchored and recover a
  const s=newArcoState(),p={x:0,y:0,r:20,vx:0,vy:-200};resetArcoTails(s,p);
  const a=arcoTailGeometry(s,0,p);assert.equal(a.length,2);assert.deepEqual(a.map(q=>q[0]),[{x:-.32,y:.89},{x:.32,y:.89}]);for(const q of a){assert.equal(q.length,17);for(let i=1;i<q.length;i++)close(Math.hypot(q[i].x-q[i-1].x,q[i].y-q[i-1].y),.25);}
  const oldTip={...s.tailRig.tails[0].nodes.at(-1)};s.axis=0;p.vx=200;p.vy=0;p.x=2;advanceArcoTails(s,p,.016);
- const q=s.tailRig.tails[0],b=arcoTailGeometry(s,0,p);assert.notDeepEqual(b,a);assert.deepEqual(b.map(q=>q[0]),a.map(q=>q[0]));assert.ok(Math.abs(q.nodes.at(-1).heading-oldTip.heading)<.2);assert.ok(Math.hypot(q.nodes.at(-1).x-oldTip.x,q.nodes.at(-1).y-oldTip.y)<30);
- for(let i=0;i<60;i++){p.x+=3;advanceArcoTails(s,p,.016);for(const tail of s.tailRig.tails){let last=tail.root;for(const n of tail.nodes){close(Math.hypot(n.x-last.x,n.y-last.y),5);last=n;}}}
+ const q=s.tailRig.tails[0],b=arcoTailGeometry(s,0,p);assert.notDeepEqual(b,a);assert.deepEqual(b.map(q=>q[0]),a.map(q=>q[0]));assert.ok(Math.hypot(q.nodes.at(-1).x-oldTip.x,q.nodes.at(-1).y-oldTip.y)<35);
+ for(let i=0;i<60;i++){p.x+=3;advanceArcoTails(s,p,.016);for(const tail of s.tailRig.tails){let last=tail.root;for(const n of tail.nodes){assert.ok(Math.hypot(n.x-last.x,n.y-last.y)<=5+1e-8);last=n;}}}
  p.x+=1000;advanceArcoTails(s,p,.016);assert.ok(s.tailRig.tails.every(t=>Math.hypot(t.root.x-p.x,t.root.y-p.y)<p.r));assert.ok(arcoTailGeometry(s,1,p).flat().every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));
+});
+
+test("Raptorial jaws render at the front head only, with mirrored coordinates",()=>{
+ const s=newArcoState(),q=arcoGeometry(s,0,{forms:["raptorial","raptorial","raptorial"]});
+ for(const layer of q.jaws){const paths=layer.map(arcoJawPath);for(const k of ["start","outer","inner"])for(let i=0;i<paths[0][k].length;i+=2){close(paths[0][k][i],-paths[1][k][i]);close(paths[0][k][i+1],paths[1][k][i+1]);assert.ok(paths[0][k][i+1]<-.8);}}
+});
+test("slack Arco tails do not rotate with a stationary body turn",()=>{
+ const s=newArcoState(),p={x:0,y:0,r:20,vx:0,vy:0};resetArcoTails(s,p);
+ for(const tail of s.tailRig.tails){for(let i=0;i<tail.nodes.length;i++){const q=tail.nodes[i];q.x=tail.root.x+(i+1)*.4;q.y=tail.root.y+(i+1)*2;q.vx=q.vy=0;}}
+ const tips=s.tailRig.tails.map(t=>({...t.nodes.at(-1)}));s.axis+=Math.PI/2;advanceArcoTails(s,p,.016);
+ for(let i=0;i<2;i++){const q=s.tailRig.tails[i].nodes.at(-1);close(q.x,tips[i].x);close(q.y,tips[i].y);}
+ const local=arcoTailGeometry(s,0,p),a=s.axis+Math.PI/2;for(let i=0;i<2;i++)for(let j=1;j<local[i].length;j++){const q=local[i][j],n=s.tailRig.tails[i].nodes[j-1];close((q.x*Math.cos(a)-q.y*Math.sin(a))*p.r+p.x,n.x);close((q.x*Math.sin(a)+q.y*Math.cos(a))*p.r+p.y,n.y);}
 });

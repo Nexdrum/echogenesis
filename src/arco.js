@@ -73,41 +73,59 @@ export function resetArcoTails(s,p){
  const length=p.r*ARCO_TAIL_STEP;
  return s.tailRig={x:p.x,y:p.y,r:p.r,tails:[-1,1].map(side=>{
   const root=arcoTailRoot(s,p,side),heading=s.axis+Math.PI-side*.22;
-  return {root,nodes:Array.from({length:ARCO_TAIL_LINKS},(_,i)=>({x:root.x+Math.cos(heading)*length*(i+1),y:root.y+Math.sin(heading)*length*(i+1),heading}))};
+  return {root,nodes:Array.from({length:ARCO_TAIL_LINKS},(_,i)=>({x:root.x+Math.cos(heading)*length*(i+1),y:root.y+Math.sin(heading)*length*(i+1),heading,vx:0,vy:0}))};
  })};
 }
+// World-space, damped, tension-only rope. Slack links never push a
+// downstream point or inherit the body's orientation.
 export function advanceArcoTails(s,p,dt){
  if(!s||!p||![p.x,p.y,p.r,s.axis].every(Number.isFinite)||p.r<=0)return;
  let rig=s.tailRig;
  if(!rig||Math.hypot(p.x-rig.x,p.y-rig.y)>Math.max(110,p.r*6)||Math.abs(p.r-rig.r)>p.r*.20)rig=resetArcoTails(s,p);
- const h=clamp(dt||0,0,.08),length=p.r*ARCO_TAIL_STEP,moving=clamp(Math.hypot(p.vx||0,p.vy||0)/150,0,1),rear=s.axis+Math.PI;
+ const h=clamp(dt||0,0,.08),length=p.r*ARCO_TAIL_STEP,steps=Math.max(1,Math.ceil(h/.016)),step=h/steps,drag=Math.exp(-9*step);
+ const angle=s.axis+Math.PI/2,ca=Math.cos(angle),sa=Math.sin(angle);
  for(let k=0;k<2;k++){
-  const side=k===0?-1:1,tail=rig.tails[k],root=arcoTailRoot(s,p,side);let prev=root,lead=rear-side*.22;
-  for(let i=0;i<ARCO_TAIL_LINKS;i++){
-   const q=tail.nodes[i],u=(i+1)/ARCO_TAIL_LINKS,dx=q.x-prev.x,dy=q.y-prev.y,pull=Math.hypot(dx,dy)>1e-6?Math.atan2(dy,dx):q.heading;
-   // The distal links retain their world-space headings on a turn.
-   // Only the roots are constrained to emerge from the rear membrane.
-   const target=lead+diff(pull,lead)*(.30+.60*moving)*(.40+.60*u);
-   const rate=i===0?17:i===1?11:5.4-3*u;
-   q.heading+=diff(target,q.heading)*(1-Math.exp(-rate*h));
-   if(i<2)q.heading=rear+clamp(diff(q.heading,rear),i===0?-.72:-1.15,i===0?.72:1.15);
-   q.x=prev.x+Math.cos(q.heading)*length;q.y=prev.y+Math.sin(q.heading)*length;
-   prev=q;lead=q.heading;
+  const side=k===0?-1:1,tail=rig.tails[k],root=arcoTailRoot(s,p,side),oldRoot={...tail.root};
+  for(let sub=0;sub<steps;sub++){
+   const u=(sub+1)/steps,anchor={x:oldRoot.x+(root.x-oldRoot.x)*u,y:oldRoot.y+(root.y-oldRoot.y)*u};
+   const old=tail.nodes.map(q=>({x:q.x,y:q.y}));
+   for(const q of tail.nodes){q.x+=(q.vx||0)*drag*step;q.y+=(q.vy||0)*drag*step;}
+   // Soft central-body collision; never force a distal heading.
+   if(sub===steps-1)for(const q of tail.nodes){
+    const dx=(q.x-p.x)/p.r,dy=(q.y-p.y)/p.r,lx=dx*ca+dy*sa,ly=-dx*sa+dy*ca,d=Math.hypot(lx/1.02,ly/1.06);
+    if(d<1&&d>1e-5){const push=(1/d-1)*.75;q.x+=(lx*ca-ly*sa)*p.r*push;q.y+=(lx*sa+ly*ca)*p.r*push;}
+   }
+   // Relax tension in both directions; the attachment stays pinned.
+   for(let pass=0;pass<8;pass++)for(let j=0;j<ARCO_TAIL_LINKS;j++){
+    const i=pass%2?ARCO_TAIL_LINKS-1-j:j,b=tail.nodes[i],a=i?tail.nodes[i-1]:anchor,dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+    if(d<=length||d<1e-8)continue;
+    const q=(d-length)/d,share=i?.5:1;b.x-=dx*q*share;b.y-=dy*q*share;if(i){a.x+=dx*q*.5;a.y+=dy*q*.5;}
+   }
+   let prev=anchor;
+   for(let i=0;i<ARCO_TAIL_LINKS;i++){
+    const q=tail.nodes[i],dx=q.x-prev.x,dy=q.y-prev.y,d=Math.hypot(dx,dy);
+    if(d>length){q.x=prev.x+dx*length/d;q.y=prev.y+dy*length/d;}
+    if(d>1e-6)q.heading=Math.atan2(dy,dx);
+    if(step>0){const vx=(q.x-old[i].x)/step,vy=(q.y-old[i].y)/step,v=Math.hypot(vx,vy),cap=p.r*22,scale=v>cap?cap/v:1;q.vx=vx*scale;q.vy=vy*scale;}
+    prev=q;
+   }
   }
   tail.root=root;
  }
  rig.x=p.x;rig.y=p.y;rig.r=p.r;return rig;
 }
 export function arcoTailGeometry(s,time=0,p=null){
- const rig=s.tailRig,use=!!(p&&p.r>0&&rig&&Math.hypot(p.x-rig.x,p.y-rig.y)<Math.max(110,p.r*6)&&Math.abs(p.r-rig.r)<p.r*.20),a=s.axis+Math.PI/2,c=Math.cos(a),d=Math.sin(a),flow=clamp((s.speed||0)/260,0,1);
+ const rig=s.tailRig,use=!!(p&&p.r>0&&rig&&Math.hypot(p.x-rig.x,p.y-rig.y)<Math.max(110,p.r*6)&&Math.abs(p.r-rig.r)<p.r*.20),a=s.axis+Math.PI/2,c=Math.cos(a),d=Math.sin(a);
  return [-1,1].map((side,k)=>{
   let x=side*ARCO_TAIL_ROOT_X,y=ARCO_TAIL_ROOT_Y;const points=[{x,y}];
-  for(let i=0;i<ARCO_TAIL_LINKS;i++){
-   const u=(i+1)/ARCO_TAIL_LINKS,wave=(.055+.035*flow)*u*Math.sin(time*3-i*.52+side*.9),angle=use?a+Math.PI/2-rig.tails[k].nodes[i].heading+wave:side*(.22-.10*u)+wave;
-   x+=Math.sin(angle)*ARCO_TAIL_STEP;y+=Math.cos(angle)*ARCO_TAIL_STEP;points.push({x,y});
-  }
+  if(use){for(const q of rig.tails[k].nodes){const dx=(q.x-p.x)/p.r,dy=(q.y-p.y)/p.r;points.push({x:dx*c+dy*d,y:-dx*d+dy*c});}}
+  else for(let i=0;i<ARCO_TAIL_LINKS;i++){const u=(i+1)/ARCO_TAIL_LINKS,angle=side*(.22-.10*u)+.055*u*Math.sin(time*3-i*.52+side*.9);x+=Math.sin(angle)*ARCO_TAIL_STEP;y+=Math.cos(angle)*ARCO_TAIL_STEP;points.push({x,y});}
   return points;
  });
+}
+export function arcoJawPath(q){
+ const x=Math.abs(q.x),y=q.y,side=q.sx;
+ return {start:[side*.13,y+.12],outer:[side*(x+.12),y-.04,side*.095,y-.19],inner:[side*(x+.025),y-.015,side*.13,y+.12]};
 }
 export function arcoWaveShape(strings,axis=0){
  const n=strings.length,low=strings.includes(0),mid=strings.includes(1),high=strings.includes(2);
@@ -170,7 +188,7 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
  c.save();c.translate(p.x,p.y);c.rotate(s.axis+Math.PI/2);c.scale(r,r);c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.75:1;
  // Two delicate membrane filaments emerge from the rear body. Draw behind
- // the wing mesh; tapered strands follow a delayed turning wave.
+ // the wing mesh; tapered strands follow their physical rope positions.
  for(const tail of tails){for(let i=1;i<tail.length;i++){const q=tail[i-1],v=tail[i],u=(i-1)/(tail.length-1),width=.064*(1-u)**1.45+.009;
   line(q.x,q.y,v.x,v.y,signal(h+18,light+22,.22*(1-u)+.09),width*1.65);
   line(q.x,q.y,v.x,v.y,signal(p.apexSkin?h+65+u*100:h+8,light+36,.62*(1-u)+.14),width*.55);
@@ -232,7 +250,7 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  line(0,-1.16,0,1.16,col(h,25,.83),.20);
  {const y=-1.08;disk(0,y,.205+.012*forms.raptorial,col(h,light+8,.94),col(h,80,.8),.036);for(const dx of [-.085,.085])disk(dx,y,.041,col(43,91,.98,90));disk(0,y-.07,.045,col(177,94,.86,85));}
  // Only the forward head grows paired jaw structures; the rear carries filaments.
- for(const layer of jaws)for(const q of layer){c.beginPath();c.moveTo(q.sx*.13,q.sy*(q.y-.12));c.quadraticCurveTo(q.sx*(q.x+.12),q.sy*(q.y+.04),q.sx*.095,q.sy*(q.y+.19));c.quadraticCurveTo(q.sx*(q.x+.025),q.sy*(q.y+.015),q.sx*.13,q.sy*(q.y-.12));c.closePath();c.fillStyle=col(50,72,.89,48);c.fill();c.strokeStyle=col(h,85,.86);c.lineWidth=.027;c.stroke();}
+ for(const layer of jaws)for(const q of layer){const path=arcoJawPath(q);c.beginPath();c.moveTo(...path.start);c.quadraticCurveTo(...path.outer);c.quadraticCurveTo(...path.inner);c.closePath();c.fillStyle=col(50,72,.89,48);c.fill();c.strokeStyle=col(h,85,.86);c.lineWidth=.027;c.stroke();}
  const top=bowY-bowHalf,bottom=bowY+bowHalf;
  c.beginPath();c.moveTo(0,top);c.bezierCurveTo(-.09,top+.30,-.075,bottom-.30,0,bottom);c.bezierCurveTo(.075,bottom-.30,.09,top+.30,0,top);c.closePath();c.fillStyle=col(50,84,.93,35);c.fill();c.strokeStyle=col(176,85,.82);c.lineWidth=.023;c.stroke();
  line(0,top+.08,0,bottom-.08,col(50,96,.78,25),.029);
