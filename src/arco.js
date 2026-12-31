@@ -16,12 +16,12 @@ export function normalizeArcoLayout(raw){const bounded=(v,a,b,d)=>typeof v==="nu
 export function loadArcoLayout(storage){try{return normalizeArcoLayout(JSON.parse(storage?.getItem(ARCO_LAYOUT_KEY)||"null"));}catch{return normalizeArcoLayout(null);}}
 export function saveArcoLayout(storage,layout){try{if(!storage)return false;storage.setItem(ARCO_LAYOUT_KEY,JSON.stringify(normalizeArcoLayout(layout)));return true;}catch{return false;}}
 const TAU=Math.PI*2,clamp=(n,l,h)=>Math.max(l,Math.min(h,n)),diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:1,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,lastBowGrid:null,lastSeenGrid:null,wasHeld:false,fallbackClock:0,waves:[],pluckFlash:[0,0,0],note:null,noteMode:null,tailBend:Array(12).fill(0),impaleCharge:0,impalePower:0,recovering:false,recoverySweep:null,impaleHit:new Set(),impaleFlash:0};}
+export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:1,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,lastBowGrid:null,lastSeenGrid:null,wasHeld:false,fallbackClock:0,waves:[],pluckFlash:[0,0,0],note:null,noteMode:null,tailRig:null,impaleCharge:0,impalePower:0,recovering:false,recoverySweep:null,impaleHit:new Set(),impaleFlash:0};}
 export function steerArco(s,x,y,dt){
  s.lead=1;if(Math.hypot(x,y)>.01)s.axis+=clamp(diff(Math.atan2(y,x),s.axis),-8*dt,8*dt);return 1;
 }
 export function advanceArco(s,x,y,dx,dy,dt){
- const h=Math.max(0,dt),movingInput=Math.hypot(x,y)>.01,oldAxis=s.axis;steerArco(s,x,y,h);
+ const h=Math.max(0,dt),movingInput=Math.hypot(x,y)>.01;steerArco(s,x,y,h);
  const before=s.bow,travel=Math.hypot(dx,dy);
  s.bow=movingInput?clamp(before-2*travel/ARCO_STROKE_DISTANCE,-1,1):Math.min(1,before+2*h/ARCO_RECOVERY_SECONDS);
  const swept=movingInput?Math.max(0,(before-s.bow)*ARCO_STROKE_DISTANCE/2):0;
@@ -31,8 +31,6 @@ export function advanceArco(s,x,y,dx,dy,dt){
   if(!s.recovering){s.recovering=true;s.impalePower=s.impaleCharge;s.impaleCharge=0;s.impaleHit.clear();}
   if(s.impalePower>0)s.recoverySweep={from:ARCO_BOW_HALF+ARCO_BOW_OFFSET*before,to:ARCO_BOW_HALF+ARCO_BOW_OFFSET*s.bow,dx,dy};
  }else s.recovering=false;
- const turn=clamp(diff(s.axis,oldAxis)/Math.max(.001,h)*.15,-.85,.85);
- for(let i=0;i<s.tailBend.length;i++){const target=i===0?turn:s.tailBend[i-1];s.tailBend[i]+=(target-s.tailBend[i])*(1-Math.exp(-h*(i===0?12:8)));}
  const speed=h>0?travel/h:0,strokeSpeed=h>0?swept/h:0;
  s.level=strokeSpeed>3?clamp(strokeSpeed/260,0,1):0;
  for(let i=0;i<3;i++)s.pluckFlash[i]=Math.max(0,s.pluckFlash[i]-h);
@@ -65,12 +63,49 @@ export function arcoRecoveryHit(g,s,base){
  }
  return hits;
 }
-export function arcoTailGeometry(s,time=0){
- const n=12,step=.215,bend=s.tailBend||Array(n).fill(0),flow=clamp((s.speed||0)/260,0,1);
- return [-1,1].map(side=>{
-  let x=side*.32,y=.89;const points=[{x,y}];
-  for(let i=0;i<n;i++){const u=(i+1)/n,angle=clamp((bend[i]||0)*(.20+.80*u)+side*(.23-.11*u)+(.09+.12*flow)*u*Math.sin(time*(2.8+flow*2)-i*.53+side*.8),-1.22,1.22);
-   x+=Math.sin(angle)*step;y+=Math.cos(angle)*step;points.push({x,y});}
+const ARCO_TAIL_LINKS=16,ARCO_TAIL_STEP=.25,ARCO_TAIL_ROOT_X=.32,ARCO_TAIL_ROOT_Y=.89;
+function arcoTailRoot(s,p,side){
+ const a=s.axis+Math.PI/2,c=Math.cos(a),d=Math.sin(a),x=side*ARCO_TAIL_ROOT_X,y=ARCO_TAIL_ROOT_Y;
+ return {x:p.x+p.r*(x*c-y*d),y:p.y+p.r*(x*d+y*c)};
+}
+export function resetArcoTails(s,p){
+ if(!s||!p||![p.x,p.y,p.r].every(Number.isFinite)||p.r<=0)return null;
+ const length=p.r*ARCO_TAIL_STEP;
+ return s.tailRig={x:p.x,y:p.y,r:p.r,tails:[-1,1].map(side=>{
+  const root=arcoTailRoot(s,p,side),heading=s.axis+Math.PI-side*.22;
+  return {root,nodes:Array.from({length:ARCO_TAIL_LINKS},(_,i)=>({x:root.x+Math.cos(heading)*length*(i+1),y:root.y+Math.sin(heading)*length*(i+1),heading}))};
+ })};
+}
+export function advanceArcoTails(s,p,dt){
+ if(!s||!p||![p.x,p.y,p.r,s.axis].every(Number.isFinite)||p.r<=0)return;
+ let rig=s.tailRig;
+ if(!rig||Math.hypot(p.x-rig.x,p.y-rig.y)>Math.max(110,p.r*6)||Math.abs(p.r-rig.r)>p.r*.20)rig=resetArcoTails(s,p);
+ const h=clamp(dt||0,0,.08),length=p.r*ARCO_TAIL_STEP,moving=clamp(Math.hypot(p.vx||0,p.vy||0)/150,0,1),rear=s.axis+Math.PI;
+ for(let k=0;k<2;k++){
+  const side=k===0?-1:1,tail=rig.tails[k],root=arcoTailRoot(s,p,side);let prev=root,lead=rear-side*.22;
+  for(let i=0;i<ARCO_TAIL_LINKS;i++){
+   const q=tail.nodes[i],u=(i+1)/ARCO_TAIL_LINKS,dx=q.x-prev.x,dy=q.y-prev.y,pull=Math.hypot(dx,dy)>1e-6?Math.atan2(dy,dx):q.heading;
+   // The distal links retain their world-space headings on a turn.
+   // Only the roots are constrained to emerge from the rear membrane.
+   const target=lead+diff(pull,lead)*(.30+.60*moving)*(.40+.60*u);
+   const rate=i===0?17:i===1?11:5.4-3*u;
+   q.heading+=diff(target,q.heading)*(1-Math.exp(-rate*h));
+   if(i<2)q.heading=rear+clamp(diff(q.heading,rear),i===0?-.72:-1.15,i===0?.72:1.15);
+   q.x=prev.x+Math.cos(q.heading)*length;q.y=prev.y+Math.sin(q.heading)*length;
+   prev=q;lead=q.heading;
+  }
+  tail.root=root;
+ }
+ rig.x=p.x;rig.y=p.y;rig.r=p.r;return rig;
+}
+export function arcoTailGeometry(s,time=0,p=null){
+ const rig=s.tailRig,use=!!(p&&p.r>0&&rig&&Math.hypot(p.x-rig.x,p.y-rig.y)<Math.max(110,p.r*6)&&Math.abs(p.r-rig.r)<p.r*.20),a=s.axis+Math.PI/2,c=Math.cos(a),d=Math.sin(a),flow=clamp((s.speed||0)/260,0,1);
+ return [-1,1].map((side,k)=>{
+  let x=side*ARCO_TAIL_ROOT_X,y=ARCO_TAIL_ROOT_Y;const points=[{x,y}];
+  for(let i=0;i<ARCO_TAIL_LINKS;i++){
+   const u=(i+1)/ARCO_TAIL_LINKS,wave=(.055+.035*flow)*u*Math.sin(time*3-i*.52+side*.9),angle=use?a+Math.PI/2-rig.tails[k].nodes[i].heading+wave:side*(.22-.10*u)+wave;
+   x+=Math.sin(angle)*ARCO_TAIL_STEP;y+=Math.cos(angle)*ARCO_TAIL_STEP;points.push({x,y});
+  }
   return points;
  });
 }
@@ -123,8 +158,8 @@ export function arcoGeometry(s,t=0,p={}){
  const wingRibs=wings.flatMap(points=>Array.from({length:5+2*forms.serpentine},(_,i)=>points[Math.round((i+1)*wingSamples/(6+2*forms.serpentine))]));
  const armorPlates=Array.from({length:forms.carapace},(_,level)=>mirror(.46+.065*level,.78+.033*level));
  const colonySacs=Array.from({length:forms.colonial},(_,level)=>mirror(1.20+.032*(level%3),.16+.085*Math.floor(level/3)));
- const jaws=Array.from({length:forms.raptorial},(_,level)=>mirror(.18+.047*level,1.07+.030*level));
- return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,tails:arcoTailGeometry(s,t),strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i],pluck:s.pluckFlash[i]/.14})),bowY:-s.bow*ARCO_BOW_OFFSET,bowHalf:ARCO_BOW_HALF};
+ const jaws=Array.from({length:forms.raptorial},(_,level)=>[-1,1].map(sx=>({x:sx*(.18+.047*level),y:-(1.07+.030*level),sx,sy:-1})));
+ return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,tails:arcoTailGeometry(s,t,p),strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i],pluck:s.pluckFlash[i]/.14})),bowY:-s.bow*ARCO_BOW_OFFSET,bowHalf:ARCO_BOW_HALF};
 }
 const PALETTE={original:[167,66,43],metal:[172,40,29],jazz:[160,54,41],alternative:[157,39,58],industrial:[175,30,38],primordial:[82,39,48],neoclassical:[273,49,54],spectral:[193,65,55],chiptune:[263,72,55],dub:[168,59,43],funk:[317,64,49],flamenco:[12,62,42]};
 export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
@@ -136,9 +171,9 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  c.save();c.translate(p.x,p.y);c.rotate(s.axis+Math.PI/2);c.scale(r,r);c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.75:1;
  // Two delicate membrane filaments emerge from the rear body. Draw behind
  // the wing mesh; tapered strands follow a delayed turning wave.
- for(const tail of tails){for(let i=1;i<tail.length;i++){const q=tail[i-1],v=tail[i],u=(i-1)/(tail.length-1),width=.064*(1-u)**1.45+.009;
-  line(q.x,q.y,v.x,v.y,signal(h+18,light+22,.22*(1-u)+.09),width*1.65);
-  line(q.x,q.y,v.x,v.y,signal(p.apexSkin?h+65+u*100:h+8,light+36,.62*(1-u)+.14),width*.55);
+ for(const tail of tails){for(let i=1;i<tail.length;i++){const q=tail[i-1],v=tail[i],u=(i-1)/(tail.length-1),width=.031*(1-u)**1.45+.004;
+  line(q.x,q.y,v.x,v.y,signal(h+18,light+22,.22*(1-u)+.09),width*1.35);
+  line(q.x,q.y,v.x,v.y,signal(p.apexSkin?h+65+u*100:h+8,light+36,.62*(1-u)+.14),width*.52);
  }}
  for(const points of wings){
   const gr=c.createRadialGradient(0,0,.2,0,0,1.7);gr.addColorStop(0,col(h,light+12,.42));gr.addColorStop(.55,col(h,light,.32));gr.addColorStop(1,col(h+13,light+22,.20));
@@ -195,8 +230,8 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  // Colonies are placed outside the original string-bearing frame.
  for(const layer of colonySacs)for(const q of layer){disk(q.x,q.y,.07,col(h,25,.93),col(145,76,.9),.025);disk(q.x,q.y,.044,col(145,76,.83));disk(q.x,q.y,.021,col(43,91,.95));}
  line(0,-1.16,0,1.16,col(h,25,.83),.20);
- for(const side of [-1,1]){const y=side*1.08,active=side===-s.lead;disk(0,y,.205+.012*forms.raptorial,col(h,light+8,.94),col(h,80,.8),.036);for(const dx of [-.085,.085])disk(dx,y,.041,col(43,active?91:59,active?.98:.65,90));disk(0,y+side*.07,.045,col(177,active?94:58,.86,85));}
- // Both heads grow identical paired jaw structures, leaving a central bow channel.
+ {const y=-1.08;disk(0,y,.205+.012*forms.raptorial,col(h,light+8,.94),col(h,80,.8),.036);for(const dx of [-.085,.085])disk(dx,y,.041,col(43,91,.98,90));disk(0,y-.07,.045,col(177,94,.86,85));}
+ // Only the forward head grows paired jaw structures; the rear carries filaments.
  for(const layer of jaws)for(const q of layer){c.beginPath();c.moveTo(q.sx*.13,q.sy*(q.y-.12));c.quadraticCurveTo(q.sx*(q.x+.12),q.sy*(q.y+.04),q.sx*.095,q.sy*(q.y+.19));c.quadraticCurveTo(q.sx*(q.x+.025),q.sy*(q.y+.015),q.sx*.13,q.sy*(q.y-.12));c.closePath();c.fillStyle=col(50,72,.89,48);c.fill();c.strokeStyle=col(h,85,.86);c.lineWidth=.027;c.stroke();}
  const top=bowY-bowHalf,bottom=bowY+bowHalf;
  c.beginPath();c.moveTo(0,top);c.bezierCurveTo(-.09,top+.30,-.075,bottom-.30,0,bottom);c.bezierCurveTo(.075,bottom-.30,.09,top+.30,0,top);c.closePath();c.fillStyle=col(50,84,.93,35);c.fill();c.strokeStyle=col(176,85,.82);c.lineWidth=.023;c.stroke();
@@ -239,7 +274,7 @@ export function updateArcoAudio(m,active,level,components=[],pitches=null,entry=
    if(!active[i]){silenceVoice(c,v);continue;}
    const interval=Number.isFinite(chord[i])?chord[i]:Number.isFinite(chord[0])?chord[0]:0,
     note=clamp(Number.isFinite(pitches?.[i])?pitches[i]:root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),
-    fx=mutationFX(components[i]),mod=mutationVoice(componentTimbre(components[i]),fx),cutoff=((i===0?650:i===1?1150:1850)+pressure*1400)*mod.brightness*timbre.brightness,volume=(.08+.30*pressure)/Math.sqrt(count)*timbre.level*ARCO_MIX_GAIN;
+    fx=mutationFX(components[i]),mod=mutationVoice(componentTimbre(components[i]),fx),cutoff=((i===0?650:i===1?1150:1850)+pressure*1400)*mod.brightness*timbre.brightness,volume=(.08+.30*pressure)/Math.sqrt(count)*timbre.level*ARCO_MIX_GAIN*1.35;
    if(!v){
     const o=c.createOscillator(),filter=c.createBiquadFilter(),gain=c.createGain();
     applyInstrumentWave(m,o,"arco");o.frequency.value=freq;filter.type="lowpass";filter.Q.value=.8*timbre.q;filter.frequency.value=cutoff;gain.gain.value=0;
@@ -277,7 +312,7 @@ export function updateArcoAudio(m,active,level,components=[],pitches=null,entry=
    m.arcoPluckVoices=m.arcoPluckVoices||[null,null,null];let v=m.arcoPluckVoices[i];
    if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();applyInstrumentWave(m,o,"arco","triangle",true);o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1*timbre.q;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
    const envelope=v.gain.gain,filter=v.f.frequency,fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(grid,m.currentBpm),duration=Math.min(slot,fx.fission?slot:.19*mod.tail);
-   mutationPitch(v.o.frequency,freq,t,Math.min(slot,duration),fx);envelope.cancelScheduledValues(t);mutationEnvelope(envelope,t,duration,.85*timbre.level/Math.sqrt(Math.max(1,count)),.005,fx,slot);envelope.setValueAtTime(0,t+duration+.005);
+   mutationPitch(v.o.frequency,freq,t,Math.min(slot,duration),fx);envelope.cancelScheduledValues(t);mutationEnvelope(envelope,t,duration,Math.min(1,.85*timbre.level*1.15/Math.sqrt(Math.max(1,count))),.005,fx,slot);envelope.setValueAtTime(0,t+duration+.005);
    // Reuse a single optional secondary oscillator for pluck harmonics
    // or subharmonics. The ordinary pluck still has one oscillator.
    if((fx.parasite||fx.harmonic||fx.frost)&&!v.twin&&c.createOscillator){const twin=c.createOscillator(),mix=c.createGain();applyInstrumentWave(m,twin,"arco","triangle",true);mix.gain.value=0;twin.connect(mix);mix.connect(v.f);twin.start(t);v.twin=twin;v.twinMix=mix;}
