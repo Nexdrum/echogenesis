@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {ARCO_STROKE_DISTANCE,newArcoState,steerArco,advanceArco,arcoGeometry,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,updateArcoAudio,stopArcoAudio,drawArcoPlayer,drawArcoWaves,arcoWaveShape,arcoWaveFactor,ARCO_NOTE_DAMAGE,ARCO_PLUCK_FACTOR,ARCO_RECOVERY_SECONDS,ARCO_IMPALE_DAMAGE,arcoRecoveryHit,arcoTailGeometry,advanceArcoTails,resetArcoTails,arcoJawPath} from "../src/arco.js";
+import {ARCO_STROKE_DISTANCE,newArcoState,steerArco,advanceArco,arcoGeometry,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,updateArcoAudio,stopArcoAudio,drawArcoPlayer,drawArcoWaves,arcoWaveShape,arcoWaveFactor,ARCO_NOTE_DAMAGE,ARCO_PLUCK_FACTOR,ARCO_RECOVERY_SECONDS,ARCO_IMPALE_DAMAGE,arcoRecoveryHit,arcoTailGeometry,advanceArcoTails,resetArcoTails,arcoJawPath,ARCO_PITCH_GLIDE} from "../src/arco.js";
 test("wing waves mirror while anchors and shaft length stay fixed",()=>{const s=newArcoState(),a=arcoGeometry(s);s.wingAmplitude=.2;s.wingPhase=2;s.bow=-1;const b=arcoGeometry(s,1);assert.deepEqual(a.strings,b.strings);assert.equal(a.bowHalf,b.bowHalf);assert.notEqual(a.bowY,b.bowY);assert.notDeepEqual(a.wings,b.wings);for(let i=0;i<25;i++){assert.equal(b.wings[0][i].x,-b.wings[1][i].x);assert.equal(b.wings[0][i].y,b.wings[1][i].y);}});
 
 test("bowed voices stay bounded during rapid reversals, release, and chord changes",()=>{
@@ -93,4 +93,30 @@ test("slack Arco tails do not rotate with a stationary body turn",()=>{
  const tips=s.tailRig.tails.map(t=>({...t.nodes.at(-1)}));s.axis+=Math.PI/2;advanceArcoTails(s,p,.016);
  for(let i=0;i<2;i++){const q=s.tailRig.tails[i].nodes.at(-1);close(q.x,tips[i].x);close(q.y,tips[i].y);}
  const local=arcoTailGeometry(s,0,p),a=s.axis+Math.PI/2;for(let i=0;i<2;i++)for(let j=1;j<local[i].length;j++){const q=local[i][j],n=s.tailRig.tails[i].nodes[j-1];close((q.x*Math.cos(a)-q.y*Math.sin(a))*p.r+p.x,n.x);close((q.x*Math.sin(a)+q.y*Math.cos(a))*p.r+p.y,n.y);}
+});
+
+test("Arco harmonizes five-note collections with consecutive degrees and other collections with alternating degrees",async()=>{
+ const {arcoMelodyPitch,sequencePitch}=await import("../src/audio.js");
+ for(const scale of [[0,2,4,7,9],[0,3,5,7,10],[0,2,4,6,8,10],[0,2,4,5,7,9,11]]){
+  const score={scale,root:48,pad:[[0,scale[2],7]]};
+  for(const root of [0,scale[1],scale[scale.length-1]])for(let pitch=0;pitch<7;pitch++){
+   const entry={scale,chord:[root,root+3,root+7],root:48},offsets=scale.length===5?[0,1,2]:[0,2,4];
+   const notes=[0,1,2].map(i=>arcoMelodyPitch(entry,score,pitch,i));
+   assert.deepEqual(notes,offsets.map(n=>sequencePitch(entry,score,pitch,0,n)));
+   assert.ok(notes[0]<notes[1]&&notes[1]<notes[2]);
+  }
+ }
+ const score={scale:[0,2,4,7,9],root:48,pad:[[0,4,7]]};
+ assert.deepEqual([0,1,2].map(i=>arcoMelodyPitch(null,score,0,i)),[48,50,52]);
+ const entry={scale:[0,2,4,5,7,9,11],root:48,chord:[0,4,7]};
+ assert.deepEqual([0,1,2].map(i=>arcoMelodyPitch(entry,score,0,i)),[48,52,55]);
+ assert.deepEqual([0,1,2].map(i=>arcoMelodyPitch(null,score,4,i)),[57,60,62]);
+});
+test("normal bowed pitch changes use a three millisecond time constant",()=>{
+ const param=()=>({value:0,calls:[],setTargetAtTime(v,t,k){this.value=v;this.calls.push([v,t,k]);},cancelScheduledValues(){}}),node=()=>({frequency:param(),gain:param(),Q:param(),connect(){},start(){},stop(){}});
+ const m={ctx:{currentTime:1,createOscillator:node,createGain:node,createBiquadFilter:node},weaponInstrumentBus:node(),score:()=>({root:48,pad:[[0,4,7]]})};
+ updateArcoAudio(m,[true,false,false],.8,[],[48,50,52]);
+ m.ctx.currentTime+=.1;updateArcoAudio(m,[true,false,false],.8,[],[50,52,55]);
+ assert.equal(ARCO_PITCH_GLIDE,.003);assert.equal(m.arcoVoices[0].o.frequency.calls.at(-1)[2],.003);
+ stopArcoAudio(m,true);
 });

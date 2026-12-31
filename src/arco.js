@@ -9,6 +9,7 @@ export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hu
 export const ARCO_STROKE_DISTANCE=2400;
 export const ARCO_IMPALE_DAMAGE=.45,ARCO_BOW_OFFSET=1.02,ARCO_BOW_HALF=1.43,ARCO_SPIKE_EXPOSED=1.29;
 export const ARCO_NOTE_DAMAGE=2.25,ARCO_PLUCK_FACTOR=.70,ARCO_RECOVERY_SECONDS=.32,ARCO_TRANSPOSE=[0,2,4];
+export const ARCO_PENTATONIC_TRANSPOSE=[0,1,2],ARCO_PITCH_GLIDE=.003;
 export const ARCO_LAYOUT_KEY="echogenesis.arcoPads.v1";
 export const DEFAULT_ARCO_LAYOUT={portrait:{low:{x:.56,y:.77},mid:{x:.73,y:.77},high:{x:.90,y:.77},size:56,opacity:1},landscape:{low:{x:.73,y:.72},mid:{x:.84,y:.72},high:{x:.94,y:.72},size:56,opacity:1}};
 export const ARCO_PAD_IDS=["low","mid","high"];
@@ -305,7 +306,7 @@ export function updateArcoAudio(m,active,level,components=[],pitches=null,entry=
    if(mod.chorus>0&&!v.chorusOsc){const o=c.createOscillator(),mix=c.createGain();applyInstrumentWave(m,o,"arco");o.frequency.value=freq*mod.ratio;mix.gain.value=0;o.connect(mix);mix.connect(v.f);o.start(t);v.chorusOsc=o;v.chorusGain=mix;}
    const effectGrid=grid||{id:Math.floor(t/mutationSlot(null,m.currentBpm)),period:60/(m.currentBpm||120)};const changed=sustainMutation(m,v,v.gain,out,fx,components[i],effectGrid,t),span=mutationSlot(effectGrid,m.currentBpm);
    if(v.note!==note||changed&&(fx.tether||v.bent)||v.ratio!==mod.ratio){
-    if(fx.tether||v.bent){mutationPitch(v.o.frequency,freq,t,span,fx,true);if(v.chorusOsc)mutationPitch(v.chorusOsc.frequency,freq*mod.ratio,t,span,fx,true);}else{if(v.note!==note)v.o.frequency.setTargetAtTime(freq,t,.035);v.chorusOsc?.frequency.setTargetAtTime(freq*mod.ratio,t,.035);}v.note=note;v.ratio=mod.ratio;v.bent=!!fx.tether;
+    if(fx.tether){mutationPitch(v.o.frequency,freq,t,span,fx,true);if(v.chorusOsc)mutationPitch(v.chorusOsc.frequency,freq*mod.ratio,t,span,fx,true);}else{if(v.bent){v.o.frequency.cancelScheduledValues?.(t);v.chorusOsc?.frequency.cancelScheduledValues?.(t);}if(v.note!==note||v.bent)v.o.frequency.setTargetAtTime(freq,t,ARCO_PITCH_GLIDE);v.chorusOsc?.frequency.setTargetAtTime(freq*mod.ratio,t,ARCO_PITCH_GLIDE);}v.note=note;v.ratio=mod.ratio;v.bent=!!fx.tether;
    }
    if(v.wet&&Math.abs(v.drive-mod.drive)>.001){v.wet.gain.setTargetAtTime(mod.drive*.65,t,.012);v.dry.gain.setTargetAtTime(1-mod.drive*.65,t,.012);v.drive=mod.drive;}
    if(v.chorusGain&&Math.abs(v.chorus-mod.chorus)>.001){v.chorusGain.gain.setTargetAtTime(mod.chorus*.22,t,.012);v.chorus=mod.chorus;}
