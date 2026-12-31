@@ -227,12 +227,19 @@ export function arcoGeometry(s,t=0,p={}){
   return pair(.12+n*.064,.90,{width:.105+Math.min(.045,n*.006),length:.23+Math.min(.08,n*.01)});
  });
  const strings=[.32,0,-.32].map((y,i)=>({y,left:-[1.02,.94,.80][i],right:[1.02,.94,.80][i],held:s.held[i],sounding:s.sounding[i],pluck:s.pluckFlash[i]/.14}));
- return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,tails:arcoTailGeometry(s,t,p),strings,bowY:-s.bow*ARCO_BOW_OFFSET,bowHalf:ARCO_BOW_HALF,rear};
+ // The rigid resonating frame originates at the neck and passes exactly
+ // through every string endpoint, independent of the flexible wing mesh.
+ const stringRibs=[-1,1].map(side=>[
+  {x:side*.14,y:-.94},
+  ...[...strings].reverse().map(q=>({x:side<0?q.left:q.right,y:q.y})),
+  {x:side*.82,y:.73},{x:side*.38,y:1.04}
+ ]);
+ return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,tails:arcoTailGeometry(s,t,p),strings,stringRibs,bowY:-s.bow*ARCO_BOW_OFFSET,bowHalf:ARCO_BOW_HALF,rear};
 }
 const PALETTE={original:[167,66,43],metal:[172,40,29],jazz:[160,54,41],alternative:[157,39,58],industrial:[175,30,38],primordial:[82,39,48],neoclassical:[273,49,54],spectral:[193,65,55],chiptune:[263,72,55],dub:[168,59,43],funk:[317,64,49],flamenco:[12,62,42]};
 export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  if(!s||![p.x,p.y,p.r,s.axis,s.bow].every(Number.isFinite)||p.r<=0)return;
- const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,tails,strings,bowY,bowHalf,rear}=arcoGeometry(s,time,p),r=p.r||20;
+ const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,tails,strings,stringRibs,bowY,bowHalf,rear}=arcoGeometry(s,time,p),r=p.r||20;
  const signal=(h,l,a=1,s=sat)=>"hsla("+h+","+s+"%,"+clamp(l,5,96)+"%,"+clamp(Number.isFinite(a)?a:0,0,1)+")",col=(h,l,a=1,s=sat)=>signal(h,l,livingTissueAlpha(a),s);
  const disk=(x,y,rr,fill,stroke,width=.025)=>{c.beginPath();c.arc(x,y,rr,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
@@ -279,6 +286,18 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  for(const layer of jaws)for(const q of layer){const path=arcoJawPath(q);c.beginPath();c.moveTo(...path.start);c.quadraticCurveTo(...path.outer);c.quadraticCurveTo(...path.inner);c.closePath();c.fillStyle=col(50,62,.73,55);c.fill();c.strokeStyle=col(h+9,83,.78);c.lineWidth=.025;c.stroke();}
  line(0,-1.16,0,1.34,col(h,25,.83),.16);
  {const y=-1.08;disk(0,y,.20+.065*forms.raptorial/(forms.raptorial+6),col(h,light+8,.94),col(h,80,.8),.032);for(const dx of [-.08,.08])disk(dx,y,.037,col(43,91,.98,90));disk(0,y-.07,.042,col(177,94,.86,85));}
+ // Dense cartilage ribs, distinct from the translucent swimming fins.
+ // Cubic interpolation passes through each anchor, so no string floats.
+ for(const rib of stringRibs){
+  c.beginPath();c.moveTo(rib[0].x,rib[0].y);
+  for(let i=0;i<rib.length-1;i++){
+   const a=rib[Math.max(0,i-1)],b=rib[i],d=rib[i+1],e=rib[Math.min(rib.length-1,i+2)];
+   c.bezierCurveTo(b.x+(d.x-a.x)/6,b.y+(d.y-a.y)/6,d.x-(e.x-b.x)/6,d.y-(e.y-b.y)/6,d.x,d.y);
+  }
+  c.strokeStyle=signal(h,16,.91);c.lineWidth=.205;c.stroke();
+  c.strokeStyle=signal(h+8,light+5,.91);c.lineWidth=.148;c.stroke();
+  c.strokeStyle=signal(p.apexSkin?h+65:h+18,light+30,.78,p.apexSkin?82:sat);c.lineWidth=.045;c.stroke();
+ }
  const top=bowY-bowHalf,bottom=bowY+bowHalf;
  c.beginPath();c.moveTo(0,top);c.bezierCurveTo(-.09,top+.30,-.075,bottom-.30,0,bottom);c.bezierCurveTo(.075,bottom-.30,.09,top+.30,0,top);c.closePath();c.fillStyle=col(50,84,.93,35);c.fill();c.strokeStyle=col(176,85,.82);c.lineWidth=.023;c.stroke();
  line(0,top+.08,0,bottom-.08,col(50,96,.78,25),.029);

@@ -193,3 +193,25 @@ test("Arco's full evolved anatomy renders in all twelve themes without altering 
  for(const key of ["moveTo","lineTo","arc","ellipse","quadraticCurveTo","bezierCurveTo"])c[key]=(...v)=>assert.ok(v.every(Number.isFinite));
  const before=JSON.stringify(s);for(const theme of ["original","metal","jazz","alternative","industrial","primordial","neoclassical","spectral","chiptune","dub","funk","flamenco"])drawArcoPlayer(c,p,s,st,1,theme);assert.equal(JSON.stringify(s),before);
 });
+
+test("Arco string ribs originate behind the head and support all six fixed anchors through evolution and wing motion",()=>{
+ const s=newArcoState(),base=arcoGeometry(s,0),p={forms:Array(30).fill("medusoid"),muts:[{id:"fins",super:true}]};
+ for(let i=0;i<12;i++){
+  s.wingPhase=i*.5;s.wingAmplitude=.25;s.bow=1-i/6;
+  const q=arcoGeometry(s,i,p);
+  assert.deepEqual(q.stringRibs,base.stringRibs);
+  assert.equal(q.stringRibs.length,2);
+  for(let k=0;k<2;k++){
+   const rib=q.stringRibs[k];assert.ok(rib[0].y> -1.08&&rib[0].y<-.32);assert.ok(Math.abs(rib[0].x)<.21);
+   for(let j=0;j<3;j++){const string=q.strings[2-j];assert.deepEqual(rib[j+1],{x:k?string.right:string.left,y:string.y});}
+   assert.ok(rib.at(-1).y>.32&&Math.abs(rib.at(-1).x)<.5);
+  }
+  for(let j=0;j<q.stringRibs[0].length;j++){assert.equal(q.stringRibs[0][j].x,-q.stringRibs[1][j].x);assert.equal(q.stringRibs[0][j].y,q.stringRibs[1][j].y);}
+ }
+});
+test("Arco renders solid curved ribs through the anchor coordinates",()=>{
+ const s=newArcoState(),p={x:0,y:0,r:20},q=arcoGeometry(s,0,p),strokes=[],c={save(){},restore(){},translate(){},rotate(){},scale(){},beginPath(){this.points=[];},closePath(){},fill(){},stroke(){strokes.push({width:this.lineWidth,points:[...this.points]});},moveTo(x,y){this.points.push([x,y]);},lineTo(){},bezierCurveTo(a,b,d,e,x,y){this.points.push([x,y]);},arc(){},ellipse(){},quadraticCurveTo(){},createRadialGradient(){return {addColorStop(){}};}};
+ drawArcoPlayer(c,p,s,{count:1},0,"original");
+ const ribs=strokes.filter(x=>x.width===.205);assert.equal(ribs.length,2);
+ for(let k=0;k<2;k++)assert.deepEqual(ribs[k].points,q.stringRibs[k].map(v=>[v.x,v.y]));
+});
