@@ -1519,7 +1519,7 @@ export class Game {
     if(p.regen&&(this.time-(p.lastHurt??-100)>4||p.livingBastion)&&!this.overpressure)p.hp=Math.min(p.maxHp,p.hp+p.regen*dt*(mastery(p,'regen')||this.time-(p.lastHurt??-100)>4?1:.3));
     if(this._offerFormReward()){this.ui.hud(this._hudState());return;}
     // Touch target is active only while the primary finger is held.
-    this._movePlayer(dt);if(p.weaponId==="vox"){updateVoxWaves(this,moveDt);if(this.labyrinth?.finale)return;updateVoxPrey(this,dt,moveDt);}
+    this._movePlayer(dt);if(this.labyrinth?.finale)return;if(p.weaponId==="vox"){updateVoxWaves(this,moveDt);if(this.labyrinth?.finale)return;updateVoxPrey(this,dt,moveDt);}
 
     // lure: gentle attract
     if (p.lure > 0) {
