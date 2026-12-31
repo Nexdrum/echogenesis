@@ -108,3 +108,13 @@ test("Arco lookahead shares grid timing, skips rests, reschedules unheard mode c
  m._scheduleArco(e(4,3,1.375));assert.equal(calls.at(-1).at,1.375);m.stopArcoHold();assert.ok(cancelled.includes(4));assert.deepEqual(m.takeArcoNotes(),[]);
  m.ctx.currentTime=1.16;m.syncArcoHold(p,profile,s);assert.equal(calls.filter(c=>c.id===2).length,3);m.stopArcoHold();
 });
+
+test("Arco reschedules future plucks as bowed notes while the bow recovers, then returns to plucking at rest",async()=>{
+ const {FluxMusic}=await import("../src/audio.js"),{newArcoState,advanceArco}=await import("../src/arco.js"),m=new FluxMusic(),profile={unlocked:["sequence-16","sequence-32"]},p={weaponId:"arco",sequence:newSequence(profile,"original","arco",2)},calls=[],cancelled=[];
+ m.ctx={currentTime:1};m.resonatorAudibleTime=()=>m.ctx.currentTime;m.sequenceVoice=(e,p,c,k,v,at,out,opt)=>{calls.push({id:e.id,at,bowed:opt.bowed});return ()=>cancelled.push(e.id);};
+ const s=newArcoState();s.held[0]=true;s.bow=-1;m.resonatorGrid=[{id:1,step:0,bar:0,t:1.125,period:.5}];
+ m.syncArcoHold(p,profile,s);assert.equal(calls.at(-1).bowed,false);
+ advanceArco(s,0,0,0,0,.08);m.syncArcoHold(p,profile,s);assert.equal(calls.at(-1).bowed,true);assert.deepEqual(cancelled,[1]);assert.equal(calls.at(-1).at,1.125);
+ m.ctx.currentTime=1.13;assert.equal(m.takeArcoNotes()[0].bowed,true);
+ advanceArco(s,0,0,0,0,.25);m.resonatorGrid.push({id:2,step:1,bar:0,t:1.25,period:.5});m.syncArcoHold(p,profile,s);assert.equal(calls.at(-1).bowed,false);assert.equal(calls.at(-1).id,2);
+});

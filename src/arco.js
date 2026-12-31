@@ -10,6 +10,8 @@ export const ARCO_STROKE_DISTANCE=2400;
 export const ARCO_IMPALE_DAMAGE=.45,ARCO_BOW_OFFSET=1.02,ARCO_BOW_HALF=1.43,ARCO_SPIKE_EXPOSED=1.29;
 export const ARCO_NOTE_DAMAGE=2.25,ARCO_PLUCK_FACTOR=.70,ARCO_RECOVERY_SECONDS=.32,ARCO_TRANSPOSE=[0,2,4];
 export const ARCO_PENTATONIC_TRANSPOSE=[0,1,2],ARCO_PITCH_GLIDE=.003;
+// Keep pluck gain identical in the lookahead and fallback audio paths.
+export function arcoPluckGain(level,count=1){return 1.6*Math.min(1,.85*level*1.15/Math.sqrt(Math.max(1,count)));}
 export const ARCO_LAYOUT_KEY="echogenesis.arcoPads.v1";
 export const DEFAULT_ARCO_LAYOUT={portrait:{low:{x:.56,y:.77},mid:{x:.73,y:.77},high:{x:.90,y:.77},size:56,opacity:1},landscape:{low:{x:.73,y:.72},mid:{x:.84,y:.72},high:{x:.94,y:.72},size:56,opacity:1}};
 export const ARCO_PAD_IDS=["low","mid","high"];
@@ -33,7 +35,8 @@ export function advanceArco(s,x,y,dx,dy,dt){
   if(s.impalePower>0)s.recoverySweep={from:ARCO_BOW_HALF+ARCO_BOW_OFFSET*before,to:ARCO_BOW_HALF+ARCO_BOW_OFFSET*s.bow,dx,dy};
  }else s.recovering=false;
  const speed=h>0?travel/h:0,strokeSpeed=h>0?swept/h:0;
- s.level=strokeSpeed>3?clamp(strokeSpeed/260,0,1):0;
+ // Both strokes bow. The forward return stops sounding when it reaches rest.
+ s.level=!movingInput&&h>0&&s.bow>before&&s.bow<1?1:strokeSpeed>3&&s.bow>-1+1e-8?clamp(strokeSpeed/260,0,1):0;
  for(let i=0;i<3;i++)s.pluckFlash[i]=Math.max(0,s.pluckFlash[i]-h);
  const accel=clamp((speed-s.speed)/Math.max(.001,h)/1000,0,1),moving=clamp(speed/90,0,1);
  s.wingRate+=(moving*(1.35+2.9*accel)-s.wingRate)*(1-Math.exp(-h*9));
@@ -205,7 +208,7 @@ export function arcoGeometry(s,t=0,p={}){
  const armorPlates=Array.from({length:forms.carapace},(_,level)=>mirror(.46+.065*level,.78+.033*level));
  const colonySacs=Array.from({length:forms.colonial},(_,level)=>mirror(1.20+.032*(level%3),.16+.085*Math.floor(level/3)));
  const jaws=Array.from({length:forms.raptorial},(_,level)=>[-1,1].map(sx=>({x:sx*(.18+.047*level),y:-(1.07+.030*level),sx,sy:-1})));
- return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,tails:arcoTailGeometry(s,t,p),strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i],pluck:s.pluckFlash[i]/.14})),bowY:-s.bow*ARCO_BOW_OFFSET,bowHalf:ARCO_BOW_HALF};
+ return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,tails:arcoTailGeometry(s,t,p),strings:[.32,0,-.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i],pluck:s.pluckFlash[i]/.14})),bowY:-s.bow*ARCO_BOW_OFFSET,bowHalf:ARCO_BOW_HALF};
 }
 const PALETTE={original:[167,66,43],metal:[172,40,29],jazz:[160,54,41],alternative:[157,39,58],industrial:[175,30,38],primordial:[82,39,48],neoclassical:[273,49,54],spectral:[193,65,55],chiptune:[263,72,55],dub:[168,59,43],funk:[317,64,49],flamenco:[12,62,42]};
 export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
@@ -358,7 +361,7 @@ export function updateArcoAudio(m,active,level,components=[],pitches=null,entry=
    m.arcoPluckVoices=m.arcoPluckVoices||[null,null,null];let v=m.arcoPluckVoices[i];
    if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();applyInstrumentWave(m,o,"arco","triangle",true);o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1*timbre.q;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
    const envelope=v.gain.gain,filter=v.f.frequency,fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(grid,m.currentBpm),duration=Math.min(slot,fx.fission?slot:.19*mod.tail);
-   mutationPitch(v.o.frequency,freq,t,Math.min(slot,duration),fx);envelope.cancelScheduledValues(t);mutationEnvelope(envelope,t,duration,Math.min(1,.85*timbre.level*1.15/Math.sqrt(Math.max(1,count))),.005,fx,slot);envelope.setValueAtTime(0,t+duration+.005);
+   mutationPitch(v.o.frequency,freq,t,Math.min(slot,duration),fx);envelope.cancelScheduledValues(t);mutationEnvelope(envelope,t,duration,arcoPluckGain(timbre.level,count),.005,fx,slot);envelope.setValueAtTime(0,t+duration+.005);
    // Reuse a single optional secondary oscillator for pluck harmonics
    // or subharmonics. The ordinary pluck still has one oscillator.
    if((fx.parasite||fx.harmonic||fx.frost)&&!v.twin&&c.createOscillator){const twin=c.createOscillator(),mix=c.createGain();applyInstrumentWave(m,twin,"arco","triangle",true);mix.gain.value=0;twin.connect(mix);mix.connect(v.f);twin.start(t);v.twin=twin;v.twinMix=mix;}

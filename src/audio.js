@@ -5,7 +5,7 @@ import {polyPercussionProfile,polyPercussionLabels,synthPolyPercussion} from "./
 import {playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
 import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer,playableNote,sequenceDegree} from "./sequence.js";
 import {polyProximityVolume} from "./polyrhythm.js";
-import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato,ARCO_TRANSPOSE,ARCO_PENTATONIC_TRANSPOSE} from "./arco.js";
+import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato,ARCO_TRANSPOSE,ARCO_PENTATONIC_TRANSPOSE,arcoPluckGain} from "./arco.js";
 import {resonatorVolleyMode} from "./resonator.js";
 import {playResonatorPercussion} from "./resonator-audio.js";
 /* FLUX music engine — Everyday-Shooter-style: gameplay PLAYS the lead guitar.
@@ -1037,7 +1037,7 @@ export class FluxMusic {
       settings={cornu:["sawtooth",12,.50,.52,2200],heavy:["sine",-12,.16,.50,1100],hybrid:["triangle",12,.18,.38,1850],rapid:["triangle",24,.15,.24,2650],arcoLow:["triangle",0,.095,.32,1100],arcoMid:["triangle",12,.095,.28,1600],arcoHigh:["triangle",12,.095,.24,2400],previewLow:["sawtooth",0,(.08+.30*.8)*1.35,1,650+.8*1400],previewMid:["sawtooth",12,.16,.36,1600],previewHigh:["sawtooth",12,.16,.25,2400]},
       [type,oct,peak,portion,baseCutoff]=arco?[arco.bowed?"sawtooth":"triangle",0,arco.bowed?(.08+.30*arco.level)*1.35/Math.sqrt(arco.count):.85*1.15/Math.sqrt(arco.count),1,arco.bowed?[650,1150,1850][arco.string]+arco.level*1400:2000+arco.string*600]:settings[kind]||settings.cornu,role=kind==="cornu"?"cornu":kind.startsWith("arco")||kind.startsWith("preview")?"arco":null,timbre=role?instrumentTimbre(this,role):null,cutoff=baseCutoff*(timbre?.brightness||1),midi=arco?Math.max(24,Math.min(96,arcoMelodyPitch(entry,z,pitch,arco.string))):kind.startsWith("preview")?arcoMelodyPitch(entry,z,pitch,["previewLow","previewMid","previewHigh"].indexOf(kind)):sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=arco?(arco.bowed?slot:Math.min(slot,fx.fission?slot:.19*mod.tail)):kind==="previewLow"?slot:kind.startsWith("preview")?Math.min(slot,Math.max(.03,(entry.period||.5)*portion*mod.tail)):fx.fission?slot:Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=output||this.weaponInstrumentBus||this.weaponOut;
       f.type="lowpass";f.Q.value=((kind==="previewLow"||arco?.bowed)?.8:1.1+mod.drive*.8)*(timbre?.q||1);
-      const bowPreview=kind==="previewLow"||arco?.bowed,gain=arco&&!arco.bowed?Math.min(1,peak*(timbre?.level||1)):peak*volume*(timbre?.level||1)*(role==="arco"?ARCO_MIX_GAIN:1);
+      const bowPreview=kind==="previewLow"||arco?.bowed,gain=arco&&!arco.bowed?arcoPluckGain(timbre?.level||1,arco.count):peak*volume*(timbre?.level||1)*(role==="arco"?ARCO_MIX_GAIN:1);
       if(bowPreview){
        f.frequency.setValueAtTime(Math.max(180,cutoff*mod.brightness),t);
        if(fx.fission||fx.rupture||fx.impact||fx.frost)mutationEnvelope(g.gain,t,duration,gain,.006,fx,slot);

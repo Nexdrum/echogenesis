@@ -165,3 +165,15 @@ test("Arco anatomy uses normal blending in gameplay and travel without altering 
  c.globalCompositeOperation="lighter";modes.length=0;s.waves=[{x:0,y:0,r:20,max:100,strings:[0],stats:{}}];drawArcoWaves(c,s);
  assert.ok(modes.length>0);assert.ok(modes.every(mode=>mode==="lighter"));assert.equal(c.globalCompositeOperation,"lighter");assert.equal(stack.length,0);
 });
+
+test("low string is rearward, high string forward, and both retain their own input state",()=>{
+ const s=newArcoState();s.held[0]=true;s.sounding[2]=true;s.pluckFlash[1]=.14;
+ const q=arcoGeometry(s).strings;assert.deepEqual(q.map(v=>v.y),[.32,0,-.32]);assert.deepEqual(q.map(v=>v.held),[true,false,false]);assert.deepEqual(q.map(v=>v.sounding),[false,false,true]);assert.equal(q[1].pluck,1);
+});
+test("recovering bow emits full strength sequenced waves until the bow reaches the front",()=>{
+ const s=newArcoState(),g={player:{x:0,y:0},music:{ctx:{}},critters:[]};s.held[0]=true;s.bow=-1;
+ advanceArco(s,0,0,0,0,.08);assert.ok(s.level>0);assert.ok(s.bow>-1&&s.bow<1);
+ arcoCombat(g,s,stats,.01,{id:1,step:0});assert.equal(s.waves.length,1);assert.equal(s.waves[0].pizzicato,false);close(s.waves[0].dmg,45*ARCO_NOTE_DAMAGE);
+ advanceArco(s,0,0,0,0,.25);assert.equal(s.bow,1);assert.equal(s.level,0);
+ arcoCombat(g,s,stats,.01,{id:2,step:1});assert.equal(s.waves.length,2);assert.equal(s.waves[1].pizzicato,true);close(s.waves[1].dmg,s.waves[0].dmg*ARCO_PLUCK_FACTOR);
+});
