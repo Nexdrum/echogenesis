@@ -5,7 +5,7 @@ import {polyPercussionProfile,polyPercussionLabels,synthPolyPercussion} from "./
 import {playVoxVoice,playVoxRest,retargetVoxVoice,stopVoxVoice,voxShape} from "./vox.js";
 import {componentTimbre,activeSequencePositions,sequenceIndex,rhythmLayer,playableNote,sequenceDegree} from "./sequence.js";
 import {polyProximityVolume} from "./polyrhythm.js";
-import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato} from "./arco.js";
+import {updateArcoAudio,stopArcoAudio,playArcoPizzicato,stopArcoPizzicato,ARCO_TRANSPOSE} from "./arco.js";
 import {resonatorVolleyMode} from "./resonator.js";
 import {playResonatorPercussion} from "./resonator-audio.js";
 /* FLUX music engine — Everyday-Shooter-style: gameplay PLAYS the lead guitar.
@@ -98,7 +98,7 @@ const SCORE_PACKS={original:{menu:MENU_SCORE,zones:ZONE_SCORES,labyrinth:LAB_SCO
 // Sequence degrees are relative to the sounding chord, not a transposed
 // copy of the tonic mode. Rotate the parent collection around the chord root,
 // then respect explicit thirds, fifths and sevenths (including borrowed chords).
-export function sequencePitch(entry,score,pitch,octave=12){
+export function sequencePitch(entry,score,pitch,octave=12,transpose=0){
  const pc=n=>((n%12)+12)%12,scale=entry?.scale||score.scale,chord=entry?.chord||score.pad?.[0]||[0],root=chord[0]||0;
  const relative=[...new Set(scale.map(n=>pc(n-root)))].sort((a,b)=>a-b);
  const tones=[...new Set(chord.map(n=>pc(n-root)))];
@@ -118,7 +118,7 @@ export function sequencePitch(entry,score,pitch,octave=12){
    if(indices.length!==1)continue;const i=indices[0],tone=choose(choices,degrees[i]);if(tone!==undefined)degrees[i]=tone;
   }
  }
- const {index,octaves}=sequenceDegree(pitch,degrees);
+ const base=sequenceDegree(pitch,degrees),slot=base.index+base.octaves*degrees.length+transpose,index=((slot%degrees.length)+degrees.length)%degrees.length,octaves=Math.floor(slot/degrees.length);
  return (entry?.root??score.root)+root+octave+degrees[index]+12*octaves;
 }
 // Relative mix calibration for the seven newer score packs. Keep user
@@ -251,8 +251,9 @@ export class FluxMusic {
   sanctuaryScore(destination){return rehearsalScore(this.scorePack,destination);}
   setSanctuaryRehearsal(destination){return setRehearsal(this,destination);}
   setPolyrhythmMode(active){this.clearPolyDrums();this.polyrhythmMode=!!active;if(active)this._warmPolyPercussion();if(this.drumBus&&this.ctx)this.drumBus.gain.setTargetAtTime(.82,this.ctx.currentTime,.006);if(active&&this.pumpBus&&this.ctx){this.pumpBus.gain.cancelScheduledValues?.(this.ctx.currentTime);this.pumpBus.gain.setTargetAtTime(1,this.ctx.currentTime,.015);}}
-  updateArcoVoice(active,level,components){updateArcoAudio(this,active,level,components);}
-  arcoPizzicato(i,component){playArcoPizzicato(this,i,component);}
+  updateArcoVoice(active,level,components,entry,pitch){const pitches=entry&&Number.isFinite(pitch)?ARCO_TRANSPOSE.map(offset=>sequencePitch(entry,this.score(),pitch,0,offset)):null;updateArcoAudio(this,active,level,components,pitches,entry);}
+  stopArcoPluck(){stopArcoPizzicato(this);}
+  arcoPizzicato(i,component,entry,pitch,count){const midi=entry&&Number.isFinite(pitch)?sequencePitch(entry,this.score(),pitch,0,ARCO_TRANSPOSE[i]):null;playArcoPizzicato(this,i,component,midi,entry,count);}
   stopArcoVoice(dispose=false){stopArcoAudio(this,dispose);stopArcoPizzicato(this,dispose);}
   setMenu(){this.stopSequencePreview();this.stopArcoVoice(true);this.stopCornuHold();disposeMutationSpace(this.ctx,this.weaponInstrumentBus||this.weaponOut);this.setPolyrhythmMode(false);this.menuMode=true;this.labTheme=null;this.labIntensity=0;this.pressure=0;this.intensity=.55;this.setBoss(false);this.step=0;this.currentBpm=this.scorePack.menu.bpm;this._resetResonatorGrid();this.kickClock=[];}
   setLabyrinth(theme,level=0){this.menuMode=false;const next=Math.max(0,Math.min(2,theme));if(next!==this.labTheme||level!==this.labIntensity)this._stopBossDrone();this.labTheme=next;this.labIntensity=level;this.pressure=0;}
@@ -924,7 +925,7 @@ export class FluxMusic {
     if(!positions.includes(index)||!note?.enabled){if(p.player.weaponId==="vox")this.voxRest(entry,voxShape(0,0),entry.t,p.bus);return;}
     if(p.player.weaponId==="polyrhythm")this.polyCymbal(["heavy","hybrid","rapid"][layer],note.component,1,entry.t,p.bus,entry);
     else if(p.player.weaponId==="vox")this.voxNote(entry,note.pitch,note.component,voxShape(0,0),entry.t,p.bus);
-    else if(p.player.weaponId==="arco")this.sequenceVoice(entry,note.pitch,note.component,["previewLow","previewMid","previewHigh"][layer],1,entry.t,p.bus);
+    else if(p.player.weaponId==="arco")for(const kind of ["previewLow","previewMid","previewHigh"])this.sequenceVoice(entry,note.pitch,note.component,kind,1/Math.sqrt(3),entry.t,p.bus);
     else this.sequenceVoice(entry,note.pitch,note.component,"cornu",1,entry.t,p.bus);
   }
   sequencePreviewIndex(now=this.resonatorAudibleTime()){
@@ -979,7 +980,7 @@ export class FluxMusic {
     try{
       const c=this.ctx,t=at??c.currentTime+.004,z=this.score(),fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(entry,this.currentBpm),period=entry.period||60/(this.currentBpm||120),
       settings={cornu:["sawtooth",12,.50,.52,2200],heavy:["sine",-12,.16,.50,1100],hybrid:["triangle",12,.18,.38,1850],rapid:["triangle",24,.15,.24,2650],arcoLow:["triangle",0,.095,.32,1100],arcoMid:["triangle",12,.095,.28,1600],arcoHigh:["triangle",12,.095,.24,2400],previewLow:["sawtooth",0,.16,.55,1100],previewMid:["sawtooth",12,.16,.36,1600],previewHigh:["sawtooth",12,.16,.25,2400]},
-      [type,oct,peak,portion,baseCutoff]=settings[kind]||settings.cornu,role=kind==="cornu"?"cornu":kind.startsWith("arco")||kind.startsWith("preview")?"arco":null,timbre=role?instrumentTimbre(this,role):null,cutoff=baseCutoff*(timbre?.brightness||1),midi=kind.startsWith("preview")?(entry.root??z.root)+(entry.chord?.[["previewLow","previewMid","previewHigh"].indexOf(kind)]??0)+oct:sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=fx.fission?slot:Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=output||this.weaponInstrumentBus||this.weaponOut;
+      [type,oct,peak,portion,baseCutoff]=settings[kind]||settings.cornu,role=kind==="cornu"?"cornu":kind.startsWith("arco")||kind.startsWith("preview")?"arco":null,timbre=role?instrumentTimbre(this,role):null,cutoff=baseCutoff*(timbre?.brightness||1),midi=kind.startsWith("preview")?sequencePitch(entry,z,pitch,0,ARCO_TRANSPOSE[["previewLow","previewMid","previewHigh"].indexOf(kind)]):sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=fx.fission?slot:Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=output||this.weaponInstrumentBus||this.weaponOut;
       f.type="lowpass";f.Q.value=(1.1+mod.drive*.8)*(timbre?.q||1);f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+Math.min(.025,duration*.4));f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
       mutationEnvelope(g.gain,t,duration,peak*volume*(timbre?.level||1)*(role==="arco"?ARCO_MIX_GAIN:1),.012,fx,slot);
       const nodes=[f,g];

@@ -9,7 +9,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function chamberInterface(room,p,profile,state,settings={}){
  const x=room.x,y=room.y,o=state,items=[],labels=[],add=(id,label,dx,dy,w=110,h=40,extra={})=>items.push(cell(id,label,x+dx,y+dy,w,h,extra)),text=(label,dx,dy,size=20,w=null,h=size*1.2)=>labels.push({label,x:x+dx,y:y+dy,size,w,h});
  if(room.id==="music"){
-  const limit=sequenceCapacity(profile),bar=limit===32?clamp(o.bar,0,1):0,seq=p.sequence||[],pitch=["cornu","vox"].includes(p.weaponId),i=bar*16+clamp(o.note%16,0,15),n=seq[i];
+  const limit=sequenceCapacity(profile),bar=limit===32?clamp(o.bar,0,1):0,seq=p.sequence||[],pitch=["cornu","vox","arco"].includes(p.weaponId),i=bar*16+clamp(o.note%16,0,15),n=seq[i];
   const attack=o.musicTab==="attack",positions=sequencePositions(profile),stock=settings.attackStock||[],page=clamp(o.attackPage,0,Math.max(0,Math.ceil(stock.length/4)-1)),chosen=stock.find(q=>q.id===o.attackItem),valid=canEnableSequenceNote(seq,i,positions,limit),detail=describeComponent(n?.component);
   add("music-tab",attack?"Themes":"Attack mutations",-103,-177,148,34,{selected:attack});
   if(settings.rehearsalLabel||attack)text((settings.rehearsalLabel||"")+(attack?" · "+(settings.mutationCredits||0)+" DNA":""),75,-177,17,174,32);

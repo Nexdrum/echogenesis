@@ -1,13 +1,13 @@
 import {canHitEnemy} from "./enemy-effects.js";
 import {mutationFX,mutationVoice,mutationSlot,mutationPitch,mutationEnvelope,sustainMutation,mutationRack,scheduleMutationRack,stopMutationRack,finishMutationRack,disposeMutationNodes} from "./mutation-audio.js";
 import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-timbres.js";
-import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect,multistrikeGain} from "./sequence.js";
+import {componentStats,playableNote,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect,multistrikeGain} from "./sequence.js";
 import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTissue} from "./biology.js";
-// Arco: fixed-length sliding bow and bidirectional biological ray.
-export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:45,interval:.18,range:845,speed:820,hue:165});
+// Arco: melodic strings, forward swimming and a self-recovering bow.
+export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim to bow; release movement to recover. Hold strings to play the sequenced melody.",damage:45,interval:.18,range:845,speed:820,hue:165});
 export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
 export const ARCO_STROKE_DISTANCE=1600;
-export const ARCO_FIELD_DAMAGE=.25,ARCO_FIELD_REACH=.43/6,ARCO_SEQUENCE_DAMAGE=11/12;
+export const ARCO_NOTE_DAMAGE=2.25,ARCO_PLUCK_FACTOR=.70,ARCO_RECOVERY_SECONDS=.32,ARCO_TRANSPOSE=[0,2,4];
 export const ARCO_LAYOUT_KEY="echogenesis.arcoPads.v1";
 export const DEFAULT_ARCO_LAYOUT={portrait:{low:{x:.56,y:.77},mid:{x:.73,y:.77},high:{x:.90,y:.77},size:56,opacity:1},landscape:{low:{x:.73,y:.72},mid:{x:.84,y:.72},high:{x:.94,y:.72},size:56,opacity:1}};
 export const ARCO_PAD_IDS=["low","mid","high"];
@@ -15,107 +15,67 @@ export function normalizeArcoLayout(raw){const bounded=(v,a,b,d)=>typeof v==="nu
 export function loadArcoLayout(storage){try{return normalizeArcoLayout(JSON.parse(storage?.getItem(ARCO_LAYOUT_KEY)||"null"));}catch{return normalizeArcoLayout(null);}}
 export function saveArcoLayout(storage,layout){try{if(!storage)return false;storage.setItem(ARCO_LAYOUT_KEY,JSON.stringify(normalizeArcoLayout(layout)));return true;}catch{return false;}}
 const TAU=Math.PI*2,clamp=(n,l,h)=>Math.max(l,Math.min(h,n)),diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:0,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,lastBowGrid:null,fallbackClock:0,field:null,lastFieldGrid:null,waves:[],plucks:[],pluckFlash:[0,0,0],lastComponentGrid:[null,null,null],bowMods:[null,null,null]};}
+export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:1,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,lastBowGrid:null,lastSeenGrid:null,wasHeld:false,fallbackClock:0,waves:[],pluckFlash:[0,0,0],note:null,noteMode:null};}
 export function steerArco(s,x,y,dt){
- if(Math.hypot(x,y)<=.01)return s.lead;
- const desired=Math.atan2(y,x),dot=Math.cos(desired-s.axis);
- // Retain the last leader at a perpendicular input, including initial head A.
- if(dot>.06)s.lead=1;else if(dot<-.06)s.lead=-1;
- const target=desired+(s.lead<0?Math.PI:0);
- // Engaged strings stabilize heading, but selecting the opposite head stays immediate.
- const turnRate=s.held.some(Boolean)?2:8;
- s.axis+=clamp(diff(target,s.axis),-turnRate*dt,turnRate*dt);return s.lead;
+ s.lead=1;if(Math.hypot(x,y)>.01)s.axis+=clamp(diff(Math.atan2(y,x),s.axis),-8*dt,8*dt);return 1;
 }
 export function advanceArco(s,x,y,dx,dy,dt){
- const h=Math.max(0,dt);steerArco(s,x,y,h);
- const travel=dx*Math.cos(s.axis)+dy*Math.sin(s.axis),before=s.bow;
- s.bow=clamp(before-2*travel/ARCO_STROKE_DISTANCE,-1,1);
- const swept=(before-s.bow)*ARCO_STROKE_DISTANCE/2;
- const speed=h>0?Math.hypot(dx,dy)/h:0,strokeSpeed=h>0?Math.abs(swept)/h:0;
+ const h=Math.max(0,dt),movingInput=Math.hypot(x,y)>.01;steerArco(s,x,y,h);
+ const before=s.bow,travel=Math.hypot(dx,dy);
+ s.bow=movingInput?clamp(before-2*travel/ARCO_STROKE_DISTANCE,-1,1):Math.min(1,before+2*h/ARCO_RECOVERY_SECONDS);
+ const swept=movingInput?Math.max(0,(before-s.bow)*ARCO_STROKE_DISTANCE/2):0;
+ const speed=h>0?travel/h:0,strokeSpeed=h>0?swept/h:0;
  s.level=strokeSpeed>3?clamp(strokeSpeed/260,0,1):0;
- s.sounding=s.held.map(held=>held&&s.level>0);
  for(let i=0;i<3;i++)s.pluckFlash[i]=Math.max(0,s.pluckFlash[i]-h);
  const accel=clamp((speed-s.speed)/Math.max(.001,h)/1000,0,1),moving=clamp(speed/90,0,1);
  s.wingRate+=(moving*(1.35+2.9*accel)-s.wingRate)*(1-Math.exp(-h*9));
  s.wingAmplitude+=(moving*(.105+.095*accel)-s.wingAmplitude)*(1-Math.exp(-h*8));
- s.wingFlow+=(s.lead-s.wingFlow)*(1-Math.exp(-h*6));
+ s.wingFlow+=(1-s.wingFlow)*(1-Math.exp(-h*6));
  s.wingPhase=(s.wingPhase+TAU*s.wingRate*h)%TAU;s.speed=speed;return swept;
 }
-export function setArcoHeld(s,i,held){
- const next=!!held;if(s.held[i]===next)return;
- s.held[i]=next;
- // Capture the physical bow state at the press. Only a true pluck
- // produces an input-triggered attack; bowed notes use the shared field.
- if(next)s.plucks.push({string:i,bowed:s.level>0&&Math.abs(s.bow)<1-1e-8});
- if(!next){s.sounding[i]=false;if(!s.sounding.some(Boolean))s.field=null;}
+export function setArcoHeld(s,i,held){s.held[i]=!!held;if(!held)s.sounding[i]=false;}
+export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.wasHeld=false;s.note=null;s.noteMode=null;s.pluckFlash.fill(0);}
+export function arcoWaveShape(strings,axis=0){
+ const n=strings.length,low=strings.includes(0),mid=strings.includes(1),high=strings.includes(2);
+ const bias=n===3||!n?0:.45*((high?1:0)-(low?1:0))/n;
+ const side=n===3||!n?0:mid?-.38/n:low&&high?.18:0;
+ return {axis,bias,side,norm:Math.sqrt(1+(bias*bias+side*side)/2)};
 }
-export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.field=null;s.plucks.length=0;s.pluckFlash.fill(0);s.bowMods.fill(null);}
+export function arcoWaveFactor(shape,angle){if(!shape)return 1;const a=angle-shape.axis;return (1+shape.bias*Math.cos(a)+shape.side*Math.cos(2*a))/shape.norm;}
 export function arcoCombat(g,s,base,dt,entry=null){
- const p=g.player;
- // Normal gameplay uses the audible transport, including swung onsets.
- // Only if no audio context exists, use a silent subdivision clock.
- if(!entry&&!g.music?.ctx){
-  const bpm=Number(g.music?.currentBpm)||120,period=60/bpm,step=Math.floor(s.fallbackClock/(period/4));
-  s.fallbackClock+=Math.max(0,dt);
-  entry={id:"silent:"+step,step:step%16,bar:Math.floor(step/16),period};
+ const p=g.player,period=Number.isFinite(entry?.period)&&entry.period>0?entry.period:60/(Number(g.music?.currentBpm)||120);
+ if(!entry&&!g.music?.ctx){const step=Math.floor(s.fallbackClock/(period/4));s.fallbackClock+=Math.max(0,dt);entry={id:"silent:"+step,step:step%16,bar:Math.floor(step/16),period};}
+ const strings=[0,1,2].filter(i=>s.held[i]),held=strings.length>0,continuing=s.wasHeld;s.wasHeld=held;
+ const note=entry?(p.sequence?playableNote(g,entry):{enabled:true,pitch:0}):null;
+ const fresh=entry?.id!=null&&entry.id!==s.lastSeenGrid;
+ if(fresh){s.lastSeenGrid=entry.id;s.note=null;s.noteMode=null;}
+ if(!held||!note?.enabled||entry?.id==null){
+  s.note=null;s.noteMode=null;s.sounding.fill(false);g.music.updateArcoVoice?.(s.sounding,0);
+  if(fresh||!held&&continuing)g.music.stopArcoPluck?.();
+  return;
  }
- const mods=s.bowMods;for(let i=0;i<3;i++)if(!s.sounding[i]||mods[i]?.id!==entry?.id)mods[i]=null;
- // Only the matching string can inherit a note, once per actual musical slot.
- // Unmatched waves (and rests) are ordinary instrument attacks.
- const statsFor=(i,bowed)=>{
-  const note=playableNote(g,entry),beatStats=instrumentBeatStats(base,entry);
-  if(!entry||rhythmLayer(entry.step)!==i||!note?.enabled||!note.component||s.lastComponentGrid[i]===entry.id)return beatStats;
-  s.lastComponentGrid[i]=entry.id;if(bowed)mods[i]={id:entry.id,component:note.component};
-  return componentStats(beatStats,note.component);
- };
- // A single shared vibration field follows the moving bow regardless
- // of the number of sounding strings or unlocked sequence positions.
- const wasActive=!!s.field,active=s.sounding.some(Boolean)&&s.level>0;
- const fieldPeriod=Number.isFinite(entry?.period)&&entry.period>0?entry.period:60/(Number(g.music?.currentBpm)||120);
- s.field=active?{x:p.x,y:p.y,radius:base.reach*ARCO_FIELD_REACH,level:s.level,period:fieldPeriod}:null;
- // Same initial late window as Cornu/Vox and colony onsets. Never
- // re-arm an already damaged subdivision on release or a bow reversal.
- const heard=g.music?.resonatorAudibleTime?.();
- const age=Number.isFinite(entry?.t)&&Number.isFinite(heard)?heard-entry.t:entry?.id?.toString().startsWith("silent:")?Math.max(0,s.fallbackClock-Math.max(0,dt)-Number(entry.id.slice(7))*fieldPeriod/4):null;
- const grace=entry?Math.min(.045,g.music?._gridTapWindow?.(entry,heard)??fieldPeriod/8):0;
- const initialAllowed=age===null||age>=-1e-9&&age<=grace+1e-9;
- const fresh=entry&&entry.id!=null&&entry.id!==s.lastBowGrid;
- const started=new Set();
- const emitBow=(i,st,level)=>{
-  const power=.52+.48*level,range=st.reach/3;
-  const period=Number.isFinite(entry?.period)&&entry.period>0?entry.period:60/(Number(g.music?.currentBpm)||120);
-  const rateComp=period/ARCO_WEAPON.interval/(i===2?2:1);
-  const damage=st.damage*[.85,.58,.65][i]*power*multistrikeGain(st.count)*rateComp*ARCO_SEQUENCE_DAMAGE;
-  s.waves.push({string:i,x:p.x,y:p.y,r:0,max:range*[.62,.43,.84][i],speed:[450,775,1100][i]*(st.propagation||1),dmg:damage,stats:{...st},hit:new Set()});
- };
- for(const {string:i,bowed} of s.plucks.splice(0)){
-  // A moving press is no longer a separate shockwave or audio event.
-  if(bowed||s.sounding[i])continue;
-  const st=statsFor(i,false);
-  s.waves.push({string:i,pizzicato:true,x:p.x,y:p.y,r:0,max:st.reach*.20/3,speed:720*(st.propagation||1),dmg:st.damage*.16*multistrikeGain(st.count),stats:{...st},hit:new Set()});
-  started.add(i);s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i,st.component);
+ const heard=g.music?.resonatorAudibleTime?.(),age=Number.isFinite(entry.t)&&Number.isFinite(heard)?heard-entry.t:typeof entry.id==="string"&&entry.id.startsWith("silent:")?Math.max(0,s.fallbackClock-Math.max(0,dt)-Number(entry.id.slice(7))*period/4):null;
+ const grace=Math.min(.045,g.music?._gridTapWindow?.(entry,heard)??period/8);
+ if(entry.id!==s.lastBowGrid&&((fresh&&continuing)||age===null||age>=-1e-9&&age<=grace+1e-9)){
+  s.lastBowGrid=entry.id;const bowed=s.level>0&&s.bow>-1+1e-8,mode=bowed?"bow":"pluck",factor=bowed?1:ARCO_PLUCK_FACTOR;
+  const st=note.component?componentStats(instrumentBeatStats(base,entry),note.component):instrumentBeatStats(base,entry),damage=st.damage*ARCO_NOTE_DAMAGE*factor*multistrikeGain(st.count);
+  const shape=arcoWaveShape(strings,s.axis),range=st.reach*.63/3*factor;
+  s.note={entry,pitch:note.pitch||0,component:note.component||null,strings:[...strings]};s.noteMode=mode;
+  s.waves.push({string:strings[0],strings:[...strings],shares:strings.map(()=>damage/strings.length),shape,pizzicato:!bowed,x:p.x,y:p.y,r:0,max:range,speed:775*(st.propagation||1),dmg:damage,stats:{...st},hit:new Set()});
+  g.music.stopArcoPluck?.();
+  if(!bowed)for(const i of strings){s.pluckFlash[i]=.14;g.music.arcoPizzicato?.(i,note.component,entry,note.pitch||0,strings.length);}
  }
- // Consume each musical slot once. A coincident onset is that string's
- // attack for this slot, but does not suppress another string's sustain.
- if(fresh){
-  s.lastBowGrid=entry.id;
-  const i=rhythmLayer(entry.step),note=playableNote(g,entry);
-  if(!started.has(i)&&s.sounding[i]&&(!p.sequence||note?.enabled))emitBow(i,statsFor(i,true),s.level);
- }
- // Field damage is radial, immediate within its short radius, and
- // independent of note components. It uses the universal passive stats.
- if(active&&entry&&entry.id!=null&&entry.id!==s.lastFieldGrid&&((fresh&&wasActive)||(!wasActive&&initialAllowed&&(fresh||age!==null)))){
-  s.lastFieldGrid=entry.id;
-  const st={...base,arcoField:true},damage=base.damage*ARCO_FIELD_DAMAGE*multistrikeGain(base.count),radius=s.field.radius;
-  for(const e of g.critters){if(e.mass<=0||e.kind==="grazer"||Math.hypot(e.x-p.x,e.y-p.y)>radius+e.r*.5||!g._lineClear(p.x,p.y,e.x,e.y))continue;g._weaponHit(e,damage,st,Math.atan2(e.y-p.y,e.x-p.x));}
- }
- g.music.updateArcoVoice?.(s.sounding,s.level,mods.map(m=>m?.component||null));
+ const voiced=s.note&&s.noteMode==="bow"&&s.level>0;
+ s.sounding=s.held.map((v,i)=>!!(voiced&&v&&s.note.strings.includes(i)));
+ g.music.updateArcoVoice?.(s.sounding,voiced?s.level:0,s.sounding.map(v=>v?s.note.component:null),s.note?.entry,s.note?.pitch);
 }
 export function updateArcoWaves(g,s,dt){for(let i=s.waves.length-1;i>=0;i--){const w=s.waves[i],prev=w.r;w.r=Math.min(w.max,w.r+w.speed*dt);
- for(const e of g.critters){if(!canHitEnemy(e,w.stats)||w.hit.has(e))continue;const d=Math.hypot(e.x-w.x,e.y-w.y);if(d-e.r*.65<=w.r&&d+e.r*.65>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,Math.atan2(e.y-w.y,e.x-w.x));}}
+ for(const e of g.critters){if(!canHitEnemy(e,w.stats)||w.hit.has(e))continue;const dx=e.x-w.x,dy=e.y-w.y,angle=Math.atan2(dy,dx),factor=arcoWaveFactor(w.shape,angle),d=Math.hypot(dx,dy)/factor,margin=e.r*.65/factor;if(d-margin<=w.r&&d+margin>=prev&&g._lineClear(w.x,w.y,e.x,e.y)){w.hit.add(e);g._weaponHit(e,w.dmg,w.stats,angle);}}
  if(w.r>=w.max)s.waves.splice(i,1);}}
-export function drawArcoField(c,field,time=0){if(!field||!Number.isFinite(field.radius)||field.radius<=0)return;const {x,y,radius,level,period}=field;if(![x,y,level,period].every(Number.isFinite)||period<=0)return;c.save();c.strokeStyle="#e2eef2";c.lineWidth=1.25;const phase=((time/(period/4))%1+1)%1;for(let i=0;i<3;i++){const u=(i+phase)/3;c.globalAlpha=(.10+.13*level)*(1-u);c.beginPath();c.arc(x,y,radius*(.20+.80*u),0,TAU);c.stroke();}c.restore();}
-export function drawArcoWaves(c,s,time=0){if(!s)return;drawArcoField(c,s.field,time);for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=w.stats?.component?"hsl("+describeComponent(w.stats.component).hue+",85%,72%)":(ARCO_STRINGS[w.string]||ARCO_STRINGS[0]).color;c.lineWidth=w.pizzicato?1.8:([4,3.25,2.5][w.string]||4);c.beginPath();c.arc(w.x,w.y,w.r,0,TAU);c.stroke();if(w.stats?.component)drawComponentEffect(c,w.stats.component,w.x,w.y,w.r,time);c.restore();}}
+function arcoWaveColor(strings){const colors=[[255,211,123],[103,242,223],[230,160,250]],n=strings.length||1;return "rgb("+[0,1,2].map(j=>Math.round(strings.reduce((s,i)=>s+colors[i][j],0)/n)).join(",")+")";}
+export function drawArcoWaves(c,s,time=0){if(!s)return;for(const w of s.waves){if(![w.x,w.y,w.r,w.max].every(Number.isFinite)||w.r<0||w.max<=0)continue;c.save();c.globalAlpha=.8*(1-.7*w.r/w.max);c.strokeStyle=w.stats?.component?"hsl("+describeComponent(w.stats.component).hue+",85%,72%)":arcoWaveColor(w.strings||[w.string]);c.lineWidth=w.pizzicato?1.8:3.3;c.beginPath();
+ if(!w.shape||!w.shape.bias&&!w.shape.side)c.arc(w.x,w.y,w.r,0,TAU);else{for(let j=0;j<=64;j++){const a=j*TAU/64,r=w.r*arcoWaveFactor(w.shape,a),x=w.x+Math.cos(a)*r,y=w.y+Math.sin(a)*r;if(j===0)c.moveTo(x,y);else c.lineTo(x,y);}c.closePath();}
+ c.stroke();if(w.stats?.component)drawComponentEffect(c,w.stats.component,w.x,w.y,w.r,time);c.restore();}}
 export function arcoGeometry(s,t=0,p={}){
  const forms=formLevels(p),tissue=instrumentMutationAnatomy(p),span=1+.10*forms.medusoid+.32*tissue.fin.growth,length=1+.065*forms.serpentine,wingSamples=24+4*forms.serpentine;
  const wings=[-1,1].map(side=>Array.from({length:wingSamples+1},(_,i)=>{const u=i/wingSamples,baseY=-1.16+2.32*u,shape=Math.pow(Math.max(0,Math.sin(Math.PI*u)),1.25),y=baseY*(1+(length-1)*shape),wave=shape*(s.wingAmplitude*Math.sin(s.wingPhase-s.wingFlow*baseY*4.3)+.012*Math.sin(t*2-baseY*2));return {x:side*(.16+1.40*shape*span+wave),y};}));
@@ -219,12 +179,12 @@ export function stopArcoAudio(m,dispose=false){
  for(const v of m.arcoVoices)if(v){try{if(dispose)disposeVoice(m.ctx,v);else silenceVoice(m.ctx,v);}catch{}}
  if(dispose)m.arcoVoices=[null,null,null];
 }
-export function updateArcoAudio(m,active,level,components=[]){
+export function updateArcoAudio(m,active,level,components=[],pitches=null,entry=null){
  const c=m.ctx,out=m.weaponInstrumentBus||m.weaponOut;if(!c||!out)return;
  if(m.muted||!Array.isArray(active)||!active.some(Boolean)||!Number.isFinite(level)||level<=0){stopArcoAudio(m);return;}
  // A device-specific Web Audio failure must never stop simulation or combat.
  try{
-  const z=m.score(),grid=m.resonatorGridState?.(),chord=Array.isArray(grid?.chord)?grid.chord:z?.pad?.[0],root=Number.isFinite(grid?.root)?grid.root:z?.root,t=c.currentTime;
+  const z=m.score(),grid=entry||m.resonatorGridState?.(),chord=Array.isArray(grid?.chord)?grid.chord:z?.pad?.[0],root=Number.isFinite(grid?.root)?grid.root:z?.root,t=c.currentTime;
   if(!Number.isFinite(root)||!Array.isArray(chord)||!Number.isFinite(t)){stopArcoAudio(m);return;}
   m.arcoVoices=m.arcoVoices||[null,null,null];
   const count=active.filter(Boolean).length,pressure=clamp(level,0,1),timbre=instrumentTimbre(m,"arco");
@@ -232,7 +192,7 @@ export function updateArcoAudio(m,active,level,components=[]){
    let v=m.arcoVoices[i];
    if(!active[i]){silenceVoice(c,v);continue;}
    const interval=Number.isFinite(chord[i])?chord[i]:Number.isFinite(chord[0])?chord[0]:0,
-    note=clamp(root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),
+    note=clamp(Number.isFinite(pitches?.[i])?pitches[i]:root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),
     fx=mutationFX(components[i]),mod=mutationVoice(componentTimbre(components[i]),fx),cutoff=((i===0?650:i===1?1150:1850)+pressure*1400)*mod.brightness*timbre.brightness,volume=(.08+.30*pressure)/Math.sqrt(count)*timbre.level*ARCO_MIX_GAIN;
    if(!v){
     const o=c.createOscillator(),filter=c.createBiquadFilter(),gain=c.createGain();
@@ -262,16 +222,16 @@ export function updateArcoAudio(m,active,level,components=[]){
 
  // Separate reusable plucked voices: brief resonant envelopes, independent of
  // sustained bowed audio. At most one pluck oscillator per string.
- export function playArcoPizzicato(m,i,component=null){
+ export function playArcoPizzicato(m,i,component=null,pitch=null,entry=null,count=1){
   const c=m.ctx,out=m.weaponInstrumentBus||m.weaponOut;if(!c||!out||m.muted||i<0||i>2)return;
   try{
-   const z=m.score(),grid=m.resonatorGridState?.(),chord=Array.isArray(grid?.chord)?grid.chord:z?.pad?.[0],root=Number.isFinite(grid?.root)?grid.root:z?.root;
+   const z=m.score(),grid=entry||m.resonatorGridState?.(),chord=Array.isArray(grid?.chord)?grid.chord:z?.pad?.[0],root=Number.isFinite(grid?.root)?grid.root:z?.root;
    if(!Number.isFinite(root)||!Array.isArray(chord))return;
-   const interval=Number.isFinite(chord[i])?chord[i]:0,note=clamp(root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),t=c.currentTime,timbre=instrumentTimbre(m,"arco");
+   const interval=Number.isFinite(chord[i])?chord[i]:0,note=clamp(Number.isFinite(pitch)?pitch:root+interval+[0,12,12][i],24,96),freq=440*Math.pow(2,(note-69)/12),t=c.currentTime,timbre=instrumentTimbre(m,"arco");
    m.arcoPluckVoices=m.arcoPluckVoices||[null,null,null];let v=m.arcoPluckVoices[i];
    if(!v){const o=c.createOscillator(),f=c.createBiquadFilter(),gain=c.createGain();applyInstrumentWave(m,o,"arco","triangle",true);o.frequency.value=freq;f.type="lowpass";f.Q.value=1.1*timbre.q;f.frequency.value=2000;gain.gain.value=0;o.connect(f);f.connect(gain);gain.connect(out);o.start(t);v={o,f,gain};m.arcoPluckVoices[i]=v;}
-   const envelope=v.gain.gain,filter=v.f.frequency,fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(grid,m.currentBpm),duration=fx.fission?slot:.19*mod.tail;
-   mutationPitch(v.o.frequency,freq,t,Math.min(slot,duration),fx);envelope.cancelScheduledValues(t);mutationEnvelope(envelope,t,duration,.85*timbre.level,.005,fx,slot);envelope.setValueAtTime(0,t+(fx.fission?duration+.01:.20*mod.tail));
+   const envelope=v.gain.gain,filter=v.f.frequency,fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(grid,m.currentBpm),duration=Math.min(slot,fx.fission?slot:.19*mod.tail);
+   mutationPitch(v.o.frequency,freq,t,Math.min(slot,duration),fx);envelope.cancelScheduledValues(t);mutationEnvelope(envelope,t,duration,.85*timbre.level/Math.sqrt(Math.max(1,count)),.005,fx,slot);envelope.setValueAtTime(0,t+duration+.005);
    // Reuse a single optional secondary oscillator for pluck harmonics
    // or subharmonics. The ordinary pluck still has one oscillator.
    if((fx.parasite||fx.harmonic||fx.frost)&&!v.twin&&c.createOscillator){const twin=c.createOscillator(),mix=c.createGain();applyInstrumentWave(m,twin,"arco","triangle",true);mix.gain.value=0;twin.connect(mix);mix.connect(v.f);twin.start(t);v.twin=twin;v.twinMix=mix;}
@@ -285,6 +245,6 @@ export function updateArcoAudio(m,active,level,components=[]){
  export function stopArcoPizzicato(m,dispose=false){
   if(!m.ctx||!m.arcoPluckVoices)return;
   const t=m.ctx.currentTime;
-  for(const v of m.arcoPluckVoices)if(v){try{v.gain.gain.cancelScheduledValues(t);v.gain.gain.setTargetAtTime(0,t,.008);}catch{}stopMutationRack(v.mutationRack,t);if(dispose){v.o.onended=()=>{finishMutationRack(v.mutationRack,c.currentTime);disposeMutationNodes([v.o,v.f,v.gain,v.twin,v.twinMix,v.dry,v.wet,v.shaper]);};for(const o of [v.o,v.twin])try{o?.stop(t+.03);}catch{}}}
+  for(const v of m.arcoPluckVoices)if(v){try{v.gain.gain.cancelScheduledValues(t);v.gain.gain.setTargetAtTime(0,t,.008);}catch{}stopMutationRack(v.mutationRack,t);if(dispose){v.o.onended=()=>{finishMutationRack(v.mutationRack,m.ctx.currentTime);disposeMutationNodes([v.o,v.f,v.gain,v.twin,v.twinMix,v.dry,v.wet,v.shaper]);};for(const o of [v.o,v.twin])try{o?.stop(t+.03);}catch{}}}
   if(dispose)m.arcoPluckVoices=[null,null,null];
  }
