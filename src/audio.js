@@ -930,7 +930,7 @@ export class FluxMusic {
     if(!positions.includes(index)||!note?.enabled){if(p.player.weaponId==="vox")this.voxRest(entry,voxShape(0,0),entry.t,p.bus);return;}
     if(p.player.weaponId==="polyrhythm")this.polyCymbal(["heavy","hybrid","rapid"][layer],note.component,1,entry.t,p.bus,entry);
     else if(p.player.weaponId==="vox")this.voxNote(entry,note.pitch,note.component,voxShape(0,0),entry.t,p.bus);
-    else if(p.player.weaponId==="arco")for(const kind of ["previewLow","previewMid","previewHigh"])this.sequenceVoice(entry,note.pitch,note.component,kind,1/Math.sqrt(3),entry.t,p.bus);
+    else if(p.player.weaponId==="arco")this.sequenceVoice(entry,note.pitch,note.component,"previewLow",1,entry.t,p.bus);
     else this.sequenceVoice(entry,note.pitch,note.component,"cornu",1,entry.t,p.bus);
   }
   sequencePreviewIndex(now=this.resonatorAudibleTime()){
@@ -984,10 +984,19 @@ export class FluxMusic {
     if(!this.ctx||this.muted)return;
     try{
       const c=this.ctx,t=at??c.currentTime+.004,z=this.score(),fx=mutationFX(component),mod=mutationVoice(componentTimbre(component),fx),slot=mutationSlot(entry,this.currentBpm),period=entry.period||60/(this.currentBpm||120),
-      settings={cornu:["sawtooth",12,.50,.52,2200],heavy:["sine",-12,.16,.50,1100],hybrid:["triangle",12,.18,.38,1850],rapid:["triangle",24,.15,.24,2650],arcoLow:["triangle",0,.095,.32,1100],arcoMid:["triangle",12,.095,.28,1600],arcoHigh:["triangle",12,.095,.24,2400],previewLow:["sawtooth",0,.16,.55,1100],previewMid:["sawtooth",12,.16,.36,1600],previewHigh:["sawtooth",12,.16,.25,2400]},
-      [type,oct,peak,portion,baseCutoff]=settings[kind]||settings.cornu,role=kind==="cornu"?"cornu":kind.startsWith("arco")||kind.startsWith("preview")?"arco":null,timbre=role?instrumentTimbre(this,role):null,cutoff=baseCutoff*(timbre?.brightness||1),midi=kind.startsWith("preview")?arcoMelodyPitch(entry,z,pitch,["previewLow","previewMid","previewHigh"].indexOf(kind)):sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=kind.startsWith("preview")?Math.min(slot,Math.max(.03,(entry.period||.5)*portion*mod.tail)):fx.fission?slot:Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=output||this.weaponInstrumentBus||this.weaponOut;
-      f.type="lowpass";f.Q.value=(1.1+mod.drive*.8)*(timbre?.q||1);f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+Math.min(.025,duration*.4));f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
-      mutationEnvelope(g.gain,t,duration,peak*volume*(timbre?.level||1)*(role==="arco"?ARCO_MIX_GAIN:1),.012,fx,slot);
+      settings={cornu:["sawtooth",12,.50,.52,2200],heavy:["sine",-12,.16,.50,1100],hybrid:["triangle",12,.18,.38,1850],rapid:["triangle",24,.15,.24,2650],arcoLow:["triangle",0,.095,.32,1100],arcoMid:["triangle",12,.095,.28,1600],arcoHigh:["triangle",12,.095,.24,2400],previewLow:["sawtooth",0,(.08+.30*.8)*1.35,1,650+.8*1400],previewMid:["sawtooth",12,.16,.36,1600],previewHigh:["sawtooth",12,.16,.25,2400]},
+      [type,oct,peak,portion,baseCutoff]=settings[kind]||settings.cornu,role=kind==="cornu"?"cornu":kind.startsWith("arco")||kind.startsWith("preview")?"arco":null,timbre=role?instrumentTimbre(this,role):null,cutoff=baseCutoff*(timbre?.brightness||1),midi=kind.startsWith("preview")?arcoMelodyPitch(entry,z,pitch,["previewLow","previewMid","previewHigh"].indexOf(kind)):sequencePitch(entry,z,pitch,oct),freq=midiToFreq(midi),duration=kind==="previewLow"?slot:kind.startsWith("preview")?Math.min(slot,Math.max(.03,(entry.period||.5)*portion*mod.tail)):fx.fission?slot:Math.max(.07,Math.min(.38,(entry.period||.5)*portion*mod.tail)),f=c.createBiquadFilter(),g=c.createGain(),out=output||this.weaponInstrumentBus||this.weaponOut;
+      f.type="lowpass";f.Q.value=(kind==="previewLow"?.8:1.1+mod.drive*.8)*(timbre?.q||1);
+      const bowPreview=kind==="previewLow",gain=peak*volume*(timbre?.level||1)*(role==="arco"?ARCO_MIX_GAIN:1);
+      if(bowPreview){
+       f.frequency.setValueAtTime(Math.max(180,cutoff*mod.brightness),t);
+       if(fx.fission||fx.rupture||fx.impact||fx.frost)mutationEnvelope(g.gain,t,duration,gain,.006,fx,slot);
+       else {const edge=Math.min(.008,duration*.22);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(gain,t+edge);g.gain.setValueAtTime(gain,t+duration-edge);g.gain.exponentialRampToValueAtTime(.001,t+duration);}
+       g.gain.setValueAtTime(0,t+duration);
+      }else{
+       f.frequency.setValueAtTime(Math.max(180,cutoff*.36*mod.brightness),t);f.frequency.exponentialRampToValueAtTime(Math.max(300,cutoff*mod.brightness),t+Math.min(.025,duration*.4));f.frequency.exponentialRampToValueAtTime(Math.max(150,cutoff*.29*mod.brightness),t+duration);
+       mutationEnvelope(g.gain,t,duration,gain,.012,fx,slot);
+      }
       const nodes=[f,g];
       if(mod.drive>0&&c.createWaveShaper){const sh=c.createWaveShaper();sh.curve=mutationDriveCurve(mod.drive);f.connect(sh);sh.connect(g);nodes.push(sh);}else f.connect(g);g.connect(out);
       const rack=mutationRack(this,g,out,fx);scheduleMutationRack(this,rack,fx,t,slot,period,true);

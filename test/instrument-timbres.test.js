@@ -29,3 +29,18 @@ test("all 12 actual note, bow, pluck and formant paths use bounded carrier count
 test("Arco sustained gain is 75 percent of its original mix",()=>assert.equal(ARCO_MIX_GAIN,.75));
 
 test("Sway Vox voice is softened without altering the other themes",()=>{assert.equal(INSTRUMENT_TIMBRES.jazz.vox.level,.65);assert.equal(INSTRUMENT_TIMBRES.jazz.cornu.level,1.03);assert.equal(INSTRUMENT_TIMBRES.jazz.arco.level,1.02);assert.equal(INSTRUMENT_TIMBRES.original.vox.level,1);});
+
+test("Arco preview creates one audible sustained low-string voice and leaves rests silent",async()=>{
+ const {newSequence}=await import("../src/sequence.js"),{arcoMelodyPitch}=await import("../src/audio.js");
+ const {m,oscillators,node}=fixture("original"),profile={unlocked:["sequence-16","sequence-32"]},player={weaponId:"arco",sequence:newSequence(profile,"original","arco",2)},gains=[];
+ m.ctx.createGain=()=>{const g=node();gains.push(g);return g;};
+ player.sequence[0].pitch=2;player.sequence[1].enabled=false;
+ assert.ok(m.startSequencePreview(player,profile));
+ const entry={id:1,step:0,bar:0,t:1.2,period:.5,root:48,chord:[0,4,7],scale:[0,2,4,7,9]};
+ m._scheduleSequencePreview(entry);assert.equal(oscillators.length,1);assert.equal(oscillators[0].started,entry.t);
+ assert.ok(Math.abs(oscillators[0].frequency.value-440*2**((arcoMelodyPitch(entry,m.score(),2,0)-69)/12))<1e-9);
+ assert.ok(gains.some(g=>Math.abs((g.gain.peak||0)-(.08+.30*.8)*1.35*ARCO_MIX_GAIN)<1e-9));
+ assert.ok(gains.some(g=>g.gain.peak>0&&g.gain.value===0));
+ m._scheduleSequencePreview({...entry,id:2,step:1,t:1.325});assert.equal(oscillators.length,1);
+ m.stopSequencePreview();assert.equal(m.sequencePreview,null);
+});

@@ -72,7 +72,7 @@ function arcoTailRoot(s,p,side){
 export function resetArcoTails(s,p){
  if(!s||!p||![p.x,p.y,p.r].every(Number.isFinite)||p.r<=0)return null;
  const length=p.r*ARCO_TAIL_STEP;
- return s.tailRig={x:p.x,y:p.y,r:p.r,tails:[-1,1].map(side=>{
+ return s.tailRig={x:p.x,y:p.y,r:p.r,axis:s.axis,idle:0,phase:0,tails:[-1,1].map(side=>{
   const root=arcoTailRoot(s,p,side),heading=s.axis+Math.PI-side*.22;
   return {root,nodes:Array.from({length:ARCO_TAIL_LINKS},(_,i)=>({x:root.x+Math.cos(heading)*length*(i+1),y:root.y+Math.sin(heading)*length*(i+1),heading,vx:0,vy:0}))};
  })};
@@ -85,12 +85,23 @@ export function advanceArcoTails(s,p,dt){
  if(!rig||Math.hypot(p.x-rig.x,p.y-rig.y)>Math.max(110,p.r*6)||Math.abs(p.r-rig.r)>p.r*.20)rig=resetArcoTails(s,p);
  const h=clamp(dt||0,0,.08),length=p.r*ARCO_TAIL_STEP,steps=Math.max(1,Math.ceil(h/.016)),step=h/steps,drag=Math.exp(-9*step);
  const angle=s.axis+Math.PI/2,ca=Math.cos(angle),sa=Math.sin(angle);
+ const stationary=h>0&&Math.hypot(p.x-rig.x,p.y-rig.y)/h<9&&Math.abs(diff(s.axis,rig.axis??s.axis))/h<.18;
+ rig.idle=stationary?(rig.idle||0)+h:0;rig.phase=((rig.phase||0)+h*2.1)%TAU;
+ const settle=clamp((rig.idle-.25)/.8,0,1);
  for(let k=0;k<2;k++){
   const side=k===0?-1:1,tail=rig.tails[k],root=arcoTailRoot(s,p,side),oldRoot={...tail.root};
   for(let sub=0;sub<steps;sub++){
    const u=(sub+1)/steps,anchor={x:oldRoot.x+(root.x-oldRoot.x)*u,y:oldRoot.y+(root.y-oldRoot.y)*u};
    const old=tail.nodes.map(q=>({x:q.x,y:q.y}));
-   for(const q of tail.nodes){q.x+=(q.vx||0)*drag*step;q.y+=(q.vy||0)*drag*step;}
+   // Very gentle resting extension: only after both turning and translation stop.
+   // The moving rope remains entirely driven by momentum and tension.
+   let tx=anchor.x,ty=anchor.y;
+   for(let i=0;i<tail.nodes.length;i++){const q=tail.nodes[i],v=(i+1)/ARCO_TAIL_LINKS;
+    const heading=s.axis+Math.PI-side*.13+.065*v*Math.sin(rig.phase-i*.43+side*.9);
+    tx+=Math.cos(heading)*length;ty+=Math.sin(heading)*length;
+    q.x+=(q.vx||0)*drag*step+(tx-q.x)*5*settle*step*step;
+    q.y+=(q.vy||0)*drag*step+(ty-q.y)*5*settle*step*step;
+   }
    // Soft central-body collision; never force a distal heading.
    if(sub===steps-1)for(const q of tail.nodes){
     const dx=(q.x-p.x)/p.r,dy=(q.y-p.y)/p.r,lx=dx*ca+dy*sa,ly=-dx*sa+dy*ca,d=Math.hypot(lx/1.02,ly/1.06);
@@ -113,7 +124,7 @@ export function advanceArcoTails(s,p,dt){
   }
   tail.root=root;
  }
- rig.x=p.x;rig.y=p.y;rig.r=p.r;return rig;
+ rig.x=p.x;rig.y=p.y;rig.r=p.r;rig.axis=s.axis;return rig;
 }
 export function arcoTailGeometry(s,time=0,p=null){
  const rig=s.tailRig,use=!!(p&&p.r>0&&rig&&Math.hypot(p.x-rig.x,p.y-rig.y)<Math.max(110,p.r*6)&&Math.abs(p.r-rig.r)<p.r*.20),a=s.axis+Math.PI/2,c=Math.cos(a),d=Math.sin(a);

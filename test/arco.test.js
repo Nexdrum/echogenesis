@@ -120,3 +120,15 @@ test("normal bowed pitch changes use a three millisecond time constant",()=>{
  assert.equal(ARCO_PITCH_GLIDE,.003);assert.equal(m.arcoVoices[0].o.frequency.calls.at(-1)[2],.003);
  stopArcoAudio(m,true);
 });
+
+test("idle filaments gently extend and sway, without turning or movement steering them",()=>{
+ const s=newArcoState(),p={x:0,y:0,r:20,vx:0,vy:0};resetArcoTails(s,p);
+ for(const tail of s.tailRig.tails){for(let i=0;i<tail.nodes.length;i++){const q=tail.nodes[i];q.x=tail.root.x+(i+1)*.5;q.y=tail.root.y+(i+1)*1.5;q.vx=q.vy=0;}}
+ const distance=()=>s.tailRig.tails.reduce((n,t)=>n+t.nodes.at(-1).y-t.root.y,0)/2;
+ const initial=distance();for(let i=0;i<15;i++)advanceArcoTails(s,p,.016);close(distance(),initial);
+ for(let i=0;i<500;i++)advanceArcoTails(s,p,.016);
+ assert.ok(distance()>70&&distance()<=80);
+ const tip=s.tailRig.tails[0].nodes.at(-1).x;for(let i=0;i<70;i++)advanceArcoTails(s,p,.016);
+ assert.ok(Math.abs(s.tailRig.tails[0].nodes.at(-1).x-tip)>.05);
+ p.x+=3;advanceArcoTails(s,p,.016);assert.equal(s.tailRig.idle,0);
+});
