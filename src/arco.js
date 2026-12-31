@@ -4,7 +4,7 @@ import {instrumentTimbre,applyInstrumentWave,ARCO_MIX_GAIN} from "./instrument-t
 import {componentStats,playableNote,rhythmLayer,describeComponent,instrumentBeatStats,componentTimbre,drawComponentEffect,multistrikeGain} from "./sequence.js";
 import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTissue} from "./biology.js";
 // Arco: fixed-length sliding bow and bidirectional biological ray.
-export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:45,interval:.18,range:650,speed:820,hue:165});
+export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim back and forth to bow living strings",damage:45,interval:.18,range:845,speed:820,hue:165});
 export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
 export const ARCO_STROKE_DISTANCE=1600;
 export const ARCO_FIELD_DAMAGE=.25,ARCO_FIELD_REACH=.43/6,ARCO_SEQUENCE_DAMAGE=11/12;

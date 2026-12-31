@@ -16,19 +16,21 @@ export const ROW_SIZE=4;
 // being overwhelmed by multiplicative nutrition and depth rewards.
 export const dnaCost=p=>{const n=Math.max(0,p.nodes||0),a=Math.max(0,n-20),b=Math.max(0,n-70);return Math.round(32+12*n+18*Math.floor(n/ROW_SIZE)+.90*a*a+.002*b*b*b);};
 const count=(p,id)=>p.muts.filter(m=>m.id===id&&!m.super).length;
+export function formMultiplier(count,amount){const n=Math.max(0,Number(count)||0);return 1+amount*n/(1+.12*Math.max(0,n-1));}
+const formStep=(p,id,amount)=>formMultiplier((formLevels(p)[id]||0)+1,amount)/formMultiplier(formLevels(p)[id]||0,amount);
 const FORMS=[
-{id:"serpentine",name:"Serpentine",glyph:"〰",desc:"Segmented swimmer · +18% speed",tags:["fins","ghost"],apply(p){p.speedMul*=1.18;}},
-{id:"carapace",name:"Carapace",glyph:"⬡",desc:"Armored membrane · 20% less damage",tags:["membrane","heart"],apply(p){p.damageTaken=(p.damageTaken||1)*.8;}},
-{id:"medusoid",name:"Medusoid",glyph:"◉",desc:"Radial bell · +22% weapon reach",tags:["reach","sonar"],apply(p){p.weaponReach=(p.weaponReach||1)*1.22;p.lureRange=(p.lureRange||1)*1.1;}},
-{id:"raptorial",name:"Raptorial",glyph:"⟫",desc:"Predatory head · +20% damage",tags:["damage","crit"],apply(p){p.weaponDamage=(p.weaponDamage||1)*1.2;}},
-{id:"colonial",name:"Colonial",glyph:"✣",desc:"Symbiotic clusters · 18% faster weapons",tags:["multi","over"],apply(p){if(p.sequence)p.waveSpeed=(p.waveSpeed||1)*1.18;else p.coolMul*=.82;}}
+{id:"serpentine",name:"Serpentine",glyph:"〰",desc:"Segmented swimmer · +18% speed",tags:["fins","ghost"],apply(p){p.speedMul*=formStep(p,"serpentine",.18);}},
+{id:"carapace",name:"Carapace",glyph:"⬡",desc:"Armored membrane · 20% less damage",tags:["membrane","heart"],apply(p){p.damageTaken=(p.damageTaken||1)/formStep(p,"carapace",.25);}},
+{id:"medusoid",name:"Medusoid",glyph:"◉",desc:"Radial bell · +22% weapon reach",tags:["reach","sonar"],apply(p){p.weaponReach=(p.weaponReach||1)*formStep(p,"medusoid",.22);p.lureRange=(p.lureRange||1)*formStep(p,"medusoid",.10);}},
+{id:"raptorial",name:"Raptorial",glyph:"⟫",desc:"Predatory head · +20% damage",tags:["damage","crit"],apply(p){p.weaponDamage=(p.weaponDamage||1)*formStep(p,"raptorial",.20);}},
+{id:"colonial",name:"Colonial",glyph:"✣",desc:"Symbiotic clusters · 18% faster weapons",tags:["multi","over"],apply(p){if(p.sequence)p.waveSpeed=(p.waveSpeed||1)*formStep(p,"colonial",.18);else p.coolMul/=formStep(p,"colonial",1/.82-1);}}
 ];
 export function formLevels(p){const levels={serpentine:0,carapace:0,medusoid:0,raptorial:0,colonial:0};for(const id of p.forms||[])if(Object.hasOwn(levels,id))levels[id]++;return levels;}
 export function formSummary(p){const levels=formLevels(p);return FORMS.filter(f=>levels[f.id]).map(f=>f.name+(levels[f.id]>1?" ×"+levels[f.id]:"")).join(" · ")||"Primitive";}
 const FORM_ANATOMY={serpentine:"Adds two flexible spine segments",carapace:"Thickens and extends overlapping shell plates",medusoid:"Expands the radial membrane and adds sensory lobes",raptorial:"Develops the predatory head and jaw",colonial:"Adds symbiotic cells along the body"};
 const MODE_FORM_ANATOMY={polyrhythm:{serpentine:"Lengthens all six swimming flagella and adds flexible segments",carapace:"Grows overlapping circular armor plates",medusoid:"Widens the bell and adds radial sensory lobes",raptorial:"Expands the central percussion organ and its radial ridges",colonial:"Grows symmetric clusters of symbiotic resonance sacs"},arco:{serpentine:"Elongates the wings and adds flexible swimming ribs",carapace:"Adds overlapping cartilage plates around the resonating frame",medusoid:"Broadens the undulating wings",raptorial:"Grows paired predatory jaws on both heads",colonial:"Adds symmetric symbiotic cells near the string anchors"}};
 export function formAnatomyDescription(p,id){return MODE_FORM_ANATOMY[p.weaponId]?.[id]||FORM_ANATOMY[id];}
-export function formsFor(p,all=false){const levels=formLevels(p);return FORMS.map(f=>({...f,form:true,level:levels[f.id]+1,desc:(p.sequence&&f.id==="colonial"?"Symbiotic clusters · +18% wave propagation and middle-string reach":f.desc)+" · "+formAnatomyDescription(p,f.id)+". Stacks with all existing anatomy.",score:all?0:f.tags.reduce((n,id)=>n+count(p,id),0)+Math.random()*.25})).sort((a,b)=>b.score-a.score).slice(0,all?FORMS.length:3);}
+export function formsFor(p,all=false){const levels=formLevels(p);return FORMS.map(f=>({...f,form:true,level:levels[f.id]+1,desc:(p.sequence&&f.id==="colonial"?"Symbiotic clusters · +18% wave propagation and middle-string reach":f.desc)+" · "+formAnatomyDescription(p,f.id)+". Anatomy stacks; repeated stat bonuses have diminishing returns.",score:all?0:f.tags.reduce((n,id)=>n+count(p,id),0)+Math.random()*.25})).sort((a,b)=>b.score-a.score).slice(0,all?FORMS.length:3);}
 const COMBOS=[
 ["Predatory Rhythm","damage","over",p=>{p.weaponDamage=(p.weaponDamage||1)*1.15;}],
 ["Harmonic Bloom","reach","resonance",p=>{p.resonanceMul=1.5;}],
@@ -37,7 +39,7 @@ const COMBOS=[
 ["Vortex Feeding","maw","sonar",p=>{p.lureRange=(p.lureRange||1)*1.2;p.mawMul*=1.1;}],
 ["Silent Current","ghost","fins",p=>{p.stealth++;p.speedMul*=1.08;}],
 ["Living Bastion","membrane","regen",p=>{p.livingBastion=true;}],
-["Feast Cycle","gut","scent",p=>{p.killNutrition=(p.killNutrition||1)*1.3;}],
+["Feast Cycle","gut","scent",p=>{p.killNutrition=(p.killNutrition||1)*1.15;}],
 ["Crimson Chorus","vampire","choir",p=>{p.weaponDamage=(p.weaponDamage||1)*1.12;}],
 ["Piercing Chorus","multi","piercing",p=>{p.coolMul*=.88;}],
 ["Four on the Floor","beatfiber","kickguard",p=>{p.kickGuardMul=1.25;}],

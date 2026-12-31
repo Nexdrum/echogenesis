@@ -99,7 +99,7 @@ test("held notes do not charge; the next valid Vox wave consumes stored sixteent
  assert.ok(fireVox(g,{id:1,step:0},st));const normal=p.vox.waves.at(-1).dmg;
  p.vox.breath=4;g._lineClear=()=>false;assert.equal(fireVox(g,{id:2,step:0},st),false);assert.equal(p.vox.breath,4);
  g._lineClear=()=>true;assert.ok(fireVox(g,{id:2,step:0},st));const boosted=p.vox.waves.at(-1).dmg;
- assert.ok(Math.abs(boosted-normal-st.damage*p.vox.damageMul*4)<1e-8);assert.equal(p.vox.breath,0);
+ assert.ok(Math.abs(boosted-normal-st.damage*p.vox.damageMul*4*.40)<1e-8);assert.equal(p.vox.breath,0);
  assert.ok(fireVox(g,{id:3,step:0},st));assert.equal(p.vox.waves.at(-1).dmg,normal);
  // Forgiven attack on the same slot cannot retain a free passive tick.
  advanceVoxBreath(p,{id:4,step:0},false,{});assert.ok(p.vox.breath>0);fireVox(g,{id:4,step:0},st);assert.equal(p.vox.waves.at(-1).dmg,normal);

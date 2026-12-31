@@ -41,7 +41,7 @@ test("all instrument attack paths share square-root Multistrike scaling",()=>{
    close(pg.shots.reduce((s,q)=>s+q.dmg,0),56*mul*gain);
    if(style==="rapid")assert.ok(pg.shots.every(q=>q.pierceLeft===1));
   }
-  poly.amp={x:0,y:0};for(const [pad,mul] of [["kick",.4],["snare",.25]]){
+  poly.amp={x:0,y:0};for(const [pad,mul] of [["kick",.46],["snare",.2875]]){
    polyWave(pg,pad,base(56,count));const [direct,amp]=poly.waves.slice(-2);
    close(direct.dmg,56*mul*gain);close(amp.dmg,direct.dmg*.5);close(amp.max,direct.max*.5);
   }

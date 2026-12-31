@@ -24,16 +24,17 @@ export function captureMaze(lab,critters,foods,channelId){
  const a=critters.find(e=>e.architect&&e.mass>0);
  return {seed:lab.seed,channelId,defeated:[...lab.defeated],visited:lab.rooms.filter(r=>r.visited).map(r=>r.id),claimed:lab.rooms.filter(r=>r.claimed).map(r=>r.id),tiles:[...lab.visitedTiles],residents,architect:a?{phase:a.labPhase,hp:a.hp,x:a.x,y:a.y,face:finite(a.face)}:null,foods:foods.filter(f=>Number.isFinite(f.x)&&Number.isFinite(f.y)&&Number.isFinite(f.mass)&&f.mass>0).slice(0,2000).map(f=>({x:f.x,y:f.y,mass:f.mass,r:finite(f.r,3),hue:finite(f.hue,.4),vx:finite(f.vx),vy:finite(f.vy),pulse:finite(f.pulse),wob:finite(f.wob),energyScale:finite(f.energyScale,1),ambient:!!f.ambient,born:finite(f.born)}))};
 }
-export function validateMazeCheckpoint(v){
+export function validateMazeCheckpoint(v,tier=0){
+ const healthScale=Math.pow(1.4,Math.min(6,Math.max(0,Number(tier)||0)));
  if(!v||!Number.isInteger(v.seed)||v.seed<0||v.seed>4294967295||!Number.isInteger(v.channelId)||!Array.isArray(v.defeated)||!Array.isArray(v.visited)||!Array.isArray(v.claimed)||!Array.isArray(v.tiles)||!Array.isArray(v.residents)||!Array.isArray(v.foods)||v.foods.length>2000)return null;
  const lab=generateContinuousMaze(v.seed),mouth=mazeChannels(lab).find(q=>q.id===v.channelId);if(!mouth)return null;
  const validIds=(xs,n)=>xs.length<=n&&new Set(xs).size===xs.length&&xs.every(x=>Number.isInteger(x)&&x>=0&&x<n);
  if(!validIds(v.defeated,5)||!validIds(v.visited,20)||!validIds(v.claimed,20)||v.tiles.length>lab.maze.tiles.size||!v.tiles.every(k=>typeof k==="string"&&lab.maze.tiles.has(k)))return null;
  for(const id of v.defeated)recordResident(lab,id);openMazeGate(lab);
- if(v.residents.length!==5-v.defeated.length||!validIds(v.residents.map(q=>q?.id),5)||v.residents.some(q=>v.defeated.includes(q.id)||![q.x,q.y,q.hp,q.maxHp,q.mass,q.r,q.face].every(Number.isFinite)||q.hp<=0||q.hp>q.maxHp||q.maxHp>200000||q.mass<=0||q.mass>10000||q.r<=0||q.r>250||!mazeContains(lab.maze,q.x,q.y)))return null;
- const a=v.architect;if(!a||!Number.isInteger(a.phase)||a.phase<0||a.phase>2||![a.hp,a.x,a.y,a.face].every(Number.isFinite)||a.hp<=0||a.hp>[240000,320000,440000][a.phase]||(!lab.maze.open&&a.phase!==0))return null;
+ if(v.residents.length!==5-v.defeated.length||!validIds(v.residents.map(q=>q?.id),5)||v.residents.some(q=>v.defeated.includes(q.id)||![q.x,q.y,q.hp,q.maxHp,q.mass,q.r,q.face].every(Number.isFinite)||q.hp<=0||q.hp>q.maxHp||q.maxHp>Math.ceil(200000*healthScale)||q.mass<=0||q.mass>10000||q.r<=0||q.r>250||!mazeContains(lab.maze,q.x,q.y)))return null;
+ const a=v.architect;if(!a||!Number.isInteger(a.phase)||a.phase<0||a.phase>2||![a.hp,a.x,a.y,a.face].every(Number.isFinite)||a.hp<=0||a.hp>Math.ceil([240000,320000,440000][a.phase]*healthScale)||(!lab.maze.open&&a.phase!==0))return null;
  if(v.foods.some(f=>!f||![f.x,f.y,f.mass,f.r,f.hue,f.vx,f.vy,f.pulse,f.wob,f.energyScale,f.born].every(Number.isFinite)||f.mass<=0||f.mass>100000||f.r<0||f.r>200))return null;
- return {seed:v.seed,channelId:v.channelId,defeated:[...v.defeated],visited:[...v.visited],claimed:[...v.claimed],tiles:[...new Set(v.tiles)],residents:v.residents.map(q=>({...q})),architect:{...a},foods:v.foods.map(q=>({...q}))};
+ return {seed:v.seed,channelId:v.channelId,...(Number.isSafeInteger(v.dnaEntryNodes)&&v.dnaEntryNodes>=0&&v.dnaEntryNodes<=1000000?{dnaEntryNodes:v.dnaEntryNodes}:{}),defeated:[...v.defeated],visited:[...v.visited],claimed:[...v.claimed],tiles:[...new Set(v.tiles)],residents:v.residents.map(q=>({...q})),architect:{...a},foods:v.foods.map(q=>({...q}))};
 }
 export function restoreMazeProgress(lab,v){
  for(const id of v.defeated)recordResident(lab,id);openMazeGate(lab);
