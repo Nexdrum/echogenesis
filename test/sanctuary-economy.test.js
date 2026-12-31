@@ -47,3 +47,13 @@ test("Architect victory freezes combat, checkpoints immediately and delays credi
  const e={x:p.x+120,y:p.y,r:124,mass:0,architect:true};assert.ok(g._beginArchitectFinale(e));assert.equal(g._beginArchitectFinale(e),false);assert.equal(saves,1);assert.equal(g.won,true);assert.equal(g._damagePlayer(999,p.x,p.y),false);
  for(let i=0;i<80;i++)g._step(.05);assert.equal(credits,0);assert.equal(bursts,1);assert.equal(g.labyrinth.finished,false);for(let i=0;i<20;i++)g._step(.05);assert.equal(credits,1);assert.equal(g.labyrinth.finished,true);g._step(1);assert.equal(credits,1);
 });
+
+test("depth economy freezes DNA rewards, makes surplus credits costly, and carries fractional progress",()=>{
+ const {g,p}=economyFixture();p.nodes=192;g.ngPlus=6;g._resetDnaEconomy("depth");
+ const reward=g._dnaRewardMultiplier(),anchor=g.dnaEntryNodes;assert.equal(anchor,192);
+ for(let i=0;i<8;i++){p.dnaXP+=g._nextDnaCost();assert.ok(g._earnDnaMutation());assert.equal(g._dnaRewardMultiplier(),reward);}
+ assert.equal(g.bankedMutationCount,8);assert.equal(g.depthNodes,4);p.dnaXP=g._nextDnaCost()*.4;
+ g._resetDnaEconomy(null);assert.ok(Math.abs(p.dnaXP/g._nextDnaCost()-.4)<1e-9);
+ g._resetDnaEconomy("labyrinth");const labAnchor=g.dnaEntryNodes;g.bankedMutationCount+=8;p.dnaXP=g._nextDnaCost()*.5;const before=g._nextDnaCost();
+ g._resetDnaEconomy(null);g._resetDnaEconomy("labyrinth",labAnchor);assert.equal(g._nextDnaCost(),before);assert.ok(Math.abs(p.dnaXP/before-.5)<1e-9);
+});
