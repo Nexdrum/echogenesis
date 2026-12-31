@@ -377,7 +377,7 @@ export class Game {
   nurseryTouch(sx,sy){
     if(!this.nursery||this.channelTravel||this.hatch||this.descent||this.paused||this.nurseryEditing)return false;const q=this._screenToWorld(sx,sy),room=activeSanctuaryRoom(this.player,this.sanctuaryActive);if(this.ui.sanctuaryModel&&room&&room.id!=="organisms"){const item=chamberHit(this.ui.sanctuaryModel(room),q.x,q.y);if(!item)return false;this.releaseSteering(true);this.releaseAim();this.ui.sanctuaryInteract?.(item,q);return true;}const a=nurseryAction(this.player,q.x,q.y,id=>instrumentUnlocked(id,this.meta?.profile),sequenceCapacity(this.meta?.profile),this.sanctuaryActive,id=>apexUnlocked(id,this.meta?.profile));if(!a)return false;
     this.releaseSteering(true);this.releaseAim();
-    if(a.kind==="apex"){if(this.meta?.toggleApex?.(a.id))this.ui.metaChanged?.();return true;}
+    if(a.kind==="apex"){if(this.meta?.toggleApex?.(a.id)){this.arcoRenderFaults?.delete("player-apex:"+a.id);this.arcoRenderFaults?.delete("resident-apex:"+a.id);this.ui.metaChanged?.();}return true;}
     if(a.kind==="instrument"){if(this.expeditionReturn)return true;this.ui.saveNurseryDraft?.(this.player);if(this._selectNurseryInstrument(a.id))this.ui.nurserySelected?.(a.id);}
     else if(a.kind==="theme"){this.ui.saveNurseryDraft?.(this.player);this.ui.nurseryTheme?.(a.id);}
     else if(a.kind==="sequence")this.ui.nurserySequence?.(a.index);
@@ -1409,7 +1409,7 @@ export class Game {
       if(stage==="render"){
         this.arcoRenderFaults=this.arcoRenderFaults||new Set();
         // Fall back to the normal body first. Never change the saved Apex setting.
-        const fallback=part==="player"&&this.player?.apexSkin?"player-apex":part;
+        const fallback=part==="player"?(this.player?.apexSkin?"player-apex:":"player:")+(this.player?.weaponId||"unknown"):part;
         if(!this.arcoRenderFaults.has(fallback))console.error("Organism drawing fallback: "+fallback,error);
         this.arcoRenderFaults.add(fallback);
         if(!cosmetic)this._reportArcoError("draw "+part,error);
@@ -2159,7 +2159,7 @@ export class Game {
     if(this.boss&&!this.boss.arrival){if(this.boss.architect)this._drawArchitectWarning(ctx,this.boss);else if(this.boss.ancient)this._drawAncientWarning(ctx,this.boss);else this._drawBossWarning(ctx,this.boss);}
     if(this.labyrinth)this._drawLabReward(ctx);
     // player trail + body
-    this.arcoRenderStage="player";if(this.player&&!this.over&&!this.descent){if(this.hatch)drawHatch(ctx,this.player,this.hatch,visualHue(302),c=>this._drawPlayer(c,this.player));else if(this.arcoRenderFaults?.has("player")){ctx.fillStyle="#8bf4d5";ctx.beginPath();ctx.arc(this.player.x,this.player.y,Math.max(1,this.player.r),0,TAU);ctx.fill();}else this._drawPlayer(ctx,this.player);}
+    this.arcoRenderStage="player";if(this.player&&!this.over&&!this.descent){if(this.hatch)drawHatch(ctx,this.player,this.hatch,visualHue(302),c=>this._drawPlayer(c,this.player));else if(this.arcoRenderFaults?.has("player:"+this.player.weaponId)){ctx.fillStyle="#8bf4d5";ctx.beginPath();ctx.arc(this.player.x,this.player.y,Math.max(1,this.player.r),0,TAU);ctx.fill();}else this._drawPlayer(ctx,this.player);}
     if(finale)drawArchitectFinale(ctx,finale,visualHue(290),(c,e)=>drawThemeLayers(c,layers,(cc,v)=>drawOrganism(cc,e,this.motionTime,0,v)));
     // shockwave rings + rail beams
     this.arcoRenderStage="rings";for (const r of this.rings) {
@@ -2277,7 +2277,7 @@ export class Game {
 
   _drawPlayer(ctx,p){drawThemeLayers(ctx,this._visualLayers(),(c,v)=>this._drawPlayerTheme(c,p,v));{const lab=this.labyrinth;drawPlayerVitalOrgans(ctx,p,biologicalState(p,{cost:this._nextDnaCost(),nodes:this.nursery?0:this.depthNodes,stages:ROW_SIZE,pressure:lab||this.nursery?0:this.pressure,maxPressure:this.maxPressure,banked:this.bankedMutationCount,gate:lab?lab.maze.open:this._gateReady(),labyrinth:lab?{cleared:lab.defeated.size,total:lab.residents.length}:null}),this.motionTime,this.arco?.axis,this.beatPulse);}}
   _drawPlayerTheme(ctx,p,visual){
-    p.apexSkin=apexEquipped(p.weaponId,this.meta?.profile)&&!this.arcoRenderFaults?.has("player-apex");
+    p.apexSkin=apexEquipped(p.weaponId,this.meta?.profile)&&!this.arcoRenderFaults?.has("player-apex:"+p.weaponId);
     const q=this.rhythm||{},fade=(at,d)=>Math.max(0,1-(this.time-(at??-100))/d);p.bioSignals={off:q.valid?Math.max(0,1-Math.abs((q.phase||0)-.5)*4):0,down:q.valid&&q.beat===0?this.beatPulse:0,back:q.valid&&(q.beat===1||q.beat===3)?this.beatPulse:0,hit:Math.max(fade(p.bioHitAt,.45),fade(p.lastHurt,.40)),heal:fade(p.bioHealAt,.55),phase:fade(p.bioPhaseAt,.8),dna:Math.max(fade(p.bioDnaAt,.45),this.combo>=5?Math.min(1,this.combo/10):0),choir:p.choirUntil>this.time?1:0};
     const visibleMode=p.weaponId==="resonator"?(p.resonatorMode?resonatorMode(p.resonatorMode):resonatorModeAt(resonatorRhythm(this.music,this.rhythm).step)):null;const outline=visibleMode?.color??null;
     if(p.weaponId==="vox"){drawVoxPlayer(ctx,p,weaponStats(p),this.time,visual);return;}

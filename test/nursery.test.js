@@ -78,5 +78,8 @@ test("a cosmetic drawing failure cannot stop Sanctuary simulation or the next an
  let stepped=0,rendered=0;g._step=()=>{stepped++;};g._followCamera=()=>{};g._render=()=>{if(!rendered++){g.arcoRenderStage="resident-apex:arco";throw Error("test cosmetic failure");}};
  g._frame(g.loopT+16);assert.ok(g.running&&!g.paused);assert.ok(g.arcoRenderFaults.has("resident-apex:arco"));assert.equal(frames,startFrames+1);
  g._frame(g.loopT+16);assert.equal(stepped,2);assert.equal(rendered,2);assert.equal(frames,startFrames+2);assert.deepEqual(g.meta.profile.apexEquipped,["cornu"]);
+ g.player.apexSkin=true;g._render=()=>{g.arcoRenderStage="player";throw Error("Cornu Apex failure");};g._frame(g.loopT+16);
+ assert.ok(g.arcoRenderFaults.has("player-apex:cornu"));assert.ok(!g.arcoRenderFaults.has("player-apex"));assert.ok(!g.arcoRenderFaults.has("player-apex:arco"));assert.equal(frames,startFrames+3);
+ g.player.weaponId="arco";g.player.apexSkin=true;g._frame(g.loopT+16);assert.ok(g.arcoRenderFaults.has("player-apex:arco"));assert.ok(!g.arcoRenderFaults.has("player:arco"));assert.equal(frames,startFrames+4);
  }finally{for(const [k,v] of Object.entries(before)){if(v===undefined)delete globalThis[k];else globalThis[k]=v;}}
 });

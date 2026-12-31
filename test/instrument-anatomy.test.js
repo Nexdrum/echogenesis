@@ -46,7 +46,8 @@ test("fully evolved Vox renders finite tissue through every mouth pose and fin s
 test("Apex forms add actual theme-sensitive anatomy to all four organisms without changing attack geometry",()=>{
  const st={count:1,damage:56,reach:650,propagation:1},s=newArcoState();
  const render=(role,theme,apex)=>{const p={...player([]),kind:"player",weaponId:role,apexSkin:apex,stage:1,mass:28,trail:[],synergies:[],vx:0,vy:0},calls=[];let depth=0;
- const c=new Proxy({save(){depth++},restore(){depth--},createRadialGradient(){return {addColorStop(){}}},createLinearGradient(){return {addColorStop(){}}}},{get(o,k){return k in o?o[k]:(...args)=>{assert.ok(args.filter(x=>typeof x==="number").every(Number.isFinite));calls.push([k,...args,o.strokeStyle,o.fillStyle]);}}});
+ const arity={ellipse:7,arc:5,moveTo:2,lineTo:2,quadraticCurveTo:4,bezierCurveTo:6,translate:2,rotate:1,scale:2,rect:4,strokeRect:4,fillRect:4};
+ const c=new Proxy({save(){depth++},restore(){depth--},createRadialGradient(){return {addColorStop(){}}},createLinearGradient(){return {addColorStop(){}}}},{get(o,k){return k in o?o[k]:(...args)=>{assert.ok(args.filter(x=>typeof x==="number").every(Number.isFinite));if(arity[k])assert.ok(args.length>=arity[k],role+" "+theme+" "+k+" requires "+arity[k]+" arguments");if(k==="ellipse")assert.ok(args[2]>=0&&args[3]>=0);if(k==="arc")assert.ok(args[2]>=0);calls.push([k,...args,o.strokeStyle,o.fillStyle]);}}});
  if(role==="cornu"){drawOrganism(c,p,1,.3,theme);drawCornuApertures(c,p,1,.3,1,theme);}else if(role==="arco")drawArcoPlayer(c,p,s,st,1,theme);else if(role==="vox")drawVoxPlayer(c,p,st,1,theme);else drawPolyPlayer(c,p,st,1,1,.3,theme);
  assert.equal(depth,0);return calls.length;
  };for(const t of THEMES)for(const role of ["cornu","arco","polyrhythm","vox"])assert.ok(render(role,t.visual,true)>render(role,t.visual,false));
