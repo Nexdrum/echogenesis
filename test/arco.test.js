@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {ARCO_STROKE_DISTANCE,newArcoState,steerArco,advanceArco,arcoGeometry,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,updateArcoAudio,stopArcoAudio,drawArcoPlayer,drawArcoWaves,arcoWaveShape,arcoWaveFactor,ARCO_NOTE_DAMAGE,ARCO_PLUCK_FACTOR,ARCO_RECOVERY_SECONDS} from "../src/arco.js";
+import {ARCO_STROKE_DISTANCE,newArcoState,steerArco,advanceArco,arcoGeometry,setArcoHeld,releaseArco,arcoCombat,updateArcoWaves,updateArcoAudio,stopArcoAudio,drawArcoPlayer,drawArcoWaves,arcoWaveShape,arcoWaveFactor,ARCO_NOTE_DAMAGE,ARCO_PLUCK_FACTOR,ARCO_RECOVERY_SECONDS,ARCO_IMPALE_DAMAGE,arcoRecoveryHit,arcoTailGeometry} from "../src/arco.js";
 test("wing waves mirror while anchors and shaft length stay fixed",()=>{const s=newArcoState(),a=arcoGeometry(s);s.wingAmplitude=.2;s.wingPhase=2;s.bow=-1;const b=arcoGeometry(s,1);assert.deepEqual(a.strings,b.strings);assert.equal(a.bowHalf,b.bowHalf);assert.notEqual(a.bowY,b.bowY);assert.notDeepEqual(a.wings,b.wings);for(let i=0;i<25;i++){assert.equal(b.wings[0][i].x,-b.wings[1][i].x);assert.equal(b.wings[0][i].y,b.wings[1][i].y);}});
 
 test("bowed voices stay bounded during rapid reversals, release, and chord changes",()=>{
@@ -40,7 +40,7 @@ test("the sustained bowed voice itself changes filter saturation and chorus then
 const stats={damage:45,reach:845,count:1,propagation:1},close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+" != "+b);
 test("held and free turning are identical, reversal turns the entire organism, and bow recovers only on movement release",()=>{
  const a=newArcoState(),b=newArcoState();b.held.fill(true);steerArco(a,1,0,.1);steerArco(b,1,0,.1);assert.equal(a.axis,b.axis);
- advanceArco(b,0,-1,0,-800,3);close(b.bow,0);advanceArco(b,0,1,0,800,3);close(b.bow,-1);assert.equal(b.lead,1);close(Math.cos(b.axis-Math.PI/2),1);
+ advanceArco(b,0,-1,0,-ARCO_STROKE_DISTANCE/2,3);close(b.bow,0);advanceArco(b,0,1,0,ARCO_STROKE_DISTANCE/2,3);close(b.bow,-1);assert.equal(b.lead,1);close(Math.cos(b.axis-Math.PI/2),1);
  advanceArco(b,0,1,0,50,.1);assert.equal(b.level,0);advanceArco(b,0,0,0,20,ARCO_RECOVERY_SECONDS);close(b.bow,1);assert.equal(b.level,0);
 });
 test("all seven combinations preserve the same damage and area and lose bias as strings combine",()=>{
@@ -65,3 +65,16 @@ test("directional collision matches wave outline, respects walls and hits only o
 test("melodic transposition crosses octaves rather than clamping the high string",async()=>{const {sequencePitch}=await import("../src/audio.js");for(const scale of [[0,2,4,7,9],[0,2,4,6,8,10],[0,2,4,5,7,9,11]]){const z={scale,root:48,pad:[[0,4,7]]};for(let pitch=0;pitch<7;pitch++){const notes=[0,2,4].map(n=>sequencePitch(null,z,pitch,0,n));assert.ok(notes[0]<notes[1]&&notes[1]<notes[2]);assert.equal(sequencePitch(null,z,pitch,0,scale.length),notes[0]+12);}}});
 test("rendered shaped wave uses the identical normalized geometry",()=>{const s=newArcoState(),g={player:{x:0,y:0},music:{ctx:{}},critters:[]};s.held[0]=true;s.level=1;arcoCombat(g,s,stats,.01,{id:1,step:0});const w=s.waves[0];w.r=60;const pts=[],c={save(){},restore(){},beginPath(){},closePath(){},stroke(){},moveTo(x,y){pts.push([x,y]);},lineTo(x,y){pts.push([x,y]);}};drawArcoWaves(c,s);assert.equal(pts.length,65);for(const [x,y] of pts)close(Math.hypot(x,y),w.r*arcoWaveFactor(w.shape,Math.atan2(y,x)));});
 test("combined notes inherit components once instead of stacking three independent impacts",async()=>{const {newSequence,placeComponent}=await import("../src/sequence.js"),seq=newSequence(),s=newArcoState(),g={player:{x:0,y:0,sequence:seq},music:{ctx:{}},critters:[]};placeComponent(seq,0,"acid",[0]);s.held.fill(true);s.level=1;arcoCombat(g,s,stats,.01,{id:1,step:0});assert.equal(s.waves.length,1);assert.equal(s.waves[0].stats.component.venom,1);});
+
+test("longer bow lasts 2400 units and recovery impales only exposed forward tip",()=>{
+ const s=newArcoState(),p={x:0,y:0,r:20},front={x:40,y:0,r:3,mass:100},back={x:-40,y:0,r:3,mass:100},side={x:40,y:14,r:3,mass:100},wall={x:33,y:0,r:3,mass:100},hits=[],g={player:p,critters:[front,back,side,wall],_lineClear:(x,y,ex)=>ex!==33,_weaponHit(e,d,st){hits.push({e,d,st});}};
+ const st={damage:45,count:4};s.axis=0;advanceArco(s,1,0,1600,0,5);assert.ok(s.bow>-1);assert.equal(arcoRecoveryHit(g,s,st),0);advanceArco(s,1,0,800,0,3);close(s.bow,-1);
+ for(let i=0;i<4;i++){advanceArco(s,0,0,0,0,ARCO_RECOVERY_SECONDS/4);arcoRecoveryHit(g,s,st);arcoRecoveryHit(g,s,st);}
+ assert.equal(hits.length,1);assert.equal(hits[0].e,front);close(hits[0].d,45*ARCO_NOTE_DAMAGE*ARCO_IMPALE_DAMAGE*2);assert.equal(hits[0].st.component,null);
+ advanceArco(s,0,0,0,0,1);assert.equal(arcoRecoveryHit(g,s,st),0);
+ advanceArco(s,1,0,24,0,.1);advanceArco(s,0,0,0,0,.32);const tip={x:48,y:0,r:2,mass:100};g.critters=[tip];arcoRecoveryHit(g,s,st);assert.equal(hits.length,2);close(hits[1].d,hits[0].d*.01);
+});
+test("two rear filaments remain anchored and trail with turning inertia",()=>{
+ const s=newArcoState(),a=arcoTailGeometry(s,0);assert.equal(a.length,2);assert.deepEqual(a.map(q=>q[0]),[{x:-.32,y:.89},{x:.32,y:.89}]);for(const q of a){assert.equal(q.length,13);for(let i=1;i<q.length;i++){close(Math.hypot(q[i].x-q[i-1].x,q[i].y-q[i-1].y),.215);assert.ok(q[i].y>q[i-1].y);}}
+ for(let i=0;i<12;i++)advanceArco(s,1,0,4,0,.016);const b=arcoTailGeometry(s,0);assert.notDeepEqual(b,a);assert.deepEqual(b.map(q=>q[0]),a.map(q=>q[0]));assert.ok(s.tailBend[0]>s.tailBend[11]);
+});

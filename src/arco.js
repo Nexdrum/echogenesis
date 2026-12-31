@@ -6,7 +6,8 @@ import {formLevels,instrumentMutationAnatomy,livingTissueAlpha,drawLivingThemeTi
 // Arco: melodic strings, forward swimming and a self-recovering bow.
 export const ARCO_WEAPON=Object.freeze({id:"arco",name:"Arco",glyph:"♪",desc:"Swim to bow; release movement to recover. Hold strings to play the sequenced melody.",damage:45,interval:.18,range:845,speed:820,hue:165});
 export const ARCO_STRINGS=[{name:"Low",hue:43,color:"#ffd37b"},{name:"Middle",hue:177,color:"#67f2df"},{name:"High",hue:306,color:"#e6a0fa"}];
-export const ARCO_STROKE_DISTANCE=1600;
+export const ARCO_STROKE_DISTANCE=2400;
+export const ARCO_IMPALE_DAMAGE=.45,ARCO_BOW_OFFSET=1.02,ARCO_BOW_HALF=1.43,ARCO_SPIKE_EXPOSED=1.29;
 export const ARCO_NOTE_DAMAGE=2.25,ARCO_PLUCK_FACTOR=.70,ARCO_RECOVERY_SECONDS=.32,ARCO_TRANSPOSE=[0,2,4];
 export const ARCO_LAYOUT_KEY="echogenesis.arcoPads.v1";
 export const DEFAULT_ARCO_LAYOUT={portrait:{low:{x:.56,y:.77},mid:{x:.73,y:.77},high:{x:.90,y:.77},size:56,opacity:1},landscape:{low:{x:.73,y:.72},mid:{x:.84,y:.72},high:{x:.94,y:.72},size:56,opacity:1}};
@@ -15,15 +16,23 @@ export function normalizeArcoLayout(raw){const bounded=(v,a,b,d)=>typeof v==="nu
 export function loadArcoLayout(storage){try{return normalizeArcoLayout(JSON.parse(storage?.getItem(ARCO_LAYOUT_KEY)||"null"));}catch{return normalizeArcoLayout(null);}}
 export function saveArcoLayout(storage,layout){try{if(!storage)return false;storage.setItem(ARCO_LAYOUT_KEY,JSON.stringify(normalizeArcoLayout(layout)));return true;}catch{return false;}}
 const TAU=Math.PI*2,clamp=(n,l,h)=>Math.max(l,Math.min(h,n)),diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:1,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,lastBowGrid:null,lastSeenGrid:null,wasHeld:false,fallbackClock:0,waves:[],pluckFlash:[0,0,0],note:null,noteMode:null};}
+export function newArcoState(){return {axis:-Math.PI/2,lead:1,bow:1,held:[false,false,false],sounding:[false,false,false],level:0,wingPhase:0,wingRate:0,wingAmplitude:0,wingFlow:1,speed:0,lastBowGrid:null,lastSeenGrid:null,wasHeld:false,fallbackClock:0,waves:[],pluckFlash:[0,0,0],note:null,noteMode:null,tailBend:Array(12).fill(0),impaleCharge:0,impalePower:0,recovering:false,recoverySweep:null,impaleHit:new Set(),impaleFlash:0};}
 export function steerArco(s,x,y,dt){
  s.lead=1;if(Math.hypot(x,y)>.01)s.axis+=clamp(diff(Math.atan2(y,x),s.axis),-8*dt,8*dt);return 1;
 }
 export function advanceArco(s,x,y,dx,dy,dt){
- const h=Math.max(0,dt),movingInput=Math.hypot(x,y)>.01;steerArco(s,x,y,h);
+ const h=Math.max(0,dt),movingInput=Math.hypot(x,y)>.01,oldAxis=s.axis;steerArco(s,x,y,h);
  const before=s.bow,travel=Math.hypot(dx,dy);
  s.bow=movingInput?clamp(before-2*travel/ARCO_STROKE_DISTANCE,-1,1):Math.min(1,before+2*h/ARCO_RECOVERY_SECONDS);
  const swept=movingInput?Math.max(0,(before-s.bow)*ARCO_STROKE_DISTANCE/2):0;
+ s.recoverySweep=null;s.impaleFlash=Math.max(0,s.impaleFlash-h);
+ if(movingInput){s.recovering=false;s.impaleCharge=clamp(s.impaleCharge+Math.max(0,before-s.bow)/2,0,1);}
+ else if(s.bow>before){
+  if(!s.recovering){s.recovering=true;s.impalePower=s.impaleCharge;s.impaleCharge=0;s.impaleHit.clear();}
+  if(s.impalePower>0)s.recoverySweep={from:ARCO_BOW_HALF+ARCO_BOW_OFFSET*before,to:ARCO_BOW_HALF+ARCO_BOW_OFFSET*s.bow,dx,dy};
+ }else s.recovering=false;
+ const turn=clamp(diff(s.axis,oldAxis)/Math.max(.001,h)*.15,-.85,.85);
+ for(let i=0;i<s.tailBend.length;i++){const target=i===0?turn:s.tailBend[i-1];s.tailBend[i]+=(target-s.tailBend[i])*(1-Math.exp(-h*(i===0?12:8)));}
  const speed=h>0?travel/h:0,strokeSpeed=h>0?swept/h:0;
  s.level=strokeSpeed>3?clamp(strokeSpeed/260,0,1):0;
  for(let i=0;i<3;i++)s.pluckFlash[i]=Math.max(0,s.pluckFlash[i]-h);
@@ -34,7 +43,37 @@ export function advanceArco(s,x,y,dx,dy,dt){
  s.wingPhase=(s.wingPhase+TAU*s.wingRate*h)%TAU;s.speed=speed;return swept;
 }
 export function setArcoHeld(s,i,held){s.held[i]=!!held;if(!held)s.sounding[i]=false;}
-export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.wasHeld=false;s.note=null;s.noteMode=null;s.pluckFlash.fill(0);}
+export function releaseArco(s){if(!s)return;s.held.fill(false);s.sounding.fill(false);s.level=0;s.wasHeld=false;s.note=null;s.noteMode=null;s.pluckFlash.fill(0);s.recoverySweep=null;s.impalePower=0;s.impaleCharge=0;s.recovering=false;s.impaleHit.clear();}
+// Only the exposed forward tip can impale. The swept segment follows its
+// visible travel (including the player's drift) and never repeats a hit
+// within one recovery. Damage is funded by the preceding draw distance.
+export function arcoRecoveryHit(g,s,base){
+ const sweep=s.recoverySweep;s.recoverySweep=null;
+ if(!sweep||s.impalePower<=0||sweep.to<=ARCO_SPIKE_EXPOSED)return 0;
+ const p=g.player,r=p.r||20,fx=Math.cos(s.axis),fy=Math.sin(s.axis);
+ const start=Math.max(sweep.from,ARCO_SPIKE_EXPOSED),fraction=clamp((start-sweep.from)/(sweep.to-sweep.from),0,1);
+ const ax=p.x-sweep.dx*(1-fraction)+fx*start*r,ay=p.y-sweep.dy*(1-fraction)+fy*start*r;
+ const bx=p.x+fx*sweep.to*r,by=p.y+fy*sweep.to*r,vx=bx-ax,vy=by-ay,len=vx*vx+vy*vy;
+ const damage=base.damage*ARCO_NOTE_DAMAGE*ARCO_IMPALE_DAMAGE*s.impalePower*multistrikeGain(base.count);
+ const st={...base,component:null,force:0,resonance:0,arcoImpale:true};
+ let hits=0;
+ for(const e of g.critters){
+  if(!canHitEnemy(e,st)||s.impaleHit.has(e))continue;
+  const u=len>1e-9?clamp(((e.x-ax)*vx+(e.y-ay)*vy)/len,0,1):0;
+  if(Math.hypot(e.x-ax-u*vx,e.y-ay-u*vy)>(e.r||0)*.65+r*.055||!g._lineClear(p.x,p.y,e.x,e.y))continue;
+  s.impaleHit.add(e);s.impaleFlash=.12;hits++;g._weaponHit(e,damage,st,s.axis);if(g.labyrinth?.finale)break;
+ }
+ return hits;
+}
+export function arcoTailGeometry(s,time=0){
+ const n=12,step=.215,bend=s.tailBend||Array(n).fill(0),flow=clamp((s.speed||0)/260,0,1);
+ return [-1,1].map(side=>{
+  let x=side*.32,y=.89;const points=[{x,y}];
+  for(let i=0;i<n;i++){const u=(i+1)/n,angle=clamp((bend[i]||0)*(.20+.80*u)+side*(.23-.11*u)+(.09+.12*flow)*u*Math.sin(time*(2.8+flow*2)-i*.53+side*.8),-1.22,1.22);
+   x+=Math.sin(angle)*step;y+=Math.cos(angle)*step;points.push({x,y});}
+  return points;
+ });
+}
 export function arcoWaveShape(strings,axis=0){
  const n=strings.length,low=strings.includes(0),mid=strings.includes(1),high=strings.includes(2);
  const bias=n===3||!n?0:.45*((high?1:0)-(low?1:0))/n;
@@ -85,16 +124,22 @@ export function arcoGeometry(s,t=0,p={}){
  const armorPlates=Array.from({length:forms.carapace},(_,level)=>mirror(.46+.065*level,.78+.033*level));
  const colonySacs=Array.from({length:forms.colonial},(_,level)=>mirror(1.20+.032*(level%3),.16+.085*Math.floor(level/3)));
  const jaws=Array.from({length:forms.raptorial},(_,level)=>mirror(.18+.047*level,1.07+.030*level));
- return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i],pluck:s.pluckFlash[i]/.14})),bowY:-s.bow*1.02,bowHalf:1.43};
+ return {wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,tails:arcoTailGeometry(s,t),strings:[-.32,0,.32].map((y,i)=>({y,left:-1.13,right:1.13,held:s.held[i],sounding:s.sounding[i],pluck:s.pluckFlash[i]/.14})),bowY:-s.bow*ARCO_BOW_OFFSET,bowHalf:ARCO_BOW_HALF};
 }
 const PALETTE={original:[167,66,43],metal:[172,40,29],jazz:[160,54,41],alternative:[157,39,58],industrial:[175,30,38],primordial:[82,39,48],neoclassical:[273,49,54],spectral:[193,65,55],chiptune:[263,72,55],dub:[168,59,43],funk:[317,64,49],flamenco:[12,62,42]};
 export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  if(!s||![p.x,p.y,p.r,s.axis,s.bow].every(Number.isFinite)||p.r<=0)return;
- const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,strings,bowY,bowHalf}=arcoGeometry(s,time,p),r=p.r||20;
+ const [h,sat,light]=PALETTE[theme]||PALETTE.original,{wings,wingRibs,forms,armorPlates,colonySacs,jaws,tissue,tails,strings,bowY,bowHalf}=arcoGeometry(s,time,p),r=p.r||20;
  const signal=(h,l,a=1,s=sat)=>"hsla("+h+","+s+"%,"+clamp(l,5,96)+"%,"+clamp(Number.isFinite(a)?a:0,0,1)+")",col=(h,l,a=1,s=sat)=>signal(h,l,livingTissueAlpha(a),s);
  const disk=(x,y,rr,fill,stroke,width=.025)=>{c.beginPath();c.arc(x,y,rr,0,TAU);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}};
  const line=(x1,y1,x2,y2,color,width)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
  c.save();c.translate(p.x,p.y);c.rotate(s.axis+Math.PI/2);c.scale(r,r);c.lineCap="round";c.lineJoin="round";c.globalAlpha=p.iframes>0?.75:1;
+ // Two delicate membrane filaments emerge from the rear body. Draw behind
+ // the wing mesh; tapered strands follow a delayed turning wave.
+ for(const tail of tails){for(let i=1;i<tail.length;i++){const q=tail[i-1],v=tail[i],u=(i-1)/(tail.length-1),width=.064*(1-u)**1.45+.009;
+  line(q.x,q.y,v.x,v.y,signal(h+18,light+22,.22*(1-u)+.09),width*1.65);
+  line(q.x,q.y,v.x,v.y,signal(p.apexSkin?h+65+u*100:h+8,light+36,.62*(1-u)+.14),width*.55);
+ }}
  for(const points of wings){
   const gr=c.createRadialGradient(0,0,.2,0,0,1.7);gr.addColorStop(0,col(h,light+12,.42));gr.addColorStop(.55,col(h,light,.32));gr.addColorStop(1,col(h+13,light+22,.20));
   c.beginPath();c.moveTo(0,-1.16);for(const q of points)c.lineTo(q.x,q.y);c.lineTo(0,1.16);c.closePath();c.fillStyle=gr;c.fill();c.strokeStyle=col(h,light+28,.72);c.lineWidth=.037;c.stroke();
@@ -156,6 +201,7 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  const top=bowY-bowHalf,bottom=bowY+bowHalf;
  c.beginPath();c.moveTo(0,top);c.bezierCurveTo(-.09,top+.30,-.075,bottom-.30,0,bottom);c.bezierCurveTo(.075,bottom-.30,.09,top+.30,0,top);c.closePath();c.fillStyle=col(50,84,.93,35);c.fill();c.strokeStyle=col(176,85,.82);c.lineWidth=.023;c.stroke();
  line(0,top+.08,0,bottom-.08,col(50,96,.78,25),.029);
+ if(s.impaleFlash>0)line(0,top,0,Math.min(-ARCO_SPIKE_EXPOSED,top+.32),signal(50,96,s.impaleFlash/.12,90),.047);
  for(let i=0;i<3;i++){const q=strings[i],palette=ARCO_STRINGS[i],amplitude=q.sounding?.065*s.level:.075*q.pluck;
   for(const side of [-1,1])disk(side*1.13,q.y,.085,col(h,24,.98),col(palette.hue,82,q.held?1:.85,85),.042);
   c.beginPath();c.moveTo(q.left,q.y);for(let j=1;j<=28;j++){const u=j/28;c.lineTo(q.left+(q.right-q.left)*u,q.y+amplitude*Math.sin(u*Math.PI)*Math.sin(u*TAU*3-time*(45+12*i)));}
