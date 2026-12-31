@@ -286,7 +286,7 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
  for(const layer of jaws)for(const q of layer){const path=arcoJawPath(q);c.beginPath();c.moveTo(...path.start);c.quadraticCurveTo(...path.outer);c.quadraticCurveTo(...path.inner);c.closePath();c.fillStyle=col(50,62,.73,55);c.fill();c.strokeStyle=col(h+9,83,.78);c.lineWidth=.025;c.stroke();}
  line(0,-1.16,0,1.34,col(h,25,.83),.16);
  {const y=-1.08;disk(0,y,.20+.065*forms.raptorial/(forms.raptorial+6),col(h,light+8,.94),col(h,80,.8),.032);for(const dx of [-.08,.08])disk(dx,y,.037,col(43,91,.98,90));disk(0,y-.07,.042,col(177,94,.86,85));}
- // Dense cartilage ribs, distinct from the translucent swimming fins.
+ // Translucent cartilage ribs with a soft membrane edge and inner tissue.
  // Cubic interpolation passes through each anchor, so no string floats.
  for(const rib of stringRibs){
   c.beginPath();c.moveTo(rib[0].x,rib[0].y);
@@ -294,9 +294,9 @@ export function drawArcoPlayer(c,p,s,st,time=0,theme="original"){
    const a=rib[Math.max(0,i-1)],b=rib[i],d=rib[i+1],e=rib[Math.min(rib.length-1,i+2)];
    c.bezierCurveTo(b.x+(d.x-a.x)/6,b.y+(d.y-a.y)/6,d.x-(e.x-b.x)/6,d.y-(e.y-b.y)/6,d.x,d.y);
   }
-  c.strokeStyle=signal(h,16,.91);c.lineWidth=.205;c.stroke();
-  c.strokeStyle=signal(h+8,light+5,.91);c.lineWidth=.148;c.stroke();
-  c.strokeStyle=signal(p.apexSkin?h+65:h+18,light+30,.78,p.apexSkin?82:sat);c.lineWidth=.045;c.stroke();
+  c.strokeStyle=col(h,light-12,.24);c.lineWidth=.205;c.stroke();
+  c.strokeStyle=col(h+8,light+5,.32);c.lineWidth=.148;c.stroke();
+  c.strokeStyle=col(p.apexSkin?h+65:h+18,light+30,.25,p.apexSkin?82:sat);c.lineWidth=.045;c.stroke();
  }
  const top=bowY-bowHalf,bottom=bowY+bowHalf;
  c.beginPath();c.moveTo(0,top);c.bezierCurveTo(-.09,top+.30,-.075,bottom-.30,0,bottom);c.bezierCurveTo(.075,bottom-.30,.09,top+.30,0,top);c.closePath();c.fillStyle=col(50,84,.93,35);c.fill();c.strokeStyle=col(176,85,.82);c.lineWidth=.023;c.stroke();

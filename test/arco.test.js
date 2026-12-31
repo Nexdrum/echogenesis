@@ -210,8 +210,9 @@ test("Arco string ribs originate behind the head and support all six fixed ancho
  }
 });
 test("Arco renders solid curved ribs through the anchor coordinates",()=>{
- const s=newArcoState(),p={x:0,y:0,r:20},q=arcoGeometry(s,0,p),strokes=[],c={save(){},restore(){},translate(){},rotate(){},scale(){},beginPath(){this.points=[];},closePath(){},fill(){},stroke(){strokes.push({width:this.lineWidth,points:[...this.points]});},moveTo(x,y){this.points.push([x,y]);},lineTo(){},bezierCurveTo(a,b,d,e,x,y){this.points.push([x,y]);},arc(){},ellipse(){},quadraticCurveTo(){},createRadialGradient(){return {addColorStop(){}};}};
+ const s=newArcoState(),p={x:0,y:0,r:20},q=arcoGeometry(s,0,p),strokes=[],c={save(){},restore(){},translate(){},rotate(){},scale(){},beginPath(){this.points=[];},closePath(){},fill(){},stroke(){strokes.push({width:this.lineWidth,style:this.strokeStyle,points:[...this.points]});},moveTo(x,y){this.points.push([x,y]);},lineTo(){},bezierCurveTo(a,b,d,e,x,y){this.points.push([x,y]);},arc(){},ellipse(){},quadraticCurveTo(){},createRadialGradient(){return {addColorStop(){}};}};
  drawArcoPlayer(c,p,s,{count:1},0,"original");
  const ribs=strokes.filter(x=>x.width===.205);assert.equal(ribs.length,2);
  for(let k=0;k<2;k++)assert.deepEqual(ribs[k].points,q.stringRibs[k].map(v=>[v.x,v.y]));
+ const layers=strokes.filter(x=>[.205,.148,.045].includes(x.width)&&q.stringRibs.some(r=>JSON.stringify(x.points)===JSON.stringify(r.map(v=>[v.x,v.y]))));assert.equal(layers.length,6);const alpha=x=>Number(x.style.slice(x.style.lastIndexOf(',')+1,-1));assert.ok(layers.every(x=>alpha(x)>0&&alpha(x)<=.42));for(let k=0;k<2;k++)assert.ok(1-layers.slice(k*3,k*3+3).reduce((transmission,x)=>transmission*(1-alpha(x)),1)<.62);
 });
